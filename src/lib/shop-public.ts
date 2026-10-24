@@ -15,6 +15,8 @@ export type PublicShop = {
   booking_lead_min: number;
   booking_days_ahead: number;
   deposits_enabled: boolean;
+  liff_id: string | null;
+  liff_channel_id: string | null;
 };
 
 export type Hours = { weekday: number; opens: string; closes: string };
@@ -23,7 +25,7 @@ export async function getPublicShop(slug: string) {
   await connection();
   const { data } = await supabaseAdmin()
     .from("shops")
-    .select("id, slug, type, name, timezone, cancel_before_hours, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled")
+    .select("id, slug, type, name, timezone, cancel_before_hours, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled, liff_id, liff_channel_id")
     .eq("slug", slug)
     .eq("active", true)
     .maybeSingle<PublicShop>();
