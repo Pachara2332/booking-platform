@@ -39,11 +39,12 @@ export function BookingFlow({
   const [contact, setContact] = useState({ name: "", phone: "", consent: false });
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
-  const [booked, setBooked] = useState<{ id: string; code: string; status: string }>();
+  const [booked, setBooked] = useState<{ id: string; code: string; status: string; staffId: string }>();
   const [pending, start] = useTransition();
 
   const service = services.find((s) => s.id === serviceId);
   const stylist = staff.find((s) => s.id === staffId);
+  const bookedStylist = staff.find((s) => s.id === booked?.staffId);
   const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
   const deposit = depositsEnabled && service ? service.deposit_satang : 0;
 
@@ -81,6 +82,7 @@ export function BookingFlow({
     return (
       <section className="grid gap-3">
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
+        {bookedStylist && <p className="text-sm text-zinc-600">ผู้ให้บริการ: {bookedStylist.name}</p>}
         <PaymentPanel
           slug={slug}
           kind="booking"
@@ -92,13 +94,13 @@ export function BookingFlow({
     );
   }
 
-  if (booked && service && stylist && startsAt) {
+  if (booked && service && startsAt) {
     return (
       <section className="grid gap-4 py-4 text-center">
         <div className="mx-auto grid size-16 place-items-center rounded-full bg-green-600 text-3xl text-white">✓</div>
         <h2 className="text-xl font-bold">จองสำเร็จ</h2>
         <p className="text-zinc-600">
-          {service.name} กับ{stylist.name}
+          {service.name} กับ{bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}
           <br />
           {formatDate(startsAt, timeZone)} เวลา {formatTime(startsAt, timeZone)} น.
         </p>
@@ -150,6 +152,12 @@ export function BookingFlow({
 
       {step === 1 && (
         <div className="grid gap-3">
+          {!!eligible.length && (
+            <Choice selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); }}>
+              <div className="font-semibold">ช่างคนไหนก็ได้</div>
+              <div className="text-sm text-zinc-500">ระบบเลือกช่างที่รับบริการและยังว่างให้</div>
+            </Choice>
+          )}
           {eligible.map((s) => (
             <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); }}>
               <div className="font-semibold">{s.name}</div>
@@ -185,11 +193,11 @@ export function BookingFlow({
         </div>
       )}
 
-      {step === 3 && service && stylist && startsAt && (
+      {step === 3 && service && staffId && startsAt && (
         <div className="grid gap-3">
           <div className="grid gap-1 rounded-2xl bg-white p-4 shadow-sm">
             <div className="flex justify-between"><span className="text-zinc-500">บริการ</span><b>{service.name}</b></div>
-            <div className="flex justify-between"><span className="text-zinc-500">ช่าง</span><b>{stylist.name}</b></div>
+            <div className="flex justify-between"><span className="text-zinc-500">ช่าง</span><b>{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
             <div className="flex justify-between"><span className="text-zinc-500">วันเวลา</span><b>{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
             {deposit > 0 && (
               <div className="flex justify-between"><span className="text-zinc-500">มัดจำผ่านพร้อมเพย์</span><b>{formatBaht(deposit)}</b></div>
@@ -210,7 +218,7 @@ export function BookingFlow({
           </button>
         )}
         <div className="min-w-0 flex-1 truncate text-sm text-zinc-500">
-          {[service?.name, stylist?.name, startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
+          {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
         </div>
         {step < 3 ? (
           <PrimaryButton
