@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { saveMenuItem, saveService, saveStaff, updateOpeningHours, updatePickup, updateShopInfo } from "./actions";
+import { saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -103,6 +103,26 @@ export function ShopInfoForm({
         />
         <p className="text-xs text-zinc-500">ต้องใส่พร้อมเพย์ด้านบนก่อน · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน</p>
       </div>
+      <Footer state={state} />
+    </form>
+  );
+}
+
+export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id: string | null; liff_channel_id: string | null } }) {
+  const [state, action] = useForm(updateLiffSettings);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      <div>
+        <h2 className="font-semibold">LINE Login สำหรับลูกค้า</h2>
+        <p className="text-sm text-zinc-500">ใช้ LIFF app และ LINE Login channel ของร้านเดียวกัน เมื่อตั้งค่าแล้วลูกค้าจะต้องยืนยันตัวตนผ่าน LINE</p>
+      </div>
+      <Field label="LIFF ID" name="liffId" error={state.errors?.liffId}>
+        <input id="liffId" name="liffId" defaultValue={shop.liff_id ?? ""} required className={inputClass} />
+      </Field>
+      <Field label="LINE Login channel ID" name="liffChannelId" error={state.errors?.liffChannelId}>
+        <input id="liffChannelId" name="liffChannelId" inputMode="numeric" defaultValue={shop.liff_channel_id ?? ""} readOnly={Boolean(shop.liff_channel_id)} required className={inputClass} />
+      </Field>
       <Footer state={state} />
     </form>
   );

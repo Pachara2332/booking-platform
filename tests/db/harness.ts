@@ -27,6 +27,22 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
 $$;
+
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, decrypted_secret text not null);
+create view vault.decrypted_secrets as select id, decrypted_secret from vault.secrets;
+create function vault.create_secret(p_secret text, p_name text default null) returns uuid language plpgsql as $$
+declare result uuid;
+begin
+  insert into vault.secrets (name, decrypted_secret) values (p_name, p_secret) returning id into result;
+  return result;
+end;
+$$;
+create function vault.update_secret(p_id uuid, p_secret text) returns void language plpgsql as $$
+begin
+  update vault.secrets set decrypted_secret = p_secret where id = p_id;
+end;
+$$;
 `;
 
 const GRANTS = `
