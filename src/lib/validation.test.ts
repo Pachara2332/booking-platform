@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createShopSchema, fieldErrors, loginSchema, openingHoursSchema, serviceSchema, shopInfoSchema } from "./validation";
+import { createShopSchema, fieldErrors, liffSettingsSchema, loginSchema, openingHoursSchema, serviceSchema, shopInfoSchema } from "./validation";
 
 describe("validation", () => {
   it("normalizes shop slug and owner email", () => {
@@ -39,5 +39,12 @@ describe("validation", () => {
   it("normalizes login email and requires a password", () => {
     expect(loginSchema.parse({ email: " A@B.co ", password: "x" }).email).toBe("a@b.co");
     expect(loginSchema.safeParse({ email: "a@b.co", password: "" }).success).toBe(false);
+  });
+
+  it("requires a LINE Login channel and LIFF ID together", () => {
+    expect(liffSettingsSchema.safeParse({ liffId: "1234567890-AbCdEfGh", liffChannelId: "1234567890" }).success).toBe(true);
+    expect(liffSettingsSchema.safeParse({ liffId: "1234567890-AbCdEfGh", liffChannelId: "" }).success).toBe(false);
+    expect(liffSettingsSchema.safeParse({ liffId: "", liffChannelId: "1234567890" }).success).toBe(false);
+    expect(liffSettingsSchema.safeParse({ liffId: "", liffChannelId: "" }).success).toBe(false);
   });
 });
