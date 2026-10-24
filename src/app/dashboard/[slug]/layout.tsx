@@ -20,21 +20,21 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/kitchen`, label: "หน้าจอครัว", icon: "chef", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
-          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
           { href: `${base}/menu`, label: "เมนู", icon: "utensils", group: settings },
           { href: `${base}/pickup`, label: "เวลารับ", icon: "pickup", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
+          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
         ]
       : [
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
-          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
           { href: `${base}/staff`, label: "ช่าง", icon: "users", group: settings },
           { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
+          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
         ];
   const visible = role === "owner" ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && i.icon === "wallet"));
 
