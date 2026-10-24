@@ -9,7 +9,7 @@ import { customerErrorMessage } from "@/lib/customer-errors";
 import { getPublicShop } from "@/lib/shop-public";
 import { promptPayPayload } from "@/lib/promptpay";
 import { checkSlip, SLIP_REASON_TEXT, type SlipReason } from "@/lib/slip";
-import { slipProvider } from "@/lib/slip/provider";
+import { slipProvider, slipProviderReady } from "@/lib/slip/provider";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 
 export type PaymentInfo = {
@@ -42,6 +42,7 @@ async function context(slug: string) {
 export async function startPayment(slug: string, kind: "booking" | "order", refId: string): Promise<{ ok: true; data: PaymentInfo } | { ok: false; message: string }> {
   const ctx = await context(slug);
   if (!ctx || !ctx.promptpay || !uuid.safeParse(refId).success) return { ok: false, message: "ไม่พบรายการ" };
+  if (!await slipProviderReady(ctx.shop.id)) return { ok: false, message: "ร้านยังไม่พร้อมรับชำระออนไลน์ กรุณาติดต่อร้าน" };
   const db = supabaseAdmin();
   const { data: payment, error } = await db
     .rpc("begin_payment", { p_customer: ctx.customer.id, p_booking: kind === "booking" ? refId : null, p_order: kind === "order" ? refId : null })
@@ -71,6 +72,7 @@ export async function submitSlip(slug: string, paymentId: string, formData: Form
   const ctx = await context(slug);
   const file = formData.get("slip");
   if (!ctx || !ctx.promptpay || !uuid.safeParse(paymentId).success) return { ok: false, message: "ไม่พบรายการ", attemptsLeft: 0 };
+  if (!await slipProviderReady(ctx.shop.id)) return { ok: false, message: "ระบบตรวจสลิปยังไม่พร้อม กรุณาติดต่อร้าน", attemptsLeft: 0 };
   if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED, attemptsLeft: 1 };
   if (!(file instanceof File) || !TYPES[file.type] || file.size === 0 || file.size > MAX_BYTES) {
     return { ok: false, message: "แนบรูปสลิป (jpg, png, webp, heic) ขนาดไม่เกิน 3MB", attemptsLeft: 1 };
@@ -84,17 +86,22 @@ export async function submitSlip(slug: string, paymentId: string, formData: Form
   if (payment.status !== "pending") return { ok: true };
   if (payment.attempts >= MAX_ATTEMPTS) return { ok: false, message: "แนบสลิปครบจำนวนครั้งแล้ว กรุณาติดต่อร้าน", attemptsLeft: 0 };
 
+  const provider = slipProvider();
+
   const bytes = new Uint8Array(await file.arrayBuffer());
   const path = `${ctx.shop.id}/${payment.id}/${Date.now()}.${TYPES[file.type]}`;
   const upload = await db.storage.from("slips").upload(path, bytes, { contentType: file.type, upsert: false });
   if (upload.error) return { ok: false, message: "อัปโหลดสลิปไม่สำเร็จ ลองใหม่อีกครั้ง", attemptsLeft: MAX_ATTEMPTS - payment.attempts };
 
-  const provider = slipProvider();
   let read;
   try {
-    read = await provider.read(bytes, { expectedSatang: payment.expected_satang, receiverAccount: ctx.promptpay, fileName: file.name });
+    read = await provider.read(bytes, { shopId: ctx.shop.id, expectedSatang: payment.expected_satang, receiverAccount: ctx.promptpay, fileName: file.name });
   } catch {
     read = { error: "provider_failed" };
+  }
+  if ("error" in read && ["provider_unavailable", "provider_failed", "unsupported_image"].includes(read.error)) {
+    await db.storage.from("slips").remove([path]);
+    return { ok: false, message: read.error === "unsupported_image" ? "รองรับสลิป JPG, PNG หรือ WebP เท่านั้น" : "ระบบตรวจสลิปขัดข้อง กรุณาลองอีกครั้ง", attemptsLeft: MAX_ATTEMPTS - payment.attempts };
   }
   const check = checkSlip(read, {
     amountSatang: payment.expected_satang,

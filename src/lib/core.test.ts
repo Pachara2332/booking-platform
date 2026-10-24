@@ -47,7 +47,7 @@ describe("availability", () => {
 
 describe("slip check", () => {
   const expected = { amountSatang: 20000, receiverAccount: "081-234-5678", notBefore: new Date("2030-01-01T00:00:00Z") };
-  const slip = { transRef: "TX1", amountSatang: 20000, receiverAccount: "xxx-xxx-5678", transferredAt: new Date("2030-01-01T01:00:00Z") };
+  const slip = { transRef: "TX1", amountSatang: 20000, receiverAccount: "081-234-5678", transferredAt: new Date("2030-01-01T01:00:00Z") };
 
   it("accepts a matching slip", () => {
     expect(checkSlip(slip, expected).ok).toBe(true);
@@ -58,7 +58,9 @@ describe("slip check", () => {
     expect(checkSlip({ ...slip, receiverAccount: "xxx-xxx-9999" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
     expect(checkSlip({ ...slip, receiverAccount: "" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
     expect(checkSlip({ ...slip, receiverAccount: "66812345678" }, expected).ok).toBe(true);
+    expect(checkSlip({ ...slip, receiverAccount: "5678" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
     expect(checkSlip({ ...slip, transferredAt: new Date("2029-12-31T00:00:00Z") }, expected)).toMatchObject({ ok: false, reason: "too_old" });
     expect(checkSlip({ error: "blurry" }, expected)).toMatchObject({ ok: false, reason: "unreadable" });
+    expect(checkSlip({ error: "duplicate_slip" }, expected)).toMatchObject({ ok: false, reason: "duplicate_slip" });
   });
 });
