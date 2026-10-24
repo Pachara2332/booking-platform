@@ -61,6 +61,7 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 ## หมายเหตุ
 
 - `SLIP_PROVIDER=mock` ใช้ได้เฉพาะ dev — mock ให้ผ่านทุกสลิป (ชื่อไฟล์มีคำว่า `fail` = ยอดไม่ตรง, `wrong` = บัญชีผิด, `old` = สลิปเก่า, `blur` = อ่านไม่ได้, รูปเดิมซ้ำ = สลิปซ้ำ) ใน production ระบบจะไม่ยอมใช้ mock
+- `SLIP_PROVIDER=easyslip` ใช้ EasySlip v2 ตรวจสลิปจริง เจ้าของร้านตั้ง API key ของ branch ที่แยกเฉพาะร้านและเลขบัญชีรับเงินที่ผูกกับพร้อมเพย์ในหน้า `/dashboard/{slug}/slip-provider` โดย branch ต้องมีบัญชีเดียว ระบบเก็บ key ใน Supabase Vault และตรวจบัญชีที่ EasySlip จับคู่ให้ตรงกับบัญชีร้านก่อนยืนยันเงิน หาก EasySlip ขัดข้องจะไม่หักจำนวนครั้งที่ลูกค้าแนบสลิป
 - ควรใช้ Node.js 22 ขึ้นไป (`@supabase/supabase-js` เตือนว่าจะเลิกรองรับ Node 20)
 
 - ต้องใช้ `--legacy-peer-deps` เพราะ npm 10 ติดตั้ง vitest แบบปกติแล้ว error (`Cannot read properties of null (reading 'edgesOut')`)
