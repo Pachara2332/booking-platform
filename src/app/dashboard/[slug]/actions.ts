@@ -6,6 +6,7 @@ import { getShopAccess } from "@/lib/auth";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import {
   fieldErrors,
+  liffSettingsSchema,
   menuItemSchema,
   openingHoursSchema,
   pickupSchema,
@@ -49,6 +50,22 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
       max_active_per_customer: parsed.data.maxActivePerCustomer,
       deposits_enabled: parsed.data.depositsEnabled,
     })
+    .eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug);
+}
+
+export async function updateLiffSettings(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const parsed = liffSettingsSchema.safeParse(fields(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  if (access.shop.liff_channel_id && access.shop.liff_channel_id !== parsed.data.liffChannelId) {
+    return { errors: { liffChannelId: "เปลี่ยน LINE Login channel ID หลังเริ่มใช้งานไม่ได้" } };
+  }
+  const { error } = await access.supabase
+    .from("shops")
+    .update({ liff_id: parsed.data.liffId, liff_channel_id: parsed.data.liffChannelId })
     .eq("id", access.shop.id);
   if (error) return { message: dbErrorMessage(error) };
   return done(access.shop.slug);

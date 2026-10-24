@@ -44,6 +44,7 @@ export async function book(slug: string, input: unknown): Promise<Result<{ id: s
   if (!(await allow("book"))) return { ok: false, message: RATE_LIMITED };
   const d = parsed.data;
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
+  if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
     .rpc("create_booking", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_staff: d.staffId, p_starts_at: d.startsAt })
     .single<{ id: string; code: string; status: string }>();
@@ -85,6 +86,7 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
   const d = parsed.data;
   if (d.payMethod === "prepaid" && !shop.deposits_enabled) return { ok: false, message: "ร้านนี้ยังไม่เปิดรับชำระออนไลน์" };
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
+  if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
     .rpc("create_order", {
       p_shop: shop.id,

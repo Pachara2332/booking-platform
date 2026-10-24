@@ -1,0 +1,124 @@
+import "server-only";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+type OutboxRow = {
+  id: string;
+  shop_id: string;
+  to_line_user_id: string;
+  template: string;
+  payload: Record<string, unknown>;
+  lease_token: string;
+};
+
+type Shop = { name: string; timezone: string };
+type Booking = { status: string; starts_at: string; code: string };
+type Order = { status: string; pickup_at: string; queue_no: number };
+type Outcome = "sent" | "retry" | "failed" | "cancelled";
+
+function dateLabel(value: string, timezone: string) {
+  return new Intl.DateTimeFormat("th-TH-u-ca-gregory", {
+    timeZone: timezone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+export function lineMessage(row: OutboxRow, shop: Shop, booking: Booking | null, order: Order | null, now = Date.now()) {
+  if (row.template.startsWith("booking_") || row.template === "shop_booking_new") {
+    if (!booking) return null;
+    const sameTime = new Date(booking.starts_at).getTime() === new Date(String(row.payload.startsAt)).getTime();
+    if (row.template === "booking_cancelled") {
+      if (booking.status !== "cancelled") return null;
+      return `${shop.name}\nยกเลิกการจอง ${booking.code} แล้ว`;
+    }
+    if (!sameTime || booking.status !== "confirmed") return null;
+    const when = dateLabel(booking.starts_at, shop.timezone);
+    if (row.template === "booking_reminder") {
+      if (new Date(booking.starts_at).getTime() <= now) return null;
+      return `${shop.name}\nเตือนนัดหมาย ${booking.code}\n${when}`;
+    }
+    if (row.template === "booking_rescheduled") return `${shop.name}\nเลื่อนนัดหมาย ${booking.code} เป็น ${when}`;
+    if (row.template === "shop_booking_new") return `${shop.name}\nมีการจองใหม่ ${booking.code}\n${when}`;
+    if (row.template === "booking_confirmed") return `${shop.name}\nยืนยันการจอง ${booking.code}\n${when}`;
+    return null;
+  }
+  if (!order) return null;
+  if (row.template === "order_cancelled" && order.status === "cancelled") return `${shop.name}\nยกเลิกออเดอร์คิว ${order.queue_no} แล้ว`;
+  if (row.template === "order_ready" && order.status === "ready") return `${shop.name}\nอาหารคิว ${order.queue_no} พร้อมรับแล้ว`;
+  if (row.template === "shop_order_new" && ["wait", "cooking", "ready"].includes(order.status)) {
+    return `${shop.name}\nมีออเดอร์ใหม่ คิว ${order.queue_no}\nรับ ${dateLabel(order.pickup_at, shop.timezone)}`;
+  }
+  return null;
+}
+
+export async function pushLine(id: string, to: string, token: string, message: string, fetcher: typeof fetch = fetch): Promise<{ outcome: Outcome; error: string | null }> {
+  try {
+    const response = await fetcher("https://api.line.me/v2/bot/message/push", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Line-Retry-Key": id,
+      },
+      body: JSON.stringify({ to, messages: [{ type: "text", text: message.slice(0, 5000) }] }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.ok || response.status === 409) return { outcome: "sent", error: null };
+    return { outcome: response.status === 429 || response.status >= 500 ? "retry" : "failed", error: `LINE HTTP ${response.status}` };
+  } catch {
+    return { outcome: "retry", error: "LINE network error" };
+  }
+}
+
+async function deliver(row: OutboxRow) {
+  const db = supabaseAdmin();
+  let outcome: Outcome = "retry";
+  let error: string | null = "worker error";
+  try {
+    const { data: shop, error: shopError } = await db.from("shops").select("name, timezone").eq("id", row.shop_id).maybeSingle<Shop>();
+    if (shopError || !shop) throw new Error("shop unavailable");
+    let booking: Booking | null = null;
+    let order: Order | null = null;
+    if (row.template.startsWith("booking_") || row.template === "shop_booking_new") {
+      const result = await db.from("bookings").select("status, starts_at, code").eq("id", row.payload.bookingId).eq("shop_id", row.shop_id).maybeSingle<Booking>();
+      if (result.error) throw new Error("booking unavailable");
+      booking = result.data;
+    } else {
+      const result = await db.from("orders").select("status, pickup_at, queue_no").eq("id", row.payload.orderId).eq("shop_id", row.shop_id).maybeSingle<Order>();
+      if (result.error) throw new Error("order unavailable");
+      order = result.data;
+    }
+    const message = lineMessage(row, shop, booking, order);
+    if (!message) {
+      outcome = "cancelled";
+      error = "stale event";
+    } else {
+      const token = await db.rpc("line_delivery_token", { p_shop: row.shop_id });
+      if (token.error || typeof token.data !== "string" || !token.data) throw new Error("LINE token unavailable");
+      ({ outcome, error } = await pushLine(row.id, row.to_line_user_id, token.data, message));
+    }
+  } catch {
+    outcome = "retry";
+    error = "worker error";
+  }
+  const finished = await db.rpc("finish_line_notification", {
+    p_id: row.id,
+    p_lease: row.lease_token,
+    p_outcome: outcome,
+    p_error: error,
+  });
+  if (finished.error) throw new Error("unable to finish LINE notification");
+  return outcome;
+}
+
+export async function processLineNotifications() {
+  const { data, error } = await supabaseAdmin().rpc("claim_line_notifications", { p_limit: 20 });
+  if (error) throw new Error("unable to claim LINE notifications");
+  const rows = (data ?? []) as OutboxRow[];
+  const outcomes: Outcome[] = [];
+  for (let i = 0; i < rows.length; i += 5) {
+    const batch = await Promise.all(rows.slice(i, i + 5).map(deliver));
+    outcomes.push(...batch);
+  }
+  return { processed: outcomes.length, sent: outcomes.filter((value) => value === "sent").length };
+}

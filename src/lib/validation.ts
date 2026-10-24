@@ -51,6 +51,11 @@ export const shopInfoSchema = z.object({
   depositsEnabled: checkbox,
 }).refine((d) => !d.depositsEnabled || d.promptpayId !== null, { message: "ต้องใส่พร้อมเพย์ก่อนเปิดรับชำระออนไลน์", path: ["promptpayId"] });
 
+export const liffSettingsSchema = z.object({
+  liffId: z.string().trim().regex(/^\d{8,20}-[A-Za-z0-9]{8,}$/, "LIFF ID ไม่ถูกต้อง"),
+  liffChannelId: z.string().trim().regex(/^\d{8,20}$/, "LINE Login channel ID ไม่ถูกต้อง"),
+});
+
 export const openingHoursSchema = z
   .array(
     z
