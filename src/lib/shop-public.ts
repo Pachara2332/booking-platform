@@ -82,13 +82,21 @@ export async function getBookingCatalog(shopId: string) {
 
 export async function slotsFor(shop: PublicShop, serviceId: string, staffId: string, date: string, ignoreBookingId?: string) {
   const db = supabaseAdmin();
-  const [{ data: svc }, { data: link }, { hours, closed }] = await Promise.all([
+  const [{ data: svc }, { data: link }, { hours, closed }, { data: staff }] = await Promise.all([
     db.from("services").select("duration_min").eq("id", serviceId).eq("shop_id", shop.id).eq("active", true).maybeSingle<{ duration_min: number }>(),
     db.from("staff_services").select("staff_id").eq("staff_id", staffId).eq("service_id", serviceId).eq("shop_id", shop.id).maybeSingle(),
     getHours(shop.id),
+    db.from("staff").select("weekly_hours_enabled").eq("id", staffId).eq("shop_id", shop.id).eq("active", true).maybeSingle<{ weekly_hours_enabled: boolean }>(),
   ]);
-  const day = hours.find((h) => h.weekday === weekdayOf(date));
-  if (!svc || !link || !day || closed.has(date)) return [];
+  const shopDay = hours.find((h) => h.weekday === weekdayOf(date));
+  if (!svc || !link || !staff || !shopDay || closed.has(date)) return [];
+  const { data: staffDay } = staff.weekly_hours_enabled
+    ? await db.from("staff_weekly_hours").select("opens, closes").eq("shop_id", shop.id).eq("staff_id", staffId).eq("weekday", weekdayOf(date)).maybeSingle<{ opens: string; closes: string }>()
+    : { data: null };
+  if (staff.weekly_hours_enabled && !staffDay) return [];
+  const opens = staffDay && staffDay.opens > shopDay.opens ? staffDay.opens : shopDay.opens;
+  const closes = staffDay && staffDay.closes < shopDay.closes ? staffDay.closes : shopDay.closes;
+  if (opens >= closes) return [];
 
   const dayStart = zonedTime(date, "00:00", shop.timezone);
   const dayEnd = zonedTime(addDays(date, 1), "00:00", shop.timezone);
@@ -105,8 +113,8 @@ export async function slotsFor(shop: PublicShop, serviceId: string, staffId: str
   return availableStarts({
     date,
     timeZone: shop.timezone,
-    opens: day.opens.slice(0, 5),
-    closes: day.closes.slice(0, 5),
+    opens: opens.slice(0, 5),
+    closes: closes.slice(0, 5),
     durationMin: svc.duration_min,
     stepMin: shop.slot_step_min,
     busy,

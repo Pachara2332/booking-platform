@@ -5,7 +5,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { findCustomer, upsertCustomer } from "@/lib/customer";
 import { customerErrorMessage } from "@/lib/customer-errors";
-import { addDays, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
+import { addDays, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 import { bookSchema, fieldErrors, orderSchema, type FieldErrors } from "@/lib/validation";
 
@@ -13,6 +13,7 @@ export type Result<T = undefined> = { ok: true; data: T } | { ok: false; message
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const bookingInputSchema = bookSchema.extend({ staffId: z.union([uuid, z.literal("any")]) });
 
 async function shopOf(slug: string, kind: "booking" | "food") {
   const shop = await getPublicShop(slug);
@@ -23,7 +24,7 @@ async function shopOf(slug: string, kind: "booking" | "food") {
 
 export async function fetchSlots(slug: string, serviceId: string, staffId: string, date: string, ignoreBookingId?: string): Promise<string[]> {
   const shop = await shopOf(slug, "booking");
-  if (!shop || !uuid.safeParse(serviceId).success || !uuid.safeParse(staffId).success || !isoDate.safeParse(date).success) return [];
+  if (!shop || !uuid.safeParse(serviceId).success || (staffId !== "any" && !uuid.safeParse(staffId).success) || !isoDate.safeParse(date).success) return [];
   const today = localDate(new Date(), shop.timezone);
   if (date < today || date > addDays(today, shop.booking_days_ahead)) return [];
   if (!(await allow("slots"))) return [];
@@ -33,24 +34,32 @@ export async function fetchSlots(slug: string, serviceId: string, staffId: strin
     const { data } = await supabaseAdmin().from("bookings").select("id").eq("id", ignore).eq("customer_id", customer?.id ?? "").maybeSingle();
     if (!data) return [];
   }
-  return slotsFor(shop, serviceId, staffId, date, ignore);
+  if (staffId !== "any") return slotsFor(shop, serviceId, staffId, date, ignore);
+  const { staff } = await getBookingCatalog(shop.id);
+  const eligible = staff.filter((s) => s.serviceIds.includes(serviceId));
+  const slots = await Promise.all(eligible.map((s) => slotsFor(shop, serviceId, s.id, date, ignore)));
+  return [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b));
 }
 
-export async function book(slug: string, input: unknown): Promise<Result<{ id: string; code: string; status: string }>> {
+export async function book(slug: string, input: unknown): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
   const shop = await shopOf(slug, "booking");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
-  const parsed = bookSchema.safeParse(input);
+  const parsed = bookingInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
   if (!(await allow("book"))) return { ok: false, message: RATE_LIMITED };
   const d = parsed.data;
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
-  const { data, error } = await supabaseAdmin()
-    .rpc("create_booking", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_staff: d.staffId, p_starts_at: d.startsAt })
-    .single<{ id: string; code: string; status: string }>();
+  const db = supabaseAdmin();
+  const response = d.staffId === "any"
+    ? await db.rpc("create_booking_any_staff", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_starts_at: d.startsAt })
+      .single<{ id: string; code: string; status: string; staff_id: string }>()
+    : await db.rpc("create_booking", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_staff: d.staffId, p_starts_at: d.startsAt })
+      .single<{ id: string; code: string; status: string; staff_id: string }>();
+  const { data, error } = response;
   if (error || !data) return { ok: false, message: customerErrorMessage(error) };
   revalidatePath(`/s/${slug}/me`);
-  return { ok: true, data: { id: data.id, code: data.code, status: data.status } };
+  return { ok: true, data: { id: data.id, code: data.code, status: data.status, staffId: data.staff_id } };
 }
 
 export async function reschedule(slug: string, bookingId: string, startsAt: string): Promise<Result> {

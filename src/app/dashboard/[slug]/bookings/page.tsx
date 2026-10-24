@@ -15,13 +15,14 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
   const from = zonedTime(date, "00:00", shop.timezone).toISOString();
   const to = zonedTime(addDays(date, 1), "00:00", shop.timezone).toISOString();
 
-  const [{ data: staff }, { data: services }, { data: hours }, { data: bookings }] = await Promise.all([
+  const [{ data: staff }, { data: services }, { data: staffServices }, { data: hours }, { data: bookings }] = await Promise.all([
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
     supabase.from("services").select("id, name, duration_min").eq("shop_id", shop.id).eq("active", true).order("sort"),
+    supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
     supabase.from("opening_hours").select("opens, closes").eq("shop_id", shop.id).eq("weekday", weekdayOf(date)).maybeSingle<{ opens: string; closes: string }>(),
     supabase
       .from("bookings")
-      .select("id, code, starts_at, ends_at, status, source, walkin_name, price_satang, deposit_satang, staff_id, services(name), customers(display_name, phone, visit_count, note)")
+      .select("id, code, starts_at, ends_at, status, source, walkin_name, price_satang, deposit_satang, staff_id, service_id, services(name), customers(display_name, phone, visit_count, note)")
       .eq("shop_id", shop.id)
       .neq("status", "cancelled")
       .lt("starts_at", to)
@@ -35,10 +36,12 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       timeZone={shop.timezone}
       date={date}
       today={today}
+      bookingDaysAhead={shop.booking_days_ahead}
       opens={hours?.opens.slice(0, 5) ?? "09:00"}
       closes={hours?.closes.slice(0, 5) ?? "20:00"}
       staff={staff ?? []}
       services={services ?? []}
+      staffServices={staffServices ?? []}
       bookings={(bookings ?? []) as never}
     />
   );
