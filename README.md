@@ -17,6 +17,10 @@
 
 ตัวตนลูกค้าช่วงนี้ใช้ cookie แบบ signed (`CUSTOMER_SESSION_SECRET`) ผูกกับเครื่อง/เบราว์เซอร์ — จะเปลี่ยนเป็น LIFF ใน M4
 
+M4 แจ้งเตือน LINE: ตั้งค่า Messaging API channel ID, long-lived channel access token และ LINE user ID สำหรับแจ้งร้านในหน้า `/dashboard/{slug}/line` ของเจ้าของร้าน ระบบตรวจ token กับ LINE ให้ตรง channel ID แล้วเก็บใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด LINE Login channel และ Messaging API channel ควรอยู่ภายใต้ provider เดียวกัน และผู้รับต้องเพิ่มเพื่อนกับ LINE OA ก่อน
+
+ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
+
 ## เริ่มต้น
 
 ```bash
