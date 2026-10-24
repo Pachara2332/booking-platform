@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { zonedTime } from "@/lib/booking/availability";
-import { addWalkin, setBookingStatus } from "../ops-actions";
+import { addWalkin, fetchShopRescheduleSlots, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
 
 type Booking = {
   id: string;
@@ -19,6 +19,7 @@ type Booking = {
   price_satang: number;
   deposit_satang: number;
   staff_id: string;
+  service_id: string;
   services: { name: string };
   customers: { display_name: string | null; phone: string | null; visit_count: number; note: string | null } | null;
 };
@@ -55,9 +56,11 @@ export function Schedule({
   timeZone,
   date,
   today,
+  bookingDaysAhead,
   opens,
   closes,
   staff,
+  staffServices,
   services,
   bookings,
 }: {
@@ -65,14 +68,20 @@ export function Schedule({
   timeZone: string;
   date: string;
   today: string;
+  bookingDaysAhead: number;
   opens: string;
   closes: string;
   staff: { id: string; name: string }[];
+  staffServices: { staff_id: string; service_id: string }[];
   services: { id: string; name: string; duration_min: number }[];
   bookings: Booking[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string | null>(null);
+  const [moveStaffId, setMoveStaffId] = useState("");
+  const [moveDate, setMoveDate] = useState(date);
+  const [moveSlot, setMoveSlot] = useState("");
+  const [moveSlotState, setMoveSlotState] = useState<{ key: string; slots: string[] } | null>(null);
   const [walkin, setWalkin] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
@@ -81,6 +90,17 @@ export function Schedule({
   const rows = (endMin - startMin) / SLOT;
   const localMin = (iso: string) => minutes(formatTime(iso, timeZone));
   const current = bookings.find((b) => b.id === selected);
+  const currentId = current?.id;
+  const currentStatus = current?.status;
+  const moveKey = `${current?.id}|${moveStaffId}|${moveDate}`;
+  const moveSlots = moveSlotState?.key === moveKey ? moveSlotState.slots : null;
+  const eligibleStaff = current ? staff.filter((s) => staffServices.some((link) => link.staff_id === s.id && link.service_id === current.service_id)) : [];
+  const localDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  const maxBookingDate = (() => {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + bookingDaysAhead);
+    return d.toISOString().slice(0, 10);
+  })();
   const shift = (n: number) => {
     const d = new Date(`${date}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
@@ -96,6 +116,15 @@ export function Schedule({
       router.refresh();
     });
   }
+
+  useEffect(() => {
+    if (!currentId || !moveStaffId || !moveDate || !["pending_payment", "confirmed"].includes(currentStatus ?? "")) return;
+    let live = true;
+    fetchShopRescheduleSlots(slug, currentId, moveStaffId, moveDate).then((slots) => live && setMoveSlotState({ key: moveKey, slots }));
+    return () => {
+      live = false;
+    };
+  }, [slug, currentId, currentStatus, moveStaffId, moveDate, moveKey]);
 
   return (
     <div className="grid gap-4">
@@ -145,7 +174,7 @@ export function Schedule({
                 <button
                   key={b.id}
                   type="button"
-                  onClick={() => { setSelected(b.id); setWalkin(false); }}
+                  onClick={() => { setSelected(b.id); setMoveStaffId(b.staff_id); setMoveDate(localDay(b.starts_at)); setMoveSlot(""); setWalkin(false); }}
                   aria-pressed={selected === b.id}
                   className={`z-10 my-px overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left text-xs ${
                     b.status === "completed" ? "border-green-600 bg-green-50" : b.status === "no_show" ? "border-red-400 bg-red-50 opacity-60" : b.status === "arrived" ? "border-blue-600 bg-blue-50" : "border-zinc-900 bg-zinc-100"
@@ -213,6 +242,40 @@ export function Schedule({
                   </button>
                 ))}
               </div>
+              {["pending_payment", "confirmed"].includes(current.status) && (
+                <div className="grid gap-3 border-t border-zinc-200 pt-3">
+                  <h4 className="font-semibold">เลื่อนนัด</h4>
+                  <label className="grid gap-1 text-sm">ช่าง
+                    <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
+                      <option value="">เลือกช่าง</option>
+                      {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-sm">วันที่ใหม่
+                    <input type="date" min={today} max={maxBookingDate} className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
+                  </label>
+                  {moveSlots === null ? (
+                    <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
+                  ) : moveSlots.length ? (
+                    <label className="grid gap-1 text-sm">เวลาใหม่
+                      <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
+                        <option value="">เลือกเวลา</option>
+                        {moveSlots.map((slot) => <option key={slot} value={slot}>{formatTime(slot, timeZone)}</option>)}
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="text-sm text-zinc-500">ไม่มีเวลาว่างในวันที่เลือก</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={pending || !moveStaffId || !moveSlot}
+                    className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    onClick={() => act(() => rescheduleBookingByShop(slug, current.id, moveStaffId, moveSlot), () => setMoveSlot(""))}
+                  >
+                    บันทึกการเลื่อนนัด
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-zinc-500">แตะนัดในตารางเพื่อดูรายละเอียดและเปลี่ยนสถานะ</p>

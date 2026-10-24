@@ -107,6 +107,35 @@ export async function saveStaff(_: ActionState, formData: FormData): Promise<Act
   return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มช่างแล้ว");
 }
 
+export async function saveStaffHours(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const staffId = z.string().uuid().safeParse(formData.get("staffId"));
+  if (!staffId.success) return { message: "ข้อมูลช่างไม่ถูกต้อง" };
+  const days = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+    weekday,
+    open: formData.get(`open-${weekday}`) === "on",
+    opens: String(formData.get(`opens-${weekday}`) ?? ""),
+    closes: String(formData.get(`closes-${weekday}`) ?? ""),
+  }));
+  const parsed = openingHoursSchema.safeParse(days);
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) errors[`day-${String(issue.path[0])}`] = issue.message;
+    return { errors };
+  }
+  const enabled = formData.get("enabled") === "on";
+  const openDays = parsed.data.filter((day) => day.open).map(({ weekday, opens, closes }) => ({ weekday, opens, closes }));
+  if (enabled && !openDays.length) return { errors: { schedule: "เลือกวันทำงานอย่างน้อย 1 วัน หรือปิดการใช้ตารางเวร" } };
+  const { error } = await access.supabase.rpc("set_staff_weekly_hours", {
+    p_staff: staffId.data,
+    p_enabled: enabled,
+    p_days: openDays,
+  });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug, enabled ? "บันทึกตารางเวรแล้ว" : "กลับไปใช้เวลาเปิดร้านแล้ว");
+}
+
 export async function saveService(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;

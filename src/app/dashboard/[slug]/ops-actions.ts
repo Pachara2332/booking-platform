@@ -5,12 +5,14 @@ import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
 import { dbErrorMessage } from "@/lib/action";
 import { customerErrorMessage } from "@/lib/customer-errors";
+import { addDays, localDate, slotsFor } from "@/lib/shop-public";
 
 export type OpsResult = { ok: true } | { ok: false; message: string };
 
 const uuid = z.string().uuid();
 const BOOKING_STATUSES = ["confirmed", "arrived", "completed", "no_show", "cancelled"] as const;
 const ORDER_STATUSES = ["wait", "cooking", "ready", "picked"] as const;
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export async function setBookingStatus(slug: string, id: string, status: string): Promise<OpsResult> {
   const { supabase, shop, role } = await getShopAccess(slug);
@@ -36,27 +38,45 @@ export async function addWalkin(slug: string, input: unknown): Promise<OpsResult
   if (role === "kitchen" || shop.type === "food") return { ok: false, message: "ไม่มีสิทธิ์" };
   const parsed = walkinSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
-  const { data: svc } = await supabase
-    .from("services")
-    .select("duration_min, price_satang")
-    .eq("id", parsed.data.serviceId)
-    .eq("shop_id", shop.id)
-    .maybeSingle<{ duration_min: number; price_satang: number }>();
-  if (!svc) return { ok: false, message: "ไม่พบบริการ" };
-  const starts = new Date(parsed.data.startsAt);
-  const { error } = await supabase.from("bookings").insert({
-    shop_id: shop.id,
-    staff_id: parsed.data.staffId,
-    service_id: parsed.data.serviceId,
-    starts_at: starts.toISOString(),
-    ends_at: new Date(starts.getTime() + svc.duration_min * 60000).toISOString(),
-    status: "confirmed",
-    source: "walkin",
-    walkin_name: parsed.data.name || null,
-    price_satang: svc.price_satang,
-    code: "W" + Math.random().toString(36).slice(2, 7).toUpperCase(),
+  const { error } = await supabase.rpc("create_walkin_booking", {
+    p_shop: shop.id,
+    p_staff: parsed.data.staffId,
+    p_service: parsed.data.serviceId,
+    p_starts_at: parsed.data.startsAt,
+    p_name: parsed.data.name,
   });
-  if (error) return { ok: false, message: error.code === "23P01" ? customerErrorMessage(error) : dbErrorMessage(error) };
+  if (error) return { ok: false, message: error.code === "42501" ? dbErrorMessage(error) : customerErrorMessage(error) };
+  revalidatePath(`/dashboard/${slug}/bookings`);
+  return { ok: true };
+}
+
+export async function fetchShopRescheduleSlots(slug: string, bookingId: string, staffId: string, date: string): Promise<string[]> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (role === "kitchen" || shop.type === "food" || !uuid.safeParse(bookingId).success || !uuid.safeParse(staffId).success || !isoDate.safeParse(date).success) return [];
+  const today = localDate(new Date(), shop.timezone);
+  if (date < today || date > addDays(today, shop.booking_days_ahead)) return [];
+  const { data: booking } = await supabase
+    .from("bookings")
+    .select("id, service_id, status")
+    .eq("id", bookingId)
+    .eq("shop_id", shop.id)
+    .maybeSingle<{ id: string; service_id: string; status: string }>();
+  if (!booking || !["pending_payment", "confirmed"].includes(booking.status)) return [];
+  return slotsFor(shop, booking.service_id, staffId, date, booking.id);
+}
+
+export async function rescheduleBookingByShop(slug: string, bookingId: string, staffId: string, startsAt: string): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (role === "kitchen" || shop.type === "food") return { ok: false, message: "ไม่มีสิทธิ์" };
+  if (!uuid.safeParse(bookingId).success || !uuid.safeParse(staffId).success || !z.string().datetime({ offset: true }).safeParse(startsAt).success) {
+    return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  }
+  const { error } = await supabase.rpc("reschedule_booking_by_shop", {
+    p_booking: bookingId,
+    p_staff: staffId,
+    p_starts_at: startsAt,
+  });
+  if (error) return { ok: false, message: error.code === "42501" ? dbErrorMessage(error) : customerErrorMessage(error) };
   revalidatePath(`/dashboard/${slug}/bookings`);
   return { ok: true };
 }
