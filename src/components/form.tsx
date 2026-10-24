@@ -1,0 +1,72 @@
+"use client";
+
+import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import type { ActionState } from "@/lib/action";
+import { Icon } from "./icons";
+
+export function Field({
+  label,
+  name,
+  error,
+  hint,
+  children,
+}: {
+  label: string;
+  name: string;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="grid gap-1.5 text-sm" htmlFor={name}>
+      <span className="font-medium text-zinc-800">{label}</span>
+      {children}
+      {hint && !error && <span className="text-xs text-zinc-500">{hint}</span>}
+      {error && <span className="text-xs font-medium text-red-600">{error}</span>}
+    </label>
+  );
+}
+
+export const inputClass =
+  "h-11 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-zinc-100 [&:is(textarea)]:h-auto [&:is(textarea)]:py-2.5";
+
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} type={show ? "text" : "password"} className={`${inputClass} pr-12`} />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+        aria-pressed={show}
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-zinc-500 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand"
+      >
+        <Icon name={show ? "eyeOff" : "eye"} />
+      </button>
+    </div>
+  );
+}
+
+export function SubmitButton({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60 ${className}`}
+    >
+      {pending ? "กำลังดำเนินการ…" : children}
+    </button>
+  );
+}
+
+export function FormMessage({ state }: { state: ActionState }) {
+  if (!state.message) return null;
+  return (
+    <p role="status" className={`rounded-lg px-3 py-2 text-sm font-medium ${state.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+      {state.message}
+    </p>
+  );
+}

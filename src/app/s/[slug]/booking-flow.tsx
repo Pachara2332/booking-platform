@@ -1,0 +1,230 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
+import { BottomBar, Chip, Choice, ContactFields, PrimaryButton } from "@/components/customer";
+import { formatBaht } from "@/lib/money";
+import { formatDate, formatTime } from "@/lib/format";
+import { book, fetchSlots } from "./actions";
+import { PaymentPanel } from "./payment-panel";
+
+type Service = { id: string; name: string; description: string | null; duration_min: number; price_satang: number; deposit_satang: number };
+type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
+
+const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
+
+export function BookingFlow({
+  slug,
+  timeZone,
+  services,
+  staff,
+  dates,
+  cancelHours,
+  depositsEnabled,
+}: {
+  slug: string;
+  timeZone: string;
+  services: Service[];
+  staff: Staff[];
+  dates: { date: string; open: boolean }[];
+  cancelHours: number;
+  depositsEnabled: boolean;
+}) {
+  const [step, setStep] = useState(0);
+  const [serviceId, setServiceId] = useState<string | null>(null);
+  const [staffId, setStaffId] = useState<string | null>(null);
+  const [date, setDate] = useState(dates.find((d) => d.open)?.date ?? dates[0]?.date);
+  const [slotState, setSlotState] = useState<{ key: string; slots: string[] } | null>(null);
+  const [startsAt, setStartsAt] = useState<string | null>(null);
+  const [contact, setContact] = useState({ name: "", phone: "", consent: false });
+  const [errors, setErrors] = useState<Record<string, string>>();
+  const [message, setMessage] = useState<string>();
+  const [booked, setBooked] = useState<{ id: string; code: string; status: string }>();
+  const [pending, start] = useTransition();
+
+  const service = services.find((s) => s.id === serviceId);
+  const stylist = staff.find((s) => s.id === staffId);
+  const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
+  const deposit = depositsEnabled && service ? service.deposit_satang : 0;
+
+  const slotKey = `${serviceId}|${staffId}|${date}`;
+  const slots = slotState?.key === slotKey ? slotState.slots : null;
+
+  useEffect(() => {
+    if (step !== 2 || !serviceId || !staffId || !date) return;
+    let live = true;
+    fetchSlots(slug, serviceId, staffId, date).then((r) => live && setSlotState({ key: `${serviceId}|${staffId}|${date}`, slots: r }));
+    return () => {
+      live = false;
+    };
+  }, [step, slug, serviceId, staffId, date]);
+
+  function submit() {
+    if (!serviceId || !staffId || !startsAt) return;
+    setMessage(undefined);
+    start(async () => {
+      const r = await book(slug, { serviceId, staffId, startsAt, ...contact });
+      if (r.ok) {
+        setBooked(r.data);
+        return;
+      }
+      setErrors(r.errors);
+      setMessage(r.message);
+      if (!r.errors) {
+        setStartsAt(null);
+        setStep(2);
+      }
+    });
+  }
+
+  if (booked?.status === "pending_payment" && service) {
+    return (
+      <section className="grid gap-3">
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
+        <PaymentPanel
+          slug={slug}
+          kind="booking"
+          refId={booked.id}
+          title={`มัดจำ ${service.name}`}
+          onPaid={() => setBooked({ ...booked, status: "confirmed" })}
+        />
+      </section>
+    );
+  }
+
+  if (booked && service && stylist && startsAt) {
+    return (
+      <section className="grid gap-4 py-4 text-center">
+        <div className="mx-auto grid size-16 place-items-center rounded-full bg-green-600 text-3xl text-white">✓</div>
+        <h2 className="text-xl font-bold">จองสำเร็จ</h2>
+        <p className="text-zinc-600">
+          {service.name} กับ{stylist.name}
+          <br />
+          {formatDate(startsAt, timeZone)} เวลา {formatTime(startsAt, timeZone)} น.
+        </p>
+        <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-sm shadow-sm">รหัสการจอง {booked.code}</p>
+        {deposit > 0 && <p className="text-sm text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
+        <Link href={`/s/${slug}/me`} className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
+          ดูนัดของฉัน / เลื่อน / ยกเลิก
+        </Link>
+      </section>
+    );
+  }
+
+  return (
+    <section className="grid gap-4">
+      <ol className="flex gap-2 text-xs font-medium text-zinc-500">
+        {STEPS.map((s, i) => (
+          <li key={s} className={`flex flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
+            <span className={`h-1 rounded-full ${i <= step ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
+            {s}
+          </li>
+        ))}
+      </ol>
+
+      {message && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
+
+      {step === 0 && (
+        <div className="grid gap-3">
+          {services.map((s) => (
+            <Choice
+              key={s.id}
+              selected={s.id === serviceId}
+              onClick={() => {
+                setServiceId(s.id);
+                if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
+                setStartsAt(null);
+              }}
+              aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
+            >
+              <div className="font-semibold">{s.name}</div>
+              <div className="text-sm text-zinc-500">
+                {s.description ? `${s.description} · ` : ""}
+                {s.duration_min} นาที
+              </div>
+            </Choice>
+          ))}
+          {!services.length && <p className="text-zinc-500">ร้านยังไม่เปิดรับจองออนไลน์</p>}
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="grid gap-3">
+          {eligible.map((s) => (
+            <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); }}>
+              <div className="font-semibold">{s.name}</div>
+              {s.title && <div className="text-sm text-zinc-500">{s.title}</div>}
+            </Choice>
+          ))}
+          {!eligible.length && <p className="text-zinc-500">ยังไม่มีช่างที่รับบริการนี้</p>}
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="grid gap-4">
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+            {dates.map((d) => (
+              <Chip key={d.date} selected={d.date === date} disabled={!d.open} onClick={() => { setDate(d.date); setStartsAt(null); }}>
+                <span className="whitespace-nowrap">{formatDate(d.date, timeZone)}</span>
+              </Chip>
+            ))}
+          </div>
+          {slots === null ? (
+            <p className="text-sm text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+          ) : slots.length ? (
+            <div className="grid grid-cols-4 gap-2">
+              {slots.map((s) => (
+                <Chip key={s} selected={s === startsAt} onClick={() => setStartsAt(s)}>
+                  {formatTime(s, timeZone)}
+                </Chip>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-500">วันนี้ไม่มีเวลาว่าง ลองเลือกวันอื่น</p>
+          )}
+        </div>
+      )}
+
+      {step === 3 && service && stylist && startsAt && (
+        <div className="grid gap-3">
+          <div className="grid gap-1 rounded-2xl bg-white p-4 shadow-sm">
+            <div className="flex justify-between"><span className="text-zinc-500">บริการ</span><b>{service.name}</b></div>
+            <div className="flex justify-between"><span className="text-zinc-500">ช่าง</span><b>{stylist.name}</b></div>
+            <div className="flex justify-between"><span className="text-zinc-500">วันเวลา</span><b>{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
+            {deposit > 0 && (
+              <div className="flex justify-between"><span className="text-zinc-500">มัดจำผ่านพร้อมเพย์</span><b>{formatBaht(deposit)}</b></div>
+            )}
+            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "คงเหลือจ่ายที่ร้าน" : "ชำระที่ร้าน"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
+          </div>
+          <ContactFields values={contact} errors={errors} onChange={setContact} />
+          <p className="text-xs text-zinc-500">
+            เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
+          </p>
+        </div>
+      )}
+
+      <BottomBar>
+        {step > 0 && (
+          <button type="button" className="rounded-xl border border-zinc-300 px-4 py-3 font-medium" onClick={() => setStep(step - 1)}>
+            ย้อนกลับ
+          </button>
+        )}
+        <div className="min-w-0 flex-1 truncate text-sm text-zinc-500">
+          {[service?.name, stylist?.name, startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
+        </div>
+        {step < 3 ? (
+          <PrimaryButton
+            disabled={(step === 0 && !serviceId) || (step === 1 && !staffId) || (step === 2 && !startsAt)}
+            onClick={() => { setMessage(undefined); setStep(step + 1); }}
+          >
+            ถัดไป
+          </PrimaryButton>
+        ) : (
+          <PrimaryButton disabled={pending} onClick={submit}>
+            {pending ? "กำลังจอง…" : deposit > 0 ? "จองและชำระมัดจำ" : "ยืนยันการจอง"}
+          </PrimaryButton>
+        )}
+      </BottomBar>
+    </section>
+  );
+}

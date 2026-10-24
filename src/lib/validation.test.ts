@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { createShopSchema, fieldErrors, loginSchema, openingHoursSchema, serviceSchema, shopInfoSchema } from "./validation";
+
+describe("validation", () => {
+  it("normalizes shop slug and owner email", () => {
+    const r = createShopSchema.parse({ slug: " Mali-Hair ", type: "salon", name: "Mali", ownerEmail: " Owner@Example.com " });
+    expect(r).toMatchObject({ slug: "mali-hair", ownerEmail: "owner@example.com" });
+    expect(createShopSchema.safeParse({ slug: "-bad", type: "salon", name: "x", ownerEmail: "a@b.co" }).success).toBe(false);
+    expect(createShopSchema.safeParse({ slug: "ok-slug", type: "spa", name: "x", ownerEmail: "a@b.co" }).success).toBe(false);
+  });
+
+  it("converts service prices to satang and keeps deposit within price", () => {
+    const ok = serviceSchema.parse({ name: "ทำสี", description: "", durationMin: "120", price: "1800.50", deposit: "200", active: "on" });
+    expect(ok).toMatchObject({ price: 180050, deposit: 20000, active: true, description: null, staffIds: [] });
+    const bad = serviceSchema.safeParse({ name: "ทำสี", description: "", durationMin: "120", price: "100", deposit: "200" });
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(fieldErrors(bad.error)).toHaveProperty("deposit");
+    expect(serviceSchema.safeParse({ name: "", durationMin: "1", price: "-1", deposit: "0" }).success).toBe(false);
+  });
+
+  it("validates promptpay ids", () => {
+    const base = { name: "ร้าน", cancelBeforeHours: "2", holdMinutes: "15", slotStepMin: "30", bookingLeadMin: "30", bookingDaysAhead: "30", maxActivePerCustomer: "3" };
+    expect(shopInfoSchema.parse({ ...base, promptpayId: "081-234-5678" }).promptpayId).toBe("0812345678");
+    expect(shopInfoSchema.parse({ ...base, promptpayId: "" }).promptpayId).toBeNull();
+    expect(shopInfoSchema.safeParse({ ...base, promptpayId: "12345" }).success).toBe(false);
+    expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", slotStepMin: "25" }).success).toBe(false);
+    expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", depositsEnabled: "on" }).success).toBe(false);
+    expect(shopInfoSchema.parse({ ...base, promptpayId: "0812345678", depositsEnabled: "on" }).depositsEnabled).toBe(true);
+  });
+
+  it("requires closing after opening only for open days", () => {
+    const day = (weekday: number, open: boolean, opens = "10:00", closes = "19:00") => ({ weekday, open, opens, closes });
+    const week = [0, 1, 2, 3, 4, 5, 6].map((d) => day(d, true));
+    expect(openingHoursSchema.safeParse(week).success).toBe(true);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "19:00", "10:00")]).success).toBe(false);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, false, "19:00", "10:00")]).success).toBe(true);
+  });
+
+  it("normalizes login email and requires a password", () => {
+    expect(loginSchema.parse({ email: " A@B.co ", password: "x" }).email).toBe("a@b.co");
+    expect(loginSchema.safeParse({ email: "a@b.co", password: "" }).success).toBe(false);
+  });
+});

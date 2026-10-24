@@ -1,0 +1,67 @@
+# Booking Platform
+
+ระบบจองคิวและสั่งล่วงหน้าแบบหลายร้าน (ร้านเสริมสวย, บาร์เบอร์, ร้านอาหาร) — Next.js + Supabase
+
+แผนและการตัดสินใจทั้งหมด: [docs/PLAN.md](docs/PLAN.md)
+
+## สถานะ
+
+- M0 โครงโปรเจกต์ + schema + RLS + test — เสร็จ
+- M1 แอดมินสร้างร้าน, login หลังร้าน, ตั้งค่าร้าน/เวลาเปิด/ช่าง/บริการ/เมนู/เวลารับ — เสร็จ (ยังไม่ได้ทดสอบกับ Supabase จริง)
+- M2 จองคิว/เลื่อน/ยกเลิก (ลูกค้า), ตารางนัด + walk-in (ร้าน), สั่งอาหาร + ติดตามคิว (ลูกค้า), หน้าจอครัว realtime — เสร็จ (ยังไม่ได้ทดสอบกับ Supabase จริง)
+
+- M3 มัดจำ/จ่ายก่อน: QR พร้อมเพย์ตามยอด, แนบสลิป, ตรวจผ่าน adapter (ตอนนี้ mock), คืนเงินเมื่อยกเลิก, หน้าการชำระเงินหลังร้าน — เสร็จ (ยังไม่ได้ทดสอบกับ Supabase จริง)
+- ก่อน pilot ร้านจริงต้องทำรายการใน [docs/PLAN.md §10](docs/PLAN.md) ให้ครบ
+
+หน้าลูกค้า: `/s/{slug}` · นัด/ออเดอร์ของฉัน: `/s/{slug}/me`
+
+ตัวตนลูกค้าช่วงนี้ใช้ cookie แบบ signed (`CUSTOMER_SESSION_SECRET`) ผูกกับเครื่อง/เบราว์เซอร์ — จะเปลี่ยนเป็น LIFF ใน M4
+
+## เริ่มต้น
+
+```bash
+npm install --legacy-peer-deps
+cp .env.example .env.local
+```
+
+สร้าง `CUSTOMER_SESSION_SECRET` ยาวอย่างน้อย 32 ตัว เช่น `openssl rand -base64 48`
+
+ใส่ค่า Supabase ใน `.env.local` จาก Supabase project สำหรับ dev (ไม่ใช่ production)
+
+### Database
+
+migration อยู่ที่ `supabase/migrations/` และข้อมูลตัวอย่าง 3 ร้านอยู่ที่ `supabase/seed.sql`
+
+- รันในเครื่อง (ต้องมี Docker): `npx supabase start` แล้ว `npx supabase db reset`
+- ขึ้น Supabase cloud (dev project): `npx supabase link --project-ref <ref>` แล้ว `npx supabase db push --linked`
+
+### ตั้งค่า Supabase Auth (ทำครั้งเดียวต่อ project)
+
+1. Authentication → Sign In / Providers → Email: เปิด Email, **ปิด "Allow new users to sign up"** (บัญชีถูกสร้างโดยระบบเท่านั้น)
+2. สร้าง super admin คนแรก (สร้างบัญชี + รหัสผ่านชั่วคราว + สิทธิ์แอดมิน ในคำสั่งเดียว รันซ้ำ = รีเซ็ตรหัส)
+   ```bash
+   npm run admin:create -- you@example.com
+   ```
+3. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้าน (ได้รหัสผ่านเจ้าของร้านแสดงครั้งเดียว)
+4. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
+
+ไม่ต้องพึ่งอีเมลในการเข้าระบบ · ประวัติเข้าระบบดูได้ที่ `/admin/auth-log`
+
+## คำสั่ง
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `npm run dev` | เปิด dev server |
+| `npm run admin:create -- <email>` | สร้าง/รีเซ็ต super admin |
+| `npm test` | รัน unit test + DB test ทั้งหมด |
+| `npm run db:test` | รันเฉพาะ DB test (migration, RLS, constraint) บน PGlite ในเครื่อง ไม่ต่อ DB จริง |
+| `npm run typecheck` | ตรวจ type |
+| `npm run lint` | ตรวจ lint |
+
+## หมายเหตุ
+
+- `SLIP_PROVIDER=mock` ใช้ได้เฉพาะ dev — mock ให้ผ่านทุกสลิป (ชื่อไฟล์มีคำว่า `fail` = ยอดไม่ตรง, `wrong` = บัญชีผิด, `old` = สลิปเก่า, `blur` = อ่านไม่ได้, รูปเดิมซ้ำ = สลิปซ้ำ) ใน production ระบบจะไม่ยอมใช้ mock
+- ควรใช้ Node.js 22 ขึ้นไป (`@supabase/supabase-js` เตือนว่าจะเลิกรองรับ Node 20)
+
+- ต้องใช้ `--legacy-peer-deps` เพราะ npm 10 ติดตั้ง vitest แบบปกติแล้ว error (`Cannot read properties of null (reading 'edgesOut')`)
+- เงินทุกจุดเก็บเป็นสตางค์ (integer)

@@ -1,0 +1,267 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { Chip } from "@/components/customer";
+import { formatBaht } from "@/lib/money";
+import { formatDate, formatTime } from "@/lib/format";
+import { cancelBooking, cancelOrder, fetchSlots, reschedule } from "../actions";
+import { PaymentPanel } from "../payment-panel";
+
+type Booking = {
+  id: string;
+  code: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  staff_id: string;
+  service_id: string;
+  services: { name: string; duration_min: number };
+  staff: { name: string };
+  changeable: boolean;
+};
+
+type Order = {
+  id: string;
+  queue_no: number;
+  pickup_at: string;
+  status: string;
+  total_satang: number;
+  notes: string[];
+  order_items: { name_snapshot: string; qty: number; unit_price_satang: number }[];
+};
+
+const BOOKING_STATUS: Record<string, string> = {
+  pending_payment: "รอชำระมัดจำ",
+  confirmed: "ยืนยันแล้ว",
+  arrived: "กำลังใช้บริการ",
+  completed: "เสร็จแล้ว",
+  no_show: "ไม่ได้มาตามนัด",
+  cancelled: "ยกเลิกแล้ว",
+};
+
+const ORDER_STEPS = [
+  ["wait", "สั่งแล้ว · รอทำ"],
+  ["cooking", "กำลังทำ"],
+  ["ready", "พร้อมรับ"],
+  ["picked", "รับแล้ว"],
+] as const;
+
+function nextDays(n: number) {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    return d.toLocaleDateString("en-CA");
+  });
+}
+
+export function MyBookings({ slug, timeZone, bookings }: { slug: string; timeZone: string; bookings: Booking[] }) {
+  return (
+    <div className="grid gap-3">
+      {bookings.map((b) => (
+        <BookingCard key={b.id} slug={slug} timeZone={timeZone} b={b} />
+      ))}
+    </div>
+  );
+}
+
+function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b: Booking }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "pay">("view");
+  const [date, setDate] = useState(nextDays(1)[0]);
+  const [slotState, setSlotState] = useState<{ date: string; slots: string[] } | null>(null);
+  const slots = slotState?.date === date ? slotState.slots : null;
+  const [message, setMessage] = useState<string>();
+  const [pending, start] = useTransition();
+  const changeable = b.changeable;
+
+  useEffect(() => {
+    if (mode !== "move") return;
+    let live = true;
+    fetchSlots(slug, b.service_id, b.staff_id, date, b.id).then((r) => live && setSlotState({ date, slots: r }));
+    return () => {
+      live = false;
+    };
+  }, [mode, date, slug, b.service_id, b.staff_id, b.id]);
+
+  function run(fn: () => Promise<{ ok: boolean; message?: string }>) {
+    setMessage(undefined);
+    start(async () => {
+      const r = await fn();
+      if (!r.ok) {
+        setMessage(r.message);
+        return;
+      }
+      setMode("view");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-semibold">{b.services.name}</div>
+          <div className="text-sm text-zinc-500">กับ{b.staff.name}</div>
+        </div>
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{BOOKING_STATUS[b.status]}</span>
+      </div>
+      <div className="text-lg font-bold">
+        {formatDate(b.starts_at, timeZone)} · {formatTime(b.starts_at, timeZone)}–{formatTime(b.ends_at, timeZone)}
+      </div>
+      <div className="font-mono text-xs text-zinc-500">รหัส {b.code}</div>
+      {message && <p className="text-sm text-red-600">{message}</p>}
+
+      {mode === "move" && (
+        <div className="grid gap-3">
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {nextDays(14).map((d) => (
+              <Chip key={d} selected={d === date} onClick={() => setDate(d)}>
+                <span className="whitespace-nowrap">{formatDate(d, timeZone)}</span>
+              </Chip>
+            ))}
+          </div>
+          {slots === null ? (
+            <p className="text-sm text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+          ) : slots.length ? (
+            <div className="grid grid-cols-4 gap-2">
+              {slots.map((s) => (
+                <Chip key={s} selected={false} onClick={() => run(() => reschedule(slug, b.id, s))}>
+                  {formatTime(s, timeZone)}
+                </Chip>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-500">ไม่มีเวลาว่างวันนี้</p>
+          )}
+        </div>
+      )}
+
+      {mode === "cancel" && (
+        <div className="grid gap-2 rounded-xl bg-red-50 p-3 text-sm">
+          <b>ยืนยันยกเลิกนัดนี้?</b>
+          <div className="flex gap-2">
+            <button type="button" disabled={pending} className="rounded-lg bg-red-600 px-3 py-2 font-semibold text-white" onClick={() => run(() => cancelBooking(slug, b.id))}>
+              ยืนยันยกเลิก
+            </button>
+            <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2" onClick={() => setMode("view")}>
+              ไม่ยกเลิก
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "pay" && <PaymentPanel slug={slug} kind="booking" refId={b.id} title={`มัดจำ ${b.services.name}`} onPaid={() => { setMode("view"); router.refresh(); }} />}
+      {mode === "view" && b.status === "pending_payment" && (
+        <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
+          ชำระมัดจำเพื่อยืนยัน
+        </button>
+      )}
+
+      {mode === "view" && changeable && (
+        <div className="flex gap-2">
+          <button type="button" className="flex-1 rounded-xl border border-[var(--brand)] py-2 font-semibold text-[var(--brand)]" onClick={() => setMode("move")}>
+            เลื่อนนัด
+          </button>
+          <button type="button" className="flex-1 rounded-xl border border-red-300 py-2 font-semibold text-red-600" onClick={() => setMode("cancel")}>
+            ยกเลิก
+          </button>
+        </div>
+      )}
+      {mode === "move" && (
+        <button type="button" className="text-sm text-zinc-500 underline" onClick={() => setMode("view")}>
+          ไม่เลื่อนแล้ว
+        </button>
+      )}
+      {mode === "view" && !changeable && ["pending_payment", "confirmed"].includes(b.status) && (
+        <p className="text-xs text-zinc-500">ใกล้เวลานัดแล้ว หากต้องการเปลี่ยนแปลงกรุณาติดต่อร้าน</p>
+      )}
+    </div>
+  );
+}
+
+export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: string; orders: Order[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string>();
+  const [paying, setPaying] = useState<string | null>(null);
+  const active = orders.some((o) => ["wait", "cooking", "ready", "pending_payment"].includes(o.status));
+
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(t);
+  }, [active, router]);
+
+  return (
+    <div className="grid gap-3">
+      {message && <p className="text-sm text-red-600">{message}</p>}
+      {orders.map((o) => {
+        const idx = ORDER_STEPS.findIndex(([s]) => s === o.status);
+        return (
+          <div key={o.id} className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+            <div className="text-center">
+              <div className="text-sm text-zinc-500">หมายเลขคิว</div>
+              <div className="text-4xl font-bold text-[var(--brand)]">{o.queue_no}</div>
+              <div className="font-semibold">รับ {formatTime(o.pickup_at, timeZone)} น.</div>
+            </div>
+            {o.status === "cancelled" ? (
+              <p className="text-center font-semibold text-zinc-500">ยกเลิกแล้ว</p>
+            ) : (
+              <ol className="grid gap-2">
+                {ORDER_STEPS.map(([s, label], i) => (
+                  <li key={s} className={`flex items-center gap-2 text-sm ${i <= idx ? "font-semibold" : "text-zinc-400"}`}>
+                    <span className={`grid size-6 place-items-center rounded-full text-xs text-white ${i < idx || o.status === "picked" ? "bg-green-600" : i === idx ? "bg-[var(--brand)]" : "bg-zinc-200"}`}>
+                      {i < idx || o.status === "picked" ? "✓" : i + 1}
+                    </span>
+                    {label}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {o.status === "pending_payment" &&
+              (paying === o.id ? (
+                <PaymentPanel slug={slug} kind="order" refId={o.id} title={`ค่าอาหาร คิว ${o.queue_no}`} onPaid={() => { setPaying(null); router.refresh(); }} />
+              ) : (
+                <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(o.id)}>
+                  ชำระเงินเพื่อส่งออเดอร์เข้าครัว
+                </button>
+              ))}
+            {o.status === "ready" && <p className="rounded-xl bg-green-600 p-3 text-center font-semibold text-white">อาหารพร้อมแล้ว มารับได้เลย</p>}
+            <div className="grid gap-1 border-t border-zinc-100 pt-2 text-sm">
+              {o.order_items.map((i, k) => (
+                <div key={k} className="flex justify-between">
+                  <span>
+                    {i.name_snapshot} × {i.qty}
+                  </span>
+                  <span>{formatBaht(i.unit_price_satang * i.qty)}</span>
+                </div>
+              ))}
+              {o.notes.length > 0 && <div className="text-zinc-500">หมายเหตุ: {o.notes.join(", ")}</div>}
+              <div className="flex justify-between font-bold">
+                <span>รวม</span>
+                <span>{formatBaht(o.total_satang)}</span>
+              </div>
+            </div>
+            {(o.status === "wait" || o.status === "pending_payment") && (
+              <button
+                type="button"
+                disabled={pending}
+                className="rounded-xl border border-red-300 py-2 font-semibold text-red-600"
+                onClick={() =>
+                  start(async () => {
+                    const r = await cancelOrder(slug, o.id);
+                    if (!r.ok) setMessage(r.message);
+                    router.refresh();
+                  })
+                }
+              >
+                ยกเลิกออเดอร์
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,0 +1,151 @@
+# Booking Platform — แผนระบบจริง (ร่างให้ตรวจ)
+
+SaaS หลายร้านในระบบเดียว รองรับ 3 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า
+ต่อยอดจาก use case ในเดโม (concept-demo-site)
+
+> สถานะ: M0–M3 เสร็จ (ยังไม่ได้ทดสอบบน Supabase จริงครบ) · ถัดไป M4 LINE
+
+---
+
+## 1. ปัญหาที่แก้
+
+- ร้านเสียเวลาตอบแชทถามคิว/รับออเดอร์ทีละคน
+- ลูกค้าจองแล้วไม่มา (no-show) ร้านเสียรายได้
+- คิวซ้อน / ออเดอร์เกินกำลังครัวในช่วงพีค
+- ร้านไม่มีข้อมูลลูกค้าประจำและรายได้สรุป
+
+## 2. Architecture
+
+```
+ลูกค้า (LINE / เบราว์เซอร์มือถือ)          เจ้าของร้าน / พนักงาน / ครัว
+        │  LIFF (ยืนยันตัวตนด้วย LINE)               │  Supabase Auth
+        ▼                                            ▼
+                Next.js (App Router, TypeScript)
+     ├─ หน้าลูกค้า   /s/{shop-slug}
+     ├─ หลังร้าน     /dashboard  (ตาราง, ครัว, ตั้งค่า, รายงาน)
+     ├─ Route Handlers (server only) ── ตรวจสลิป API ภายนอก
+     └─ Cron: เตือนนัด, หมดเวลาจองที่ไม่จ่ายมัดจำ
+                          │
+                    Supabase
+     ├─ Postgres + RLS (แยกข้อมูลแต่ละร้าน)
+     ├─ Storage (bucket สลิป แบบ private)
+     ├─ Realtime (หน้าจอครัว / ตารางนัดอัปเดตเอง)
+     └─ notifications_outbox ──► worker ──► LINE Messaging API (OA ของแต่ละร้าน)
+```
+
+หลักการ:
+- **ลูกค้าไม่เขียน DB ตรง** ทุก action ของลูกค้าผ่าน server route ที่ validate เอง
+- **หลังร้านใช้ RLS** ผู้ใช้เห็นเฉพาะร้านที่เป็นสมาชิก
+- **กันคิวซ้อนที่ระดับ DB** (exclusion constraint) ไม่พึ่งแค่โค้ดฝั่งแอป
+- **เงินเก็บเป็นสตางค์ (integer)** ไม่ใช้ float
+- **ส่ง LINE ผ่าน outbox** ถ้า LINE ล่ม การจอง/สั่งยังสำเร็จ แล้ว retry ทีหลัง
+
+## 3. Data model (ร่าง)
+
+| ตาราง | ฟิลด์สำคัญ |
+|---|---|
+| shops | slug, type (salon/barber/food), name, theme, timezone, opening_hours, promptpay_id, line_channel (เก็บ token ใน Vault), deposit_rule |
+| shop_members | shop_id, user_id, role (owner/staff/kitchen) |
+| staff | shop_id, name, title, active |
+| services | shop_id, name, duration_min, price_satang, deposit_satang |
+| staff_services | staff_id, service_id |
+| staff_time_off | staff_id, range |
+| customers | shop_id, line_user_id, display_name, phone (optional), note, visit_count |
+| bookings | shop_id, customer_id, staff_id, service_id, starts_at, ends_at, status, source (online/walkin), price_satang, deposit_satang, code, hold_expires_at |
+| waitlist | shop_id, staff_id, customer_id, date |
+| reviews | booking_id/order_id, stars, tags |
+| menu_items | shop_id, name, price_satang, sold_out, active |
+| pickup_slots | shop_id, interval_min, capacity |
+| orders | shop_id, customer_id, queue_no, pickup_at, status, notes[], pay_method, total_satang |
+| order_items | order_id, menu_item_id, qty, unit_price_satang (snapshot ราคา ณ ตอนสั่ง) |
+| payments | shop_id, ref (booking/order), amount_satang, status, slip_path, slip_trans_ref (UNIQUE กันสลิปซ้ำ), provider_response, verified_at |
+| notifications_outbox | shop_id, to, template, payload, status, attempts, next_attempt_at |
+| audit_log | shop_id, actor, action, entity, before/after |
+
+สถานะ:
+- booking: `pending_payment → confirmed → arrived → completed` / `no_show` / `cancelled`
+- order: `pending_payment → wait → cooking → ready → picked` / `cancelled`
+- payment: `pending → verified / rejected`, `refund_pending → refunded` (คืนเงินร้านทำเอง ระบบแค่บันทึก)
+
+## 4. Flow หลัก
+
+**จองคิว (เสริมสวย/บาร์เบอร์)**
+1. คำนวณช่วงว่าง = เวลาเปิด − วันหยุดช่าง − นัดที่ active (ทำฝั่ง server)
+2. กดจอง → สร้าง booking `pending_payment` (ถ้าต้องมัดจำ) พร้อม `hold_expires_at` +15 นาที — constraint กันคนอื่นจองช่วงเดียวกัน
+3. แนบสลิป → เก็บใน bucket private → server เรียก API ตรวจสลิป → เช็ค: ยอด ≥ มัดจำ, บัญชีผู้รับตรง promptpay ร้าน, trans_ref ไม่ซ้ำ
+4. ผ่าน → `confirmed` + outbox แจ้งลูกค้าและร้าน / ไม่ผ่าน → แจ้งเหตุผล แนบใหม่ได้จนหมดเวลา hold
+5. Cron ปล่อย booking ที่หมดเวลา hold, ส่งเตือน 1 วันก่อนนัด
+6. เลื่อน/ยกเลิก: ทำได้ก่อนนัด X ชม. (ตั้งค่าต่อร้าน) ยกเลิกที่มีมัดจำ → `refund_pending`
+
+**สั่งอาหารล่วงหน้า**
+1. ตรวจ capacity ของช่วงเวลารับใน transaction (SQL function + lock) กันเกินกำลังครัว
+2. จ่ายที่ร้าน → `wait` ทันที / จ่ายก่อน → `pending_payment` จนสลิปผ่าน
+3. หน้าจอครัวรับ Realtime, กดเปลี่ยนสถานะ, เมนูหมดปิดได้ทันที
+4. ลูกค้ายกเลิกได้เฉพาะ `wait`
+
+## 5. Security / PDPA
+
+- RLS ทุกตารางที่มี shop_id + test ว่าร้าน A อ่านข้อมูลร้าน B ไม่ได้
+- สลิปเป็นข้อมูลการเงิน/ส่วนบุคคล: bucket private, เปิดด้วย signed URL อายุสั้น, ลบอัตโนมัติหลัง N วัน
+- LINE channel token ของร้านเก็บใน Supabase Vault ไม่อยู่ใน env/โค้ด
+- ตรวจ LIFF ID token ฝั่ง server ทุกครั้ง ไม่เชื่อ userId ที่ client ส่งมา
+- Rate limit endpoint สาธารณะ (จอง, อัปโหลดสลิป)
+- หน้า privacy policy + ขอความยินยอมก่อนเก็บเบอร์โทร
+- Secret ทั้งหมดอยู่ใน env ของ hosting ไม่ commit
+
+## 6. Milestones
+
+ทำทั้ง 3 ประเภทร้าน แต่ไล่เป็นชั้น เพราะทั้งสามใช้แกนเดียวกัน (ร้าน, ผู้ใช้, ชำระเงิน, LINE)
+
+| # | งาน | ได้อะไร |
+|---|---|---|
+| M0 | Repo, Next.js, Supabase (local + cloud), schema + RLS, lint/typecheck/test ใน CI | โครงพร้อมพัฒนา |
+| M1 | Admin สร้างร้าน, login เจ้าของร้าน, ตั้งค่าร้าน/บริการ/ช่าง/เมนู/เวลาเปิด | ร้านตั้งค่าได้ |
+| M2a | Booking engine (เสริมสวย + บาร์เบอร์): ช่วงว่าง, จอง, เลื่อน/ยกเลิก, ตารางหลังร้าน, สถานะ, walk-in | จองคิวได้จริง (จ่ายที่ร้าน) |
+| M2b | ร้านอาหาร: เมนู, capacity ช่วงเวลา, ออเดอร์, หน้าจอครัว realtime | สั่งล่วงหน้าได้จริง (จ่ายที่ร้าน) |
+| M3 | ชำระเงิน: QR พร้อมเพย์ของร้าน + แนบสลิป + API ตรวจสลิป, มัดจำ, จ่ายก่อน | ลด no-show |
+| M4 | LINE: LIFF login, แจ้งเตือนลูกค้า/ร้านผ่าน outbox, เตือนก่อนนัด | ไม่ต้องตอบแชทเอง |
+| M5 | รีวิว, waitlist, รายงาน, ประวัติลูกค้า | ข้อมูลช่วยตัดสินใจ |
+| M6 | Hardening: rate limit, e2e test, monitoring, backup, PDPA → pilot 1–2 ร้านจริง | พร้อมใช้งานจริง |
+
+M2a กับ M2b ทำคู่กันได้หลัง M1 เสร็จ
+
+## 7. Testing
+
+- Unit: คำนวณช่วงว่าง (timezone, ข้ามวัน, บริการ 2 ชม.), เงิน (สตางค์), state machine สถานะ
+- DB: RLS แยกร้าน, constraint กันจองซ้อน, capacity ช่วงเวลารับ, trans_ref สลิปซ้ำ
+- E2E (Playwright): จอง → แนบสลิป → ร้านเห็น, สั่งอาหาร → ครัวกด → ลูกค้าเห็นสถานะ
+- ตรวจสลิปใช้ mock provider ใน test, ไม่ยิง API จริง
+
+## 8. นอกขอบเขต MVP
+
+บัตรเครดิต/payment gateway, คืนเงินอัตโนมัติ, หลายสาขา, เชื่อม POS, SMS, ระบบเก็บเงินค่าบริการจากร้าน (subscription billing)
+
+## 9. การตัดสินใจ
+
+| เรื่อง | ตัดสินใจแล้ว |
+|---|---|
+| ขอบเขต | ทำทั้ง 3 ประเภทร้าน ไล่ตาม milestone |
+| รูปแบบ | SaaS หลายร้านในระบบเดียว |
+| Stack | Next.js + Supabase |
+| LINE OA | แต่ละร้านใช้ OA ของตัวเอง |
+| ตัวตนลูกค้า | LIFF ผ่าน LINE |
+| Onboarding ร้าน | แอดมินสร้างร้านให้ |
+| API ตรวจสลิป | ทำ adapter + mock ก่อน เลือกเจ้าตอน M3 |
+| Hosting | ยังไม่ตัดสินใจ (Vercel หรือ Cloudflare) — ไม่บล็อก M0, Supabase region Singapore |
+
+## 10. ต้องทำก่อน pilot ร้านจริง (ห้ามหลุด)
+
+| เรื่อง | ทำไมต้องมี | อยู่ใน |
+|---|---|---|
+| ผู้ให้บริการตรวจสลิปจริง (แทน mock) | mock ผ่านทุกสลิป — production ปิด mock ไว้แล้ว ระบบจะไม่ยอมทำงานถ้ายังไม่ต่อเจ้าจริง | M3.1 |
+| จัดการทีม (เชิญพนักงาน/ครัว) | ตอนนี้ร้านมีแค่บัญชีเจ้าของ หน้าจอครัวต้องใช้บัญชีเจ้าของ | M4 ก่อน LINE |
+| LIFF แทน cookie | ลูกค้าเปลี่ยนเครื่อง/ล้าง cookie แล้วหานัดเดิมไม่เจอ, ส่ง LINE แจ้งเตือนไม่ได้ | M4 |
+| แจ้งเตือน LINE + outbox worker | ร้านไม่รู้ว่ามีจองใหม่ถ้าไม่เปิดหน้าจอ | M4 |
+| ลบ/ส่งออกข้อมูลลูกค้าตามคำขอ (PDPA) + ลบสลิปเก่าอัตโนมัติ | สิทธิ์เจ้าของข้อมูลตามกฎหมาย | M6 |
+| หน้า privacy policy + เงื่อนไขการใช้งาน | ลูกค้ากดยินยอมแล้วต้องอ่านได้ว่ายินยอมอะไร (consent_version เก็บแล้ว) | M6 |
+| Monitoring / error tracking / backup | รู้ตัวก่อนลูกค้าบอก | M6 |
+| ตารางเวลาช่างรายสัปดาห์ | ตอนนี้ช่างหยุดประจำต้องใส่วันลาเอง | M5 |
+| ร้านเลื่อนนัดแทนลูกค้า, ตัวเลือก "ช่างคนไหนก็ได้" | ใช้งานจริงหน้าร้านต้องมี | M5 |
+
+ทำแล้ว (กันหลุด): จองซ้อน, ข้ามร้าน, จองนอกเวลา/นอกรอบ/ไกลเกิน/ย้อนหลัง, เวลารับอาหารนอกเวลา/นอกรอบ/เกินกำลังครัว, กักคิวเกินจำนวนต่อคน, rate limit ต่อ IP (hash), เก็บหลักฐานยินยอม, สลิปซ้ำ/ยอดไม่ตรง/บัญชีผิด/สลิปเก่า, เงินเข้าหลังหมดเวลา → รอคืนเงิน, ยกเลิกทันเวลา → รอคืนเงิน, ปล่อยคิวที่ไม่จ่ายอัตโนมัติ (pg_cron ทุกนาที)

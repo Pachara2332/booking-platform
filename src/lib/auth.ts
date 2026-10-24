@@ -1,0 +1,60 @@
+import "server-only";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { supabaseServer } from "@/lib/supabase/server";
+
+export type Role = "owner" | "staff" | "kitchen";
+export type ShopType = "salon" | "barber" | "food";
+export type Shop = {
+  id: string;
+  slug: string;
+  type: ShopType;
+  name: string;
+  timezone: string;
+  promptpay_id: string | null;
+  cancel_before_hours: number;
+  hold_minutes: number;
+  slot_step_min: number;
+  booking_lead_min: number;
+  booking_days_ahead: number;
+  max_active_per_customer: number;
+  deposits_enabled: boolean;
+};
+
+export async function requireUser(options: { allowPendingPassword?: boolean } = {}) {
+  await connection();
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  if (!options.allowPendingPassword) {
+    const { data: flag } = await supabase.from("account_flags").select("must_change_password").eq("user_id", user.id).maybeSingle<{ must_change_password: boolean }>();
+    if (flag?.must_change_password) redirect("/account/password");
+  }
+  return { supabase, user };
+}
+
+export async function requireAdmin() {
+  const ctx = await requireUser();
+  const { data } = await ctx.supabase.rpc("is_platform_admin");
+  if (data !== true) notFound();
+  return ctx;
+}
+
+export async function getShopAccess(slug: string) {
+  const ctx = await requireUser();
+  const { data: shop } = await ctx.supabase
+    .from("shops")
+    .select("id, slug, type, name, timezone, promptpay_id, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled")
+    .eq("slug", slug)
+    .maybeSingle<Shop>();
+  if (!shop) notFound();
+  const [{ data: member }, { data: isAdmin }] = await Promise.all([
+    ctx.supabase.from("shop_members").select("role").eq("shop_id", shop.id).eq("user_id", ctx.user.id).maybeSingle<{ role: Role }>(),
+    ctx.supabase.rpc("is_platform_admin"),
+  ]);
+  const role: Role | null = isAdmin === true ? "owner" : (member?.role ?? null);
+  if (!role) notFound();
+  return { ...ctx, shop, role };
+}

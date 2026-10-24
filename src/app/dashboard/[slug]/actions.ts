@@ -1,0 +1,151 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getShopAccess } from "@/lib/auth";
+import { dbErrorMessage, type ActionState } from "@/lib/action";
+import {
+  fieldErrors,
+  menuItemSchema,
+  openingHoursSchema,
+  pickupSchema,
+  serviceSchema,
+  shopInfoSchema,
+  staffSchema,
+} from "@/lib/validation";
+
+const idSchema = z.string().uuid().optional().or(z.literal("").transform(() => undefined));
+
+async function owner(formData: FormData) {
+  const access = await getShopAccess(String(formData.get("slug") ?? ""));
+  if (access.role !== "owner") return { denied: { message: "เฉพาะเจ้าของร้านเท่านั้น" } as ActionState, access };
+  return { denied: null, access };
+}
+
+function done(slug: string, message = "บันทึกแล้ว"): ActionState {
+  revalidatePath(`/dashboard/${slug}`, "layout");
+  return { ok: true, message };
+}
+
+function fields(formData: FormData) {
+  return Object.fromEntries(formData) as Record<string, FormDataEntryValue>;
+}
+
+export async function updateShopInfo(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const parsed = shopInfoSchema.safeParse(fields(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error } = await access.supabase
+    .from("shops")
+    .update({
+      name: parsed.data.name,
+      promptpay_id: parsed.data.promptpayId,
+      cancel_before_hours: parsed.data.cancelBeforeHours,
+      hold_minutes: parsed.data.holdMinutes,
+      slot_step_min: parsed.data.slotStepMin,
+      booking_lead_min: parsed.data.bookingLeadMin,
+      booking_days_ahead: parsed.data.bookingDaysAhead,
+      max_active_per_customer: parsed.data.maxActivePerCustomer,
+      deposits_enabled: parsed.data.depositsEnabled,
+    })
+    .eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug);
+}
+
+export async function updateOpeningHours(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const days = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
+    weekday: d,
+    open: formData.get(`open-${d}`) === "on",
+    opens: String(formData.get(`opens-${d}`) ?? ""),
+    closes: String(formData.get(`closes-${d}`) ?? ""),
+  }));
+  const parsed = openingHoursSchema.safeParse(days);
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) errors[`day-${String(issue.path[0])}`] = issue.message;
+    return { errors };
+  }
+  const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes }) => ({ weekday, opens, closes }));
+  const { error } = await access.supabase.rpc("set_opening_hours", { p_shop: access.shop.id, p_days: open });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug);
+}
+
+export async function saveStaff(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = idSchema.safeParse(formData.get("id") ?? undefined);
+  const parsed = staffSchema.safeParse(fields(formData));
+  if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const row = { name: parsed.data.name, title: parsed.data.title, active: parsed.data.active };
+  const { error } = id.data
+    ? await access.supabase.from("staff").update(row).eq("id", id.data).eq("shop_id", access.shop.id)
+    : await access.supabase.from("staff").insert({ ...row, shop_id: access.shop.id });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มช่างแล้ว");
+}
+
+export async function saveService(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = idSchema.safeParse(formData.get("id") ?? undefined);
+  const parsed = serviceSchema.safeParse({ ...fields(formData), staffIds: formData.getAll("staffIds") });
+  if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const row = {
+    name: parsed.data.name,
+    description: parsed.data.description,
+    duration_min: parsed.data.durationMin,
+    price_satang: parsed.data.price,
+    deposit_satang: parsed.data.deposit,
+    active: parsed.data.active,
+  };
+  const saved = id.data
+    ? await access.supabase.from("services").update(row).eq("id", id.data).eq("shop_id", access.shop.id).select("id").single()
+    : await access.supabase.from("services").insert({ ...row, shop_id: access.shop.id }).select("id").single();
+  if (saved.error) return { message: dbErrorMessage(saved.error) };
+  const { error } = await access.supabase.rpc("set_service_staff", { p_service: saved.data.id, p_staff: parsed.data.staffIds });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มบริการแล้ว");
+}
+
+export async function saveMenuItem(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = idSchema.safeParse(formData.get("id") ?? undefined);
+  const parsed = menuItemSchema.safeParse(fields(formData));
+  if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const row = {
+    name: parsed.data.name,
+    description: parsed.data.description,
+    price_satang: parsed.data.price,
+    active: parsed.data.active,
+    sold_out: parsed.data.soldOut,
+  };
+  const { error } = id.data
+    ? await access.supabase.from("menu_items").update(row).eq("id", id.data).eq("shop_id", access.shop.id)
+    : await access.supabase.from("menu_items").insert({ ...row, shop_id: access.shop.id });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มเมนูแล้ว");
+}
+
+export async function updatePickup(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const parsed = pickupSchema.safeParse(fields(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error } = await access.supabase.from("pickup_settings").upsert({
+    shop_id: access.shop.id,
+    interval_min: parsed.data.intervalMin,
+    capacity: parsed.data.capacity,
+    lead_min: parsed.data.leadMin,
+  });
+  if (error) return { message: dbErrorMessage(error) };
+  return done(access.shop.slug);
+}

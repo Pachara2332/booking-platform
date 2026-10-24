@@ -1,0 +1,131 @@
+import { z } from "zod";
+import { bahtToSatang } from "./money";
+
+const text = (max: number) => z.string().trim().min(1, "กรุณากรอก").max(max, `ยาวไม่เกิน ${max} ตัวอักษร`);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `ยาวไม่เกิน ${max} ตัวอักษร`)
+    .transform((v) => (v === "" ? null : v));
+const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
+const intIn = (min: number, max: number) =>
+  z.coerce.number({ message: "ต้องเป็นตัวเลข" }).int("ต้องเป็นจำนวนเต็ม").min(min, `ต่ำสุด ${min}`).max(max, `สูงสุด ${max}`);
+const baht = z.coerce
+  .number({ message: "ต้องเป็นตัวเลข" })
+  .min(0, "ต้องไม่ติดลบ")
+  .max(1_000_000, "สูงเกินไป")
+  .transform(bahtToSatang);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "รูปแบบเวลาไม่ถูกต้อง");
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
+  password: z.string().min(1, "กรอกรหัสผ่าน").max(72),
+});
+
+export const createShopSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "ใช้ a-z 0-9 และ - ยาว 3–40 ตัว ไม่ขึ้นต้น/ลงท้ายด้วย -"),
+  type: z.enum(["salon", "barber", "food"], { message: "เลือกประเภทร้าน" }),
+  name: text(100),
+  ownerEmail: z.string().trim().toLowerCase().email("อีเมลเจ้าของร้านไม่ถูกต้อง"),
+});
+
+export const shopInfoSchema = z.object({
+  name: text(100),
+  promptpayId: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .refine((v) => v === "" || /^(\d{10}|\d{13})$/.test(v), "พร้อมเพย์ต้องเป็นเบอร์ 10 หลัก หรือเลขบัตร/ภาษี 13 หลัก")
+    .transform((v) => (v === "" ? null : v)),
+  cancelBeforeHours: intIn(0, 168),
+  holdMinutes: intIn(5, 120),
+  slotStepMin: z.coerce.number().pipe(z.union([5, 10, 15, 20, 30, 60].map((n) => z.literal(n)) as [z.ZodLiteral<number>, z.ZodLiteral<number>, ...z.ZodLiteral<number>[]], { message: "เลือกรอบเวลา" })),
+  bookingLeadMin: intIn(0, 1440),
+  bookingDaysAhead: intIn(1, 180),
+  maxActivePerCustomer: intIn(1, 50),
+  depositsEnabled: checkbox,
+}).refine((d) => !d.depositsEnabled || d.promptpayId !== null, { message: "ต้องใส่พร้อมเพย์ก่อนเปิดรับชำระออนไลน์", path: ["promptpayId"] });
+
+export const openingHoursSchema = z
+  .array(
+    z
+      .object({ weekday: intIn(0, 6), open: z.boolean(), opens: time, closes: time })
+      .refine((d) => !d.open || d.closes > d.opens, { message: "เวลาปิดต้องหลังเวลาเปิด", path: ["closes"] }),
+  )
+  .length(7);
+
+export const staffSchema = z.object({
+  name: text(60),
+  title: optionalText(80),
+  active: checkbox,
+});
+
+export const serviceSchema = z
+  .object({
+    name: text(80),
+    description: optionalText(300),
+    durationMin: intIn(5, 600),
+    price: baht,
+    deposit: baht,
+    active: checkbox,
+    staffIds: z.array(z.string().uuid()).default([]),
+  })
+  .refine((d) => d.deposit <= d.price, { message: "มัดจำต้องไม่เกินราคา", path: ["deposit"] });
+
+export const menuItemSchema = z.object({
+  name: text(80),
+  description: optionalText(300),
+  price: baht,
+  active: checkbox,
+  soldOut: checkbox,
+});
+
+export const pickupSchema = z.object({
+  intervalMin: intIn(5, 120),
+  capacity: intIn(1, 500),
+  leadMin: intIn(0, 1440),
+});
+
+export const ORDER_NOTES = ["ไม่เผ็ด", "เผ็ดมาก", "ไม่ใส่ผัก", "แยกน้ำ", "ขอช้อนส้อม"] as const;
+
+export const contactSchema = z.object({
+  name: text(60),
+  phone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .refine((v) => /^0\d{8,9}$/.test(v), "เบอร์โทรไม่ถูกต้อง"),
+  consent: z.literal(true, { message: "กรุณายอมรับเงื่อนไขการใช้ข้อมูล" }),
+});
+
+export const bookSchema = contactSchema.extend({
+  serviceId: z.string().uuid(),
+  staffId: z.string().uuid(),
+  startsAt: z.string().datetime({ offset: true }),
+});
+
+export const orderSchema = contactSchema.extend({
+  pickupAt: z.string().datetime({ offset: true }),
+  payMethod: z.enum(["shop", "prepaid"]).default("shop"),
+  notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
+  items: z
+    .array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(50) }))
+    .min(1, "เลือกอย่างน้อย 1 เมนู")
+    .max(30),
+});
+
+export type FieldErrors = Record<string, string>;
+
+export function fieldErrors(error: z.ZodError): FieldErrors {
+  const out: FieldErrors = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "_";
+    if (!out[key]) out[key] = issue.message;
+  }
+  return out;
+}

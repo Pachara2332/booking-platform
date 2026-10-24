@@ -1,0 +1,280 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { formatBaht } from "@/lib/money";
+import { formatDate, formatTime } from "@/lib/format";
+import { zonedTime } from "@/lib/booking/availability";
+import { addWalkin, setBookingStatus } from "../ops-actions";
+
+type Booking = {
+  id: string;
+  code: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  source: string;
+  walkin_name: string | null;
+  price_satang: number;
+  deposit_satang: number;
+  staff_id: string;
+  services: { name: string };
+  customers: { display_name: string | null; phone: string | null; visit_count: number; note: string | null } | null;
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  pending_payment: "รอมัดจำ",
+  confirmed: "ยืนยันแล้ว",
+  arrived: "มาถึงแล้ว",
+  completed: "เสร็จ",
+  no_show: "ไม่มา",
+};
+
+const ACTIONS: Record<string, [string, string, string][]> = {
+  confirmed: [["arrived", "ลูกค้ามาถึงแล้ว", "primary"], ["no_show", "ไม่มาตามนัด", "danger"], ["cancelled", "ยกเลิกนัด", "ghost"]],
+  arrived: [["completed", "เสร็จ · รับชำระแล้ว", "ok"], ["confirmed", "ย้อนสถานะ", "ghost"]],
+  completed: [["arrived", "ย้อนสถานะ", "ghost"]],
+  no_show: [["confirmed", "ย้อนสถานะ", "ghost"]],
+  pending_payment: [["cancelled", "ยกเลิกนัด", "ghost"]],
+};
+
+const BTN: Record<string, string> = {
+  primary: "bg-zinc-900 text-white",
+  ok: "bg-green-600 text-white",
+  danger: "border border-red-300 text-red-600",
+  ghost: "border border-zinc-300 text-zinc-700",
+};
+
+const SLOT = 15;
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+export function Schedule({
+  slug,
+  timeZone,
+  date,
+  today,
+  opens,
+  closes,
+  staff,
+  services,
+  bookings,
+}: {
+  slug: string;
+  timeZone: string;
+  date: string;
+  today: string;
+  opens: string;
+  closes: string;
+  staff: { id: string; name: string }[];
+  services: { id: string; name: string; duration_min: number }[];
+  bookings: Booking[];
+}) {
+  const router = useRouter();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [walkin, setWalkin] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const [pending, start] = useTransition();
+  const startMin = Math.floor(minutes(opens) / 60) * 60;
+  const endMin = Math.ceil(minutes(closes) / 60) * 60;
+  const rows = (endMin - startMin) / SLOT;
+  const localMin = (iso: string) => minutes(formatTime(iso, timeZone));
+  const current = bookings.find((b) => b.id === selected);
+  const shift = (n: number) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  function act(fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) {
+    setMessage(undefined);
+    start(async () => {
+      const r = await fn();
+      if (!r.ok) setMessage(r.message);
+      else after?.();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`?date=${shift(-1)}`} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">‹</Link>
+        <span className="font-semibold">{date === today ? "วันนี้ · " : ""}{formatDate(date, timeZone)}</span>
+        <Link href={`?date=${shift(1)}`} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">›</Link>
+        {date !== today && <Link href="?" className="text-sm underline">กลับวันนี้</Link>}
+        <span className="flex-1" />
+        <span className="text-sm text-zinc-500">{bookings.length} นัด</span>
+        <button type="button" className="rounded-xl bg-zinc-900 px-3 py-1.5 text-sm font-semibold text-white" onClick={() => { setWalkin(true); setSelected(null); }}>
+          + walk-in
+        </button>
+      </div>
+
+      {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_300px] lg:items-start">
+        <div className="overflow-x-auto rounded-2xl bg-white p-3 shadow-sm">
+          <div
+            className="grid min-w-[480px] gap-x-1"
+            style={{ gridTemplateColumns: `44px repeat(${Math.max(staff.length, 1)}, minmax(0,1fr))`, gridTemplateRows: `auto repeat(${rows}, 14px)` }}
+          >
+            <div />
+            {staff.map((s) => (
+              <div key={s.id} className="pb-2 text-center text-sm font-semibold">{s.name}</div>
+            ))}
+            {Array.from({ length: rows / 4 }, (_, i) => (
+              <div key={i} className="-translate-y-2 text-xs text-zinc-400" style={{ gridColumn: 1, gridRow: `${i * 4 + 2} / span 4` }}>
+                {hhmm(startMin + i * 60)}
+              </div>
+            ))}
+            {Array.from({ length: rows / 4 }, (_, i) =>
+              staff.map((s, c) => (
+                <div key={`${i}-${s.id}`} className="border-t border-zinc-100" style={{ gridColumn: c + 2, gridRow: `${i * 4 + 2} / span 4` }} />
+              )),
+            )}
+            {bookings.map((b) => {
+              const col = staff.findIndex((s) => s.id === b.staff_id);
+              if (col < 0) return null;
+              const from = Math.max(localMin(b.starts_at), startMin);
+              const to = Math.min(localMin(b.ends_at) || 24 * 60, endMin);
+              const r0 = Math.floor((from - startMin) / SLOT) + 2;
+              const span = Math.max(1, Math.ceil((to - from) / SLOT));
+              const name = b.customers?.display_name ?? b.walkin_name ?? "walk-in";
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => { setSelected(b.id); setWalkin(false); }}
+                  aria-pressed={selected === b.id}
+                  className={`z-10 my-px overflow-hidden rounded-lg border-l-4 px-2 py-1 text-left text-xs ${
+                    b.status === "completed" ? "border-green-600 bg-green-50" : b.status === "no_show" ? "border-red-400 bg-red-50 opacity-60" : b.status === "arrived" ? "border-blue-600 bg-blue-50" : "border-zinc-900 bg-zinc-100"
+                  } ${selected === b.id ? "ring-2 ring-zinc-900" : ""}`}
+                  style={{ gridColumn: col + 2, gridRow: `${r0} / span ${span}` }}
+                >
+                  <b className="block truncate">{name}</b>
+                  <span className="block truncate text-zinc-600">{b.services.name}</span>
+                </button>
+              );
+            })}
+          </div>
+          {!staff.length && <p className="p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+        </div>
+
+        <aside className="rounded-2xl bg-white p-4 shadow-sm">
+          {walkin ? (
+            <WalkinForm
+              staff={staff}
+              services={services}
+              date={date}
+              timeZone={timeZone}
+              pending={pending}
+              onCancel={() => setWalkin(false)}
+              onSubmit={(input) => act(() => addWalkin(slug, input), () => setWalkin(false))}
+            />
+          ) : current ? (
+            <div className="grid gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-bold">{current.customers?.display_name ?? current.walkin_name ?? "ลูกค้า walk-in"}</h3>
+                  {current.customers && (
+                    <p className="text-sm text-zinc-500">
+                      มาแล้ว {current.customers.visit_count} ครั้ง
+                      {current.customers.phone && (
+                        <>
+                          {" · "}
+                          <a className="underline" href={`tel:${current.customers.phone}`}>{current.customers.phone}</a>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{STATUS_LABEL[current.status]}</span>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                <dt className="text-zinc-500">บริการ</dt><dd className="text-right font-medium">{current.services.name}</dd>
+                <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
+                <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
+                <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
+                <dt className="text-zinc-500">รหัส</dt><dd className="text-right font-mono">{current.code}</dd>
+                <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
+              </dl>
+              {current.customers?.note && <p className="rounded-xl bg-amber-50 p-3 text-sm">{current.customers.note}</p>}
+              <div className="flex flex-wrap gap-2">
+                {(ACTIONS[current.status] ?? []).map(([s, label, kind]) => (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={pending}
+                    className={`rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
+                    onClick={() => act(() => setBookingStatus(slug, current.id, s), s === "cancelled" ? () => setSelected(null) : undefined)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-500">แตะนัดในตารางเพื่อดูรายละเอียดและเปลี่ยนสถานะ</p>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function WalkinForm({
+  staff,
+  services,
+  date,
+  timeZone,
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  staff: { id: string; name: string }[];
+  services: { id: string; name: string; duration_min: number }[];
+  date: string;
+  timeZone: string;
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (input: { staffId: string; serviceId: string; startsAt: string; name: string }) => void;
+}) {
+  const now = new Date();
+  const [staffId, setStaffId] = useState(staff[0]?.id ?? "");
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
+  const [time, setTime] = useState(formatTime(new Date(Math.ceil(now.getTime() / 900000) * 900000).toISOString(), timeZone));
+  const [name, setName] = useState("");
+  const input = "w-full rounded-xl border border-zinc-300 px-3 py-2";
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ staffId, serviceId, startsAt: zonedTime(date, time, timeZone).toISOString(), name });
+      }}
+    >
+      <h3 className="font-bold">เพิ่มลูกค้า walk-in</h3>
+      <label className="grid gap-1 text-sm">ช่าง
+        <select className={input} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+          {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm">บริการ
+        <select className={input} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+          {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.duration_min} นาที</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm">เวลาเริ่ม
+        <input type="time" step={900} className={input} value={time} onChange={(e) => setTime(e.target.value)} required />
+      </label>
+      <label className="grid gap-1 text-sm">ชื่อลูกค้า (ไม่บังคับ)
+        <input className={input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="flex gap-2">
+        <button disabled={pending || !staffId || !serviceId} className="rounded-xl bg-zinc-900 px-4 py-2 font-semibold text-white disabled:opacity-50">เพิ่มลงตาราง</button>
+        <button type="button" className="rounded-xl border border-zinc-300 px-4 py-2" onClick={onCancel}>ยกเลิก</button>
+      </div>
+    </form>
+  );
+}

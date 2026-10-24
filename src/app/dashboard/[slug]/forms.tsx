@@ -1,0 +1,267 @@
+"use client";
+
+import { useActionState } from "react";
+import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import type { ActionState } from "@/lib/action";
+import { saveMenuItem, saveService, saveStaff, updateOpeningHours, updatePickup, updateShopInfo } from "./actions";
+
+const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
+const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
+const baht = (satang: number) => String(satang / 100);
+
+function useForm(action: (s: ActionState, f: FormData) => Promise<ActionState>) {
+  return useActionState<ActionState, FormData>(action, {});
+}
+
+function Footer({ state, label = "บันทึก" }: { state: ActionState; label?: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <SubmitButton>{label}</SubmitButton>
+      <FormMessage state={state} />
+    </div>
+  );
+}
+
+function Check({ name, label, defaultChecked }: { name: string; label: string; defaultChecked: boolean }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-indigo-600" />
+      {label}
+    </label>
+  );
+}
+
+export function ShopInfoForm({
+  slug,
+  shop,
+}: {
+  slug: string;
+  shop: {
+    name: string;
+    promptpay_id: string | null;
+    cancel_before_hours: number;
+    hold_minutes: number;
+    type: string;
+    slot_step_min: number;
+    booking_lead_min: number;
+    booking_days_ahead: number;
+    max_active_per_customer: number;
+    deposits_enabled: boolean;
+  };
+}) {
+  const [state, action] = useForm(updateShopInfo);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      <Field label="ชื่อร้าน" name="name" error={state.errors?.name}>
+        <input id="name" name="name" defaultValue={shop.name} required className={inputClass} />
+      </Field>
+      <Field label="พร้อมเพย์สำหรับรับมัดจำ/ค่าอาหาร" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก">
+        <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={shop.type === "food" ? "ยกเลิกออเดอร์ได้ก่อนเวลารับ (ชม.)" : "เลื่อน/ยกเลิกนัดได้ก่อนเวลานัด (ชม.)"} name="cancelBeforeHours" error={state.errors?.cancelBeforeHours}>
+          <input id="cancelBeforeHours" name="cancelBeforeHours" type="number" min={0} max={168} defaultValue={shop.cancel_before_hours} className={inputClass} />
+        </Field>
+        <Field label="เวลาให้โอนมัดจำ/ชำระก่อน (นาที)" name="holdMinutes" error={state.errors?.holdMinutes} hint="เกินเวลานี้ระบบปล่อยคิวคืน">
+          <input id="holdMinutes" name="holdMinutes" type="number" min={5} max={120} defaultValue={shop.hold_minutes} className={inputClass} />
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {shop.type === "food" ? (
+          <input type="hidden" name="slotStepMin" value={shop.slot_step_min} />
+        ) : (
+          <Field label="รอบเวลาให้จอง (นาที)" name="slotStepMin" error={state.errors?.slotStepMin} hint="นับจากเวลาเปิดร้าน">
+            <select id="slotStepMin" name="slotStepMin" defaultValue={shop.slot_step_min} className={inputClass}>
+              {[5, 10, 15, 20, 30, 60].map((n) => (
+                <option key={n} value={n}>
+                  ทุก {n} นาที
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {shop.type === "food" ? (
+          <input type="hidden" name="bookingLeadMin" value={shop.booking_lead_min} />
+        ) : (
+          <Field label="ต้องจองล่วงหน้าอย่างน้อย (นาที)" name="bookingLeadMin" error={state.errors?.bookingLeadMin}>
+            <input id="bookingLeadMin" name="bookingLeadMin" type="number" min={0} max={1440} defaultValue={shop.booking_lead_min} className={inputClass} />
+          </Field>
+        )}
+        <Field label={shop.type === "food" ? "สั่งล่วงหน้าได้ไกลสุด (วัน)" : "จองล่วงหน้าได้ไกลสุด (วัน)"} name="bookingDaysAhead" error={state.errors?.bookingDaysAhead}>
+          <input id="bookingDaysAhead" name="bookingDaysAhead" type="number" min={1} max={180} defaultValue={shop.booking_days_ahead} className={inputClass} />
+        </Field>
+        <Field label={shop.type === "food" ? "ออเดอร์ค้างได้ต่อลูกค้า" : "นัดล่วงหน้าได้ต่อลูกค้า"} name="maxActivePerCustomer" error={state.errors?.maxActivePerCustomer} hint="กันคนจองกั๊กคิว">
+          <input id="maxActivePerCustomer" name="maxActivePerCustomer" type="number" min={1} max={50} defaultValue={shop.max_active_per_customer} className={inputClass} />
+        </Field>
+      </div>
+      <div className="grid gap-1 rounded-xl bg-zinc-50 p-3">
+        <Check
+          name="depositsEnabled"
+          label={shop.type === "food" ? "เปิดให้ลูกค้าจ่ายก่อนผ่านพร้อมเพย์ (แนบสลิป ตรวจอัตโนมัติ)" : "เก็บมัดจำผ่านพร้อมเพย์ ตามยอดมัดจำที่ตั้งในแต่ละบริการ"}
+          defaultChecked={shop.deposits_enabled}
+        />
+        <p className="text-xs text-zinc-500">ต้องใส่พร้อมเพย์ด้านบนก่อน · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน</p>
+      </div>
+      <Footer state={state} />
+    </form>
+  );
+}
+
+export function HoursForm({ slug, hours }: { slug: string; hours: { weekday: number; opens: string; closes: string }[] }) {
+  const [state, action] = useForm(updateOpeningHours);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      <div className="grid gap-2">
+        {WEEKDAYS.map((label, d) => {
+          const h = hours.find((x) => x.weekday === d);
+          const error = state.errors?.[`day-${d}`];
+          return (
+            <div key={d} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 border-b border-zinc-100 pb-2 sm:grid-cols-[140px_1fr_1fr]">
+              <Check name={`open-${d}`} label={label} defaultChecked={!!h} />
+              <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-2">
+                <input aria-label={`${label} เปิด`} type="time" name={`opens-${d}`} defaultValue={h?.opens.slice(0, 5) ?? "10:00"} className={inputClass} />
+                <input aria-label={`${label} ปิด`} type="time" name={`closes-${d}`} defaultValue={h?.closes.slice(0, 5) ?? "19:00"} className={inputClass} />
+              </div>
+              {error && <p className="col-span-full text-xs font-medium text-red-600">{error}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด</p>
+      <Footer state={state} />
+    </form>
+  );
+}
+
+export function StaffForm({ slug, staff }: { slug: string; staff?: { id: string; name: string; title: string | null; active: boolean } }) {
+  const [state, action] = useForm(saveStaff);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      {staff && <input type="hidden" name="id" value={staff.id} />}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="ชื่อช่าง" name="name" error={state.errors?.name}>
+          <input name="name" defaultValue={staff?.name} required className={inputClass} />
+        </Field>
+        <Field label="ความถนัด" name="title" error={state.errors?.title}>
+          <input name="title" defaultValue={staff?.title ?? ""} placeholder="เช่น ถนัดทำสี" className={inputClass} />
+        </Field>
+      </div>
+      <Check name="active" label="รับคิว" defaultChecked={staff?.active ?? true} />
+      <Footer state={state} label={staff ? "บันทึก" : "เพิ่มช่าง"} />
+    </form>
+  );
+}
+
+export function ServiceForm({
+  slug,
+  allStaff,
+  service,
+}: {
+  slug: string;
+  allStaff: { id: string; name: string }[];
+  service?: {
+    id: string;
+    name: string;
+    description: string | null;
+    duration_min: number;
+    price_satang: number;
+    deposit_satang: number;
+    active: boolean;
+    staffIds: string[];
+  };
+}) {
+  const [state, action] = useForm(saveService);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      {service && <input type="hidden" name="id" value={service.id} />}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="ชื่อบริการ" name="name" error={state.errors?.name}>
+          <input name="name" defaultValue={service?.name} required className={inputClass} />
+        </Field>
+        <Field label="ระยะเวลา (นาที)" name="durationMin" error={state.errors?.durationMin}>
+          <input name="durationMin" type="number" min={5} max={600} step={5} defaultValue={service?.duration_min ?? 60} className={inputClass} />
+        </Field>
+        <Field label="ราคา (บาท)" name="price" error={state.errors?.price}>
+          <input name="price" type="number" min={0} step="0.01" defaultValue={service ? baht(service.price_satang) : ""} required className={inputClass} />
+        </Field>
+        <Field label="มัดจำ (บาท)" name="deposit" error={state.errors?.deposit} hint="0 = ไม่เก็บมัดจำ">
+          <input name="deposit" type="number" min={0} step="0.01" defaultValue={service ? baht(service.deposit_satang) : "0"} className={inputClass} />
+        </Field>
+      </div>
+      <Field label="รายละเอียด" name="description" error={state.errors?.description}>
+        <textarea name="description" rows={2} defaultValue={service?.description ?? ""} className={inputClass} />
+      </Field>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
+        <div className="flex flex-wrap gap-3">
+          {allStaff.map((s) => (
+            <label key={s.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="staffIds" value={s.id} defaultChecked={service ? service.staffIds.includes(s.id) : true} className="size-4 accent-indigo-600" />
+              {s.name}
+            </label>
+          ))}
+          {!allStaff.length && <span className="text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
+        </div>
+      </fieldset>
+      <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
+      <Footer state={state} label={service ? "บันทึก" : "เพิ่มบริการ"} />
+    </form>
+  );
+}
+
+export function MenuForm({
+  slug,
+  item,
+}: {
+  slug: string;
+  item?: { id: string; name: string; description: string | null; price_satang: number; active: boolean; sold_out: boolean };
+}) {
+  const [state, action] = useForm(saveMenuItem);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      {item && <input type="hidden" name="id" value={item.id} />}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="ชื่อเมนู" name="name" error={state.errors?.name}>
+          <input name="name" defaultValue={item?.name} required className={inputClass} />
+        </Field>
+        <Field label="ราคา (บาท)" name="price" error={state.errors?.price}>
+          <input name="price" type="number" min={0} step="0.01" defaultValue={item ? baht(item.price_satang) : ""} required className={inputClass} />
+        </Field>
+      </div>
+      <Field label="รายละเอียด" name="description" error={state.errors?.description}>
+        <textarea name="description" rows={2} defaultValue={item?.description ?? ""} className={inputClass} />
+      </Field>
+      <div className="flex flex-wrap gap-4">
+        <Check name="active" label="แสดงในเมนู" defaultChecked={item?.active ?? true} />
+        <Check name="soldOut" label="หมดวันนี้" defaultChecked={item?.sold_out ?? false} />
+      </div>
+      <Footer state={state} label={item ? "บันทึก" : "เพิ่มเมนู"} />
+    </form>
+  );
+}
+
+export function PickupForm({ slug, settings }: { slug: string; settings: { interval_min: number; capacity: number; lead_min: number } }) {
+  const [state, action] = useForm(updatePickup);
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="ช่วงเวลารับ ทุก (นาที)" name="intervalMin" error={state.errors?.intervalMin}>
+          <input name="intervalMin" type="number" min={5} max={120} defaultValue={settings.interval_min} className={inputClass} />
+        </Field>
+        <Field label="รับได้ต่อช่วง (ออเดอร์)" name="capacity" error={state.errors?.capacity}>
+          <input name="capacity" type="number" min={1} max={500} defaultValue={settings.capacity} className={inputClass} />
+        </Field>
+        <Field label="สั่งล่วงหน้าอย่างน้อย (นาที)" name="leadMin" error={state.errors?.leadMin}>
+          <input name="leadMin" type="number" min={0} max={1440} defaultValue={settings.lead_min} className={inputClass} />
+        </Field>
+      </div>
+      <Footer state={state} />
+    </form>
+  );
+}

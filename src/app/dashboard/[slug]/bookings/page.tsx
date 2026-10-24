@@ -1,0 +1,47 @@
+import { notFound } from "next/navigation";
+import { getShopAccess } from "@/lib/auth";
+import { zonedTime } from "@/lib/booking/availability";
+import { addDays, localDate, weekdayOf } from "@/lib/shop-public";
+import { Schedule } from "./schedule";
+
+export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/bookings">) {
+  const { slug } = await props.params;
+  const sp = await props.searchParams;
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type === "food" || role === "kitchen") notFound();
+
+  const today = localDate(new Date(), shop.timezone);
+  const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
+  const from = zonedTime(date, "00:00", shop.timezone).toISOString();
+  const to = zonedTime(addDays(date, 1), "00:00", shop.timezone).toISOString();
+
+  const [{ data: staff }, { data: services }, { data: hours }, { data: bookings }] = await Promise.all([
+    supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
+    supabase.from("services").select("id, name, duration_min").eq("shop_id", shop.id).eq("active", true).order("sort"),
+    supabase.from("opening_hours").select("opens, closes").eq("shop_id", shop.id).eq("weekday", weekdayOf(date)).maybeSingle<{ opens: string; closes: string }>(),
+    supabase
+      .from("bookings")
+      .select("id, code, starts_at, ends_at, status, source, walkin_name, price_satang, deposit_satang, staff_id, services(name), customers(display_name, phone, visit_count, note)")
+      .eq("shop_id", shop.id)
+      .neq("status", "cancelled")
+      .lt("starts_at", to)
+      .gt("ends_at", from)
+      .order("starts_at"),
+  ]);
+
+  return (
+    <Schedule
+      slug={slug}
+      timeZone={shop.timezone}
+      date={date}
+      today={today}
+      opens={hours?.opens.slice(0, 5) ?? "09:00"}
+      closes={hours?.closes.slice(0, 5) ?? "20:00"}
+      staff={staff ?? []}
+      services={services ?? []}
+      bookings={(bookings ?? []) as never}
+    />
+  );
+}
+
+export const instant = false;
