@@ -59,12 +59,12 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
       <label htmlFor="membership-phone" className="grid gap-1.5 text-base font-semibold text-zinc-900">
         <span>เบอร์มือถือ</span>
         <input id="membership-phone" name="membership-phone" type="tel" inputMode="tel" autoComplete="tel" value={value} onChange={(event) => setValue(event.target.value)} className={inputClass} disabled={sent || busy} />
-        <span className="text-sm font-normal text-zinc-600">รับรหัสทาง SMS · เบอร์ไทยหรือเบอร์ต่างประเทศที่ขึ้นต้นด้วย +</span>
+        <span className="text-base font-normal text-zinc-600">รับรหัสทาง SMS · เบอร์ไทยหรือเบอร์ต่างประเทศที่ขึ้นต้นด้วย +</span>
       </label>
       {sent && <label htmlFor="membership-code" className="grid gap-1.5 text-base font-semibold text-zinc-900">
         <span>รหัส OTP</span>
         <input id="membership-code" name="membership-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={10} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} className={inputClass} />
-        <span className="text-sm font-normal text-zinc-600">กรอกรหัสที่ได้รับทาง SMS</span>
+        <span className="text-base font-normal text-zinc-600">กรอกรหัสที่ได้รับทาง SMS</span>
       </label>}
       <label className="flex min-h-12 items-start gap-3 text-base leading-6 text-zinc-700">
         <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 size-5 shrink-0 accent-brand" />
