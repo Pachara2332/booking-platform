@@ -37,10 +37,13 @@ describe("validation", () => {
   });
 
   it("requires closing after opening only for open days", () => {
-    const day = (weekday: number, open: boolean, opens = "10:00", closes = "19:00") => ({ weekday, open, opens, closes });
+    const day = (weekday: number, open: boolean, opens = "10:00", closes = "19:00", allDay = false) => ({ weekday, open, opens, closes, allDay });
     const week = [0, 1, 2, 3, 4, 5, 6].map((d) => day(d, true));
     expect(openingHoursSchema.safeParse(week).success).toBe(true);
-    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "19:00", "10:00")]).success).toBe(false);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "19:00", "19:00")]).success).toBe(false);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "18:00", "02:00")]).success).toBe(true);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "00:00", "00:00", true)]).success).toBe(true);
+    expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, true, "10:00", "10:00")]).success).toBe(false);
     expect(openingHoursSchema.safeParse([...week.slice(0, 6), day(6, false, "19:00", "10:00")]).success).toBe(true);
   });
 

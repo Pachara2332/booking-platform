@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Image from "next/image";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
@@ -190,8 +190,9 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
   );
 }
 
-export function HoursForm({ slug, hours }: { slug: string; hours: { weekday: number; opens: string; closes: string }[] }) {
+export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "salon" | "barber" | "food"; hours: { weekday: number; opens: string; closes: string; is_24_hours: boolean }[] }) {
   const [state, action] = useForm(updateOpeningHours);
+  const [allDay, setAllDay] = useState(() => new Set(hours.filter((h) => h.is_24_hours).map((h) => h.weekday)));
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
@@ -202,16 +203,27 @@ export function HoursForm({ slug, hours }: { slug: string; hours: { weekday: num
           return (
             <div key={d} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 border-b border-zinc-100 pb-2 sm:grid-cols-[140px_1fr_1fr]">
               <Check name={`open-${d}`} label={label} defaultChecked={!!h} />
-              <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-2">
-                <input aria-label={`${label} เปิด`} type="time" name={`opens-${d}`} defaultValue={h?.opens.slice(0, 5) ?? "10:00"} className={inputClass} />
-                <input aria-label={`${label} ปิด`} type="time" name={`closes-${d}`} defaultValue={h?.closes.slice(0, 5) ?? "19:00"} className={inputClass} />
+              <div className="col-span-2 grid gap-2 sm:col-span-2">
+                {shopType === "food" && <label className="flex min-h-10 items-center gap-2 text-sm text-zinc-700">
+                  <input type="checkbox" name={`is-24-hours-${d}`} defaultChecked={h?.is_24_hours ?? false} onChange={(event) => setAllDay((days) => {
+                    const next = new Set(days);
+                    if (event.target.checked) next.add(d);
+                    else next.delete(d);
+                    return next;
+                  })} className="size-5 accent-indigo-600" />
+                  เปิด 24 ชั่วโมง
+                </label>}
+                <div className="grid grid-cols-2 gap-2">
+                  <input aria-label={`${label} เปิด`} type="time" name={`opens-${d}`} defaultValue={h?.opens.slice(0, 5) ?? "10:00"} disabled={allDay.has(d)} className={inputClass} />
+                  <input aria-label={`${label} ปิด`} type="time" name={`closes-${d}`} defaultValue={h?.closes.slice(0, 5) ?? "19:00"} disabled={allDay.has(d)} className={inputClass} />
+                </div>
               </div>
               {error && <p className="col-span-full text-xs font-medium text-red-600">{error}</p>}
             </div>
           );
         })}
       </div>
-      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด</p>
+      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด{shopType === "food" ? " · เวลาปิดก่อนเวลาเปิดหมายถึงปิดวันถัดไป" : ""}</p>
       <Footer state={state} />
     </form>
   );

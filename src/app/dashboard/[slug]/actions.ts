@@ -157,8 +157,9 @@ export async function updateOpeningHours(_: ActionState, formData: FormData): Pr
   const days = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
     weekday: d,
     open: formData.get(`open-${d}`) === "on",
-    opens: String(formData.get(`opens-${d}`) ?? ""),
-    closes: String(formData.get(`closes-${d}`) ?? ""),
+    opens: formData.get(`is-24-hours-${d}`) === "on" ? "00:00" : String(formData.get(`opens-${d}`) ?? ""),
+    closes: formData.get(`is-24-hours-${d}`) === "on" ? "00:00" : String(formData.get(`closes-${d}`) ?? ""),
+    allDay: formData.get(`is-24-hours-${d}`) === "on",
   }));
   const parsed = openingHoursSchema.safeParse(days);
   if (!parsed.success) {
@@ -166,7 +167,10 @@ export async function updateOpeningHours(_: ActionState, formData: FormData): Pr
     for (const issue of parsed.error.issues) errors[`day-${String(issue.path[0])}`] = issue.message;
     return { errors };
   }
-  const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes }) => ({ weekday, opens, closes }));
+  if (access.shop.type !== "food" && parsed.data.some((d) => d.open && (d.allDay || d.closes < d.opens))) {
+    return { message: "เวลาเปิดข้ามคืนรองรับเฉพาะร้านอาหารในขณะนี้" };
+  }
+  const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes, allDay }) => ({ weekday, opens, closes, is_24_hours: allDay }));
   const { error } = await access.supabase.rpc("set_opening_hours", { p_shop: access.shop.id, p_days: open });
   if (error) return { message: dbErrorMessage(error) };
   return done(access.shop.slug);

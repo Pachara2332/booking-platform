@@ -7,8 +7,8 @@ export default async function HoursPage(props: PageProps<"/dashboard/[slug]/hour
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (!canManageShop(role)) return <OwnerOnly />;
-  const { data } = await supabase.from("opening_hours").select("weekday, opens, closes").eq("shop_id", shop.id);
-  return <HoursForm slug={slug} hours={data ?? []} />;
+  const { data } = await supabase.from("opening_hours").select("weekday, opens, closes, is_24_hours").eq("shop_id", shop.id);
+  return <HoursForm slug={slug} shopType={shop.type} hours={data ?? []} />;
 }
 
 export const instant = false;

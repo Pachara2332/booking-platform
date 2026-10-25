@@ -61,8 +61,8 @@ export const liffSettingsSchema = z.object({
 export const openingHoursSchema = z
   .array(
     z
-      .object({ weekday: intIn(0, 6), open: z.boolean(), opens: time, closes: time })
-      .refine((d) => !d.open || d.closes > d.opens, { message: "เวลาปิดต้องหลังเวลาเปิด", path: ["closes"] }),
+      .object({ weekday: intIn(0, 6), open: z.boolean(), opens: time, closes: time, allDay: z.boolean().default(false) })
+      .refine((d) => !d.open || (d.allDay ? d.opens === "00:00" && d.closes === "00:00" : d.opens !== d.closes), { message: "กำหนดเวลาเปิดและปิดไม่ถูกต้อง", path: ["closes"] }),
   )
   .length(7);
 

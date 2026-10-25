@@ -23,7 +23,7 @@ export type PublicShop = {
   liff_channel_id: string | null;
 };
 
-export type Hours = { weekday: number; opens: string; closes: string };
+export type Hours = { weekday: number; opens: string; closes: string; is_24_hours: boolean };
 
 export async function getPublicShop(slug: string) {
   await connection();
@@ -50,11 +50,11 @@ export function addDays(date: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export async function getHours(shopId: string) {
+export async function getHours(shopId: string, fromDay = new Date().toISOString().slice(0, 10)) {
   const db = supabaseAdmin();
   const [{ data: hours }, { data: closures }] = await Promise.all([
-    db.from("opening_hours").select("weekday, opens, closes").eq("shop_id", shopId),
-    db.from("shop_closures").select("day").eq("shop_id", shopId).gte("day", new Date().toISOString().slice(0, 10)),
+    db.from("opening_hours").select("weekday, opens, closes, is_24_hours").eq("shop_id", shopId),
+    db.from("shop_closures").select("day").eq("shop_id", shopId).gte("day", fromDay),
   ]);
   return { hours: (hours ?? []) as Hours[], closed: new Set((closures ?? []).map((c: { day: string }) => c.day)) };
 }
@@ -134,33 +134,40 @@ export async function getFoodCatalog(shop: PublicShop) {
   const [{ data: menu }, { data: cfg }, { hours, closed }] = await Promise.all([
     db.from("menu_items").select("id, name, description, price_satang, sold_out").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
     db.from("pickup_settings").select("interval_min, capacity, lead_min").eq("shop_id", shop.id).maybeSingle<{ interval_min: number; capacity: number; lead_min: number }>(),
-    getHours(shop.id),
+    getHours(shop.id, addDays(localDate(new Date(), shop.timezone), -1)),
   ]);
-  const today = localDate(new Date(), shop.timezone);
-  const day = hours.find((h) => h.weekday === weekdayOf(today));
-  let slots: { at: string; left: number }[] = [];
-  if (cfg && day && !closed.has(today)) {
-    const starts = availableStarts({
-      date: today,
-      timeZone: shop.timezone,
-      opens: day.opens.slice(0, 5),
-      closes: day.closes.slice(0, 5),
-      durationMin: cfg.interval_min,
-      stepMin: cfg.interval_min,
-      busy: [],
-      now: new Date(),
-      leadMin: cfg.lead_min,
-    });
-    const { data: taken } = await db
-      .from("orders")
-      .select("pickup_at")
-      .eq("shop_id", shop.id)
-      .neq("status", "cancelled")
-      .in("pickup_at", starts.map((d) => d.toISOString()));
-    slots = starts.map((d) => {
-      const used = (taken ?? []).filter((o) => new Date(o.pickup_at).getTime() === d.getTime()).length;
-      return { at: d.toISOString(), left: Math.max(cfg.capacity - used, 0) };
-    });
+  const now = new Date();
+  const today = localDate(now, shop.timezone);
+  const horizon = now.getTime() + 24 * 60 * 60_000;
+  const starts: Date[] = [];
+  if (cfg) {
+    for (const offset of [-1, 0, 1]) {
+      const date = addDays(today, offset);
+      const day = hours.find((h) => h.weekday === weekdayOf(date));
+      if (!day || closed.has(date)) continue;
+      starts.push(...availableStarts({
+        date,
+        timeZone: shop.timezone,
+        opens: day.opens.slice(0, 5),
+        closes: day.closes.slice(0, 5),
+        allDay: day.is_24_hours,
+        durationMin: cfg.interval_min,
+        stepMin: cfg.interval_min,
+        busy: [],
+        now,
+        leadMin: cfg.lead_min,
+      }).filter((d) => d.getTime() <= horizon));
+    }
   }
+  const unique = [...new Map(starts.map((d) => [d.getTime(), d])).values()].sort((a, b) => a.getTime() - b.getTime());
+  const takenBatches = await Promise.all(Array.from({ length: Math.ceil(unique.length / 80) }, (_, i) =>
+    db.from("orders").select("pickup_at").eq("shop_id", shop.id).neq("status", "cancelled")
+      .in("pickup_at", unique.slice(i * 80, (i + 1) * 80).map((d) => d.toISOString())),
+  ));
+  const taken = takenBatches.flatMap(({ data }) => data ?? []);
+  const slots = unique.map((d) => {
+    const used = (taken ?? []).filter((o) => new Date(o.pickup_at).getTime() === d.getTime()).length;
+    return { at: d.toISOString(), left: Math.max(cfg!.capacity - used, 0), day: localDate(d, shop.timezone) === today ? "today" as const : "tomorrow" as const };
+  });
   return { menu: menu ?? [], slots };
 }
