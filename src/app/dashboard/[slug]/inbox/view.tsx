@@ -13,6 +13,7 @@ type Conversation = {
   line_user_id: string;
   unread_count: number;
   is_following: boolean;
+  last_customer_message_at: string | null;
   last_message_at: string;
   last_message_preview: string;
 };
@@ -76,7 +77,7 @@ export function LineInbox({ slug, shopId, conversations, customerNames, selected
       <div className={`min-w-0 ${selected ? "grid" : "hidden lg:grid"} grid-rows-[auto_1fr_auto]`}>
         {selected ? <>
           <header className="flex min-h-16 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
-            <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><h2 className="truncate text-lg font-bold">{name}</h2><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้ายังติดต่อ OA ได้" : "ลูกค้าบล็อกหรือนำ OA ออกจากเพื่อนแล้ว"}</p></div>
+            <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><h2 className="truncate text-lg font-bold">{name}</h2><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้าเพิ่ม OA เป็นเพื่อนแล้ว" : canReply ? "ตอบกลับได้ภายใน 7 วันหลังลูกค้าทัก" : "ตอบไม่ได้ตอนนี้ · ให้ลูกค้าทัก OA ใหม่ หรือเพิ่ม/ปลดบล็อก OA ก่อน"}</p></div>
             {selected.unread_count > 0 && <form action={markLineConversationRead}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} /><button className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold text-zinc-700">อ่านแล้ว</button></form>}
           </header>
           <div className="grid content-start gap-3 overflow-y-auto p-4" aria-live="polite">

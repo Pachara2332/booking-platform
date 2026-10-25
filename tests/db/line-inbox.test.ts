@@ -22,7 +22,7 @@ beforeAll(async () => {
   `);
   const secret = await db.query<{ id: string }>(`select vault.create_secret('channel-secret-for-test', 'test-line-secret') as id`);
   await db.query(`update shops set line_channel_secret_secret_id = $1 where id = $2`, [secret.rows[0].id, SALON]);
-  await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี', 'line-message-initial', 1000)`, [SALON, LINE_USER]);
+  await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี', 'line-message-initial', floor(extract(epoch from now()) * 1000)::bigint)`, [SALON, LINE_USER]);
   const result = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, LINE_USER]);
   conversation = result.rows[0].id;
 });
@@ -106,9 +106,43 @@ describe("per-shop LINE inbox", () => {
     expect(delivered.rows[0].status).toBe("sent");
   });
 
+  it("does not treat an inbound message as proof that the customer follows the OA", async () => {
+    const user = "U99999999999999999999999999999999";
+    const timestamp = Date.now();
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unfriended-message', 'message', 'สวัสดี', 'line-message-unfriended', $3)`, [SALON, user, timestamp]);
+    const status = await db.query<{ id: string; is_following: boolean; last_customer_message_at: string }>(`select id, is_following, last_customer_message_at from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
+    expect(status.rows[0].is_following).toBe(false);
+    expect(Date.parse(status.rows[0].last_customer_message_at)).toBeGreaterThan(timestamp - 1000);
+    let queued = "";
+    let canReply = false;
+    await asUser(db, OWNER_SALON, async () => {
+      canReply = (await db.query<{ can_reply_line_conversation: boolean }>(`select can_reply_line_conversation($1)`, [status.rows[0].id])).rows[0].can_reply_line_conversation;
+      queued = (await db.query<{ queue_line_reply: string }>(`select queue_line_reply($1, 'ตอบภายในเจ็ดวัน')`, [status.rows[0].id])).rows[0].queue_line_reply;
+    });
+    expect(canReply).toBe(true);
+    await db.query(`update line_conversations set last_customer_message_at = now() - interval '8 days' where shop_id = $1 and line_user_id = $2`, [SALON, user]);
+    const claimed = await db.query<{ id: string }>(`select id from claim_line_replies(100)`);
+    expect(claimed.rows.map((row) => row.id)).not.toContain(queued);
+    const reply = await db.query<{ status: string; last_error: string }>(`select status, last_error from line_messages where id = $1`, [queued]);
+    expect(reply.rows[0]).toEqual({ status: "failed", last_error: "customer reply window expired" });
+    await asUser(db, OWNER_SALON, async () => {
+      const eligibility = await db.query<{ can_reply_line_conversation: boolean }>(`select can_reply_line_conversation($1)`, [status.rows[0].id]);
+      expect(eligibility.rows[0].can_reply_line_conversation).toBe(false);
+      await expect(db.query(`select queue_line_reply($1, 'เลยกำหนดแล้ว')`, [status.rows[0].id])).rejects.toMatchObject({ code: "P0002" });
+    });
+    await db.query(`select process_line_webhook_event($1, $2, 'event-follow-after-window', 'follow', null, null, $3)`, [SALON, user, timestamp + 1000]);
+    await asUser(db, OWNER_SALON, async () => {
+      expect((await db.query<{ can_reply_line_conversation: boolean }>(`select can_reply_line_conversation($1)`, [status.rows[0].id])).rows[0].can_reply_line_conversation).toBe(true);
+      await expect(db.query(`select queue_line_reply($1, 'ลูกค้าเพิ่มเพื่อนแล้ว')`, [status.rows[0].id])).resolves.toBeDefined();
+    });
+  });
+
   it("does not queue replies after the customer blocks the OA", async () => {
-    await db.query(`select process_line_webhook_event($1, $2, 'event-2', 'unfollow', null, null, 2000)`, [SALON, LINE_USER]);
-    await db.query(`select process_line_webhook_event($1, $2, 'event-late-message', 'message', 'ข้อความที่ส่งซ้ำ', 'line-message-late', 1500)`, [SALON, LINE_USER]);
+    const timestamp = Date.now();
+    const staleTimestamp = timestamp - 8 * 24 * 60 * 60 * 1000;
+    await db.query(`update line_conversations set last_customer_message_at = now() - interval '8 days' where id = $1`, [conversation]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-2', 'unfollow', null, null, $3)`, [SALON, LINE_USER, timestamp + 1000]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-late-message', 'message', 'ข้อความที่ส่งซ้ำ', 'line-message-late', $3)`, [SALON, LINE_USER, staleTimestamp]);
     const status = await db.query<{ is_following: boolean }>(`select is_following from line_conversations where id = $1`, [conversation]);
     expect(status.rows[0].is_following).toBe(false);
     await asUser(db, OWNER_SALON, async () => {
@@ -128,10 +162,12 @@ describe("per-shop LINE inbox", () => {
     expect(latest.rows[0].is_following).toBe(true);
 
     const messageUser = "Uffffffffffffffffffffffffffffffff";
-    await db.query(`select process_line_webhook_event($1, $2, 'event-message-new', 'message', 'สวัสดี', 'line-message-new', 5000)`, [SALON, messageUser]);
-    await db.query(`select process_line_webhook_event($1, $2, 'event-unfollow-delayed', 'unfollow', null, null, 4000)`, [SALON, messageUser]);
+    const messageTimestamp = Date.now();
+    await db.query(`select process_line_webhook_event($1, $2, 'event-follow-before-message', 'follow', null, null, $3)`, [SALON, messageUser, messageTimestamp]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-message-new', 'message', 'สวัสดี', 'line-message-new', $3)`, [SALON, messageUser, messageTimestamp + 2000]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unfollow-delayed', 'unfollow', null, null, $3)`, [SALON, messageUser, messageTimestamp + 1000]);
     const messageStatus = await db.query<{ is_following: boolean }>(`select is_following from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, messageUser]);
-    expect(messageStatus.rows[0].is_following).toBe(true);
+    expect(messageStatus.rows[0].is_following).toBe(false);
   });
 
   it("deletes chat history after 180 days", async () => {

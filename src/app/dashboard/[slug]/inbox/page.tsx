@@ -8,7 +8,7 @@ export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/
   const { shop, role, supabase } = await getShopAccess(slug);
   if (role === "kitchen") notFound();
   const { data: conversations } = await supabase.from("line_conversations")
-    .select("id, line_user_id, unread_count, is_following, last_message_at, last_message_preview")
+    .select("id, line_user_id, unread_count, is_following, last_customer_message_at, last_message_at, last_message_preview")
     .eq("shop_id", shop.id)
     .order("last_message_at", { ascending: false })
     .limit(100);
@@ -24,6 +24,9 @@ export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/
   const { data: messages } = selected
     ? await supabase.from("line_messages").select("id, direction, body, status, last_error, created_at, sent_at, sent_by").eq("shop_id", shop.id).eq("conversation_id", selected.id).order("created_at", { ascending: false }).limit(200)
     : { data: [] };
+  const { data: replyAllowed } = selected
+    ? await supabase.rpc("can_reply_line_conversation", { p_conversation: selected.id })
+    : { data: false };
   return <LineInbox
     slug={slug}
     shopId={shop.id}
@@ -31,7 +34,7 @@ export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/
     customerNames={Object.fromEntries((customers ?? []).map((customer) => [customer.line_user_id, customer.display_name]))}
     selected={selected}
     messages={(messages ?? []).slice().reverse()}
-    canReply={selected?.is_following ?? false}
+    canReply={replyAllowed === true}
   />;
 }
 
