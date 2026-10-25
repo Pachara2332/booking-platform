@@ -33,6 +33,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
           { href: `${base}/inbox`, label: "แชท LINE", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
+          { href: `${base}/setup`, label: "เริ่มตั้งค่าร้าน", icon: "store", group: settings },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
