@@ -1,6 +1,8 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { bookableDates, getBookingCatalog, getFoodCatalog, getPublicShop, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
 import { BookingFlow } from "./booking-flow";
@@ -10,11 +12,12 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   const { slug } = await props.params;
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
+  const logoUrl = shop.logo_path ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
 
   return (
     <main className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
       <header className="mb-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>
+        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-bold">{shop.name}</h1>
           <p className="text-sm text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
@@ -23,6 +26,10 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
           {shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}
         </Link>
       </header>
+      {(shop.address || shop.phone) && <section className="mb-4 grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-sm shadow-sm">
+        {shop.address && <div><p className="font-medium">ที่ตั้งร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer">{shop.address} · เปิดแผนที่</a></div>}
+        {shop.phone && <div><p className="font-medium">ติดต่อร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone} · โทรหาร้าน</a></div>}
+      </section>}
       {shop.type === "food" ? <FoodSection shop={shop} /> : <BookingSection shop={shop} />}
     </main>
   );

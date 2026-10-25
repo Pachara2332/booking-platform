@@ -36,6 +36,8 @@ export const createShopSchema = z.object({
 
 export const shopInfoSchema = z.object({
   name: text(100),
+  address: optionalText(300),
+  phone: z.string().trim().max(30).refine((v) => v === "" || (/^\+?[0-9][0-9 ().-]*$/.test(v) && (v.match(/\d/g)?.length ?? 0) >= 6 && (v.match(/\d/g)?.length ?? 0) <= 15), "เบอร์โทรร้านไม่ถูกต้อง").transform((v) => (v === "" ? null : v)),
   promptpayId: z
     .string()
     .trim()

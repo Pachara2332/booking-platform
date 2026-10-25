@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
@@ -41,6 +42,8 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
     .from("shops")
     .update({
       name: parsed.data.name,
+      address: parsed.data.address,
+      phone: parsed.data.phone,
       promptpay_id: parsed.data.promptpayId,
       cancel_before_hours: parsed.data.cancelBeforeHours,
       hold_minutes: parsed.data.holdMinutes,
@@ -52,7 +55,46 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
     })
     .eq("id", access.shop.id);
   if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/s/${access.shop.slug}`);
   return done(access.shop.slug);
+}
+
+const logoTypes = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+export async function uploadShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const file = formData.get("logo");
+  if (!(file instanceof File) || !file.size) return { errors: { logo: "เลือกรูปโลโก้ก่อน" } };
+  if (file.size > 2_097_152) return { errors: { logo: "รูปโลโก้ต้องมีขนาดไม่เกิน 2 MB" } };
+  if (!(file.type in logoTypes)) return { errors: { logo: "ใช้ไฟล์ JPG, PNG หรือ WebP" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("shop-logos");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดโลโก้ไม่สำเร็จ" };
+  const { error } = await access.supabase.from("shops").update({ logo_path: path }).eq("id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (access.shop.logo_path) await storage.remove([access.shop.logo_path]);
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: "อัปเดตโลโก้แล้ว" };
+}
+
+export async function removeShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const { error } = await access.supabase.from("shops").update({ logo_path: null }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = access.shop.logo_path
+    ? await access.supabase.storage.from("shop-logos").remove([access.shop.logo_path])
+    : { error: null };
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: removeError ? "ปิดการแสดงโลโก้แล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบโลโก้แล้ว" };
 }
 
 export async function updateLiffSettings(_: ActionState, formData: FormData): Promise<ActionState> {
