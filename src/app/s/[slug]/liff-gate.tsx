@@ -6,6 +6,7 @@ import { useRef, useState, type ReactNode } from "react";
 type LiffApi = {
   init(options: { liffId: string; withLoginOnExternalBrowser: boolean }): Promise<void>;
   isLoggedIn(): boolean;
+  isInClient(): boolean;
   login(): void;
   getIDToken(): string | null;
 };
@@ -18,17 +19,25 @@ declare global {
 
 export function LiffGate({ slug, liffId, shopName, authenticated, children }: { slug: string; liffId: string; shopName: string; authenticated: boolean; children: ReactNode }) {
   const [error, setError] = useState<string>();
+  const [browserMode, setBrowserMode] = useState(false);
+  const [liffReady, setLiffReady] = useState(false);
   const started = useRef(false);
 
-  async function connect() {
+  async function connect(force = false) {
     if (started.current) return;
     started.current = true;
     try {
       const liff = window.liff;
       if (!liff) throw new Error("LIFF SDK unavailable");
-      await liff.init({ liffId, withLoginOnExternalBrowser: true });
+      await liff.init({ liffId, withLoginOnExternalBrowser: false });
+      setLiffReady(true);
+      const inClient = liff.isInClient();
       if (!liff.isLoggedIn()) {
-        liff.login();
+        if (inClient || force) liff.login();
+        else {
+          setBrowserMode(true);
+          started.current = false;
+        }
         return;
       }
       const idToken = liff.getIDToken();
@@ -49,19 +58,15 @@ export function LiffGate({ slug, liffId, shopName, authenticated, children }: { 
 
   return (
     <>
-      <Script src="https://static.line-scdn.net/liff/edge/2/sdk.js" onReady={() => { void connect(); }} onError={() => setError("โหลด LINE ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง")} />
-      {authenticated ? children : (
-        <main className="mx-auto grid min-h-dvh w-full max-w-md content-center gap-4 px-5 text-center">
-          <div className="rounded-2xl bg-white p-6 shadow-sm">
-            <h1 className="text-xl font-bold">{shopName}</h1>
-            <p className="mt-2 text-sm text-zinc-600">กำลังยืนยันตัวตนผ่าน LINE เพื่อดูรายการและทำรายการกับร้าน</p>
-            {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-            {error && <button type="button" onClick={connect} className="mt-4 rounded-xl bg-green-600 px-5 py-3 font-semibold text-white">ลองอีกครั้ง</button>}
-          </div>
-          <a href={`https://liff.line.me/${encodeURIComponent(liffId)}`} className="text-sm text-green-700 underline">เปิดใน LINE</a>
-        </main>
-      )}
-      {authenticated && error && <p role="alert" className="fixed bottom-4 left-4 right-4 rounded-xl bg-red-50 p-4 text-sm text-red-700 shadow-lg">{error}</p>}
+      {!authenticated && <Script src="https://static.line-scdn.net/liff/edge/2/sdk.js" onReady={() => { void connect(); }} onError={() => setError("โหลด LINE ไม่สำเร็จ แต่ยังใช้เว็บด้วยเบอร์มือถือได้")} />}
+      {!authenticated && <aside className="mx-auto grid w-full max-w-3xl gap-2 px-4 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 p-3 text-base text-green-950">
+          <p><span className="font-semibold">{shopName}</span> · ใช้เว็บต่อได้ หรือเชื่อม LINE เพื่อใช้บัญชีเดิม</p>
+          {browserMode && liffReady && <button type="button" onClick={() => void connect(true)} className="min-h-11 rounded-lg bg-green-700 px-4 font-semibold text-white">เชื่อม LINE</button>}
+        </div>
+        {error && <p role="status" className="text-sm text-zinc-600">{error}</p>}
+      </aside>}
+      {children}
     </>
   );
 }

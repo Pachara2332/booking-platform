@@ -17,11 +17,13 @@
 
 หน้าลูกค้า: `/s/{slug}` · นัด/ออเดอร์ของฉัน: `/s/{slug}/me`
 
-ร้านที่ตั้งค่า LINE Login แล้ว ลูกค้าต้องยืนยันตัวตนผ่าน LIFF ก่อนจอง สั่งอาหาร หรือดูรายการของตนเอง ระบบตรวจ ID token กับ LINE ฝั่ง server ทุกครั้ง และผูกข้อมูล guest เดิมเมื่อเปิดจากเบราว์เซอร์เดิม
+ร้านที่ตั้งค่า LINE Login สามารถให้ลูกค้าเปิด LIFF หรือใช้เบราว์เซอร์ต่อได้ ลูกค้าไม่ต้องเชื่อม LINE เพื่อจองหรือสั่งอาหาร และยืนยันเบอร์มือถือด้วย OTP ที่หน้า `/s/{slug}/me` เพื่อเชื่อมรายการของตนระหว่าง LINE กับเบราว์เซอร์ การรวมประวัติทำในร้านเดียวเท่านั้น และเบอร์ที่กรอกตอนจองจะไม่ทำให้บัญชีถูกรวมจนกว่าจะยืนยัน OTP และยินยอม
 
-ตั้งค่าในหน้าข้อมูลร้าน: สร้าง LINE Login channel และ LIFF app ของร้านโดยเปิด `openid` scope แล้วกรอก LIFF ID กับ LINE Login channel ID ให้ครบทั้งคู่ ถ้าจะส่งข้อความจาก LINE OA ในขั้นถัดไป ให้ LINE Login channel และ Messaging API channel อยู่ภายใต้ provider เดียวกัน ร้านที่ยังไม่ตั้งค่า LIFF ใช้ guest cookie ต่อไปได้
+ตั้งค่าในหน้าข้อมูลร้าน: สร้าง LINE Login channel และ LIFF app ของร้านโดยเปิด `openid` scope แล้วกรอก LIFF ID กับ LINE Login channel ID ให้ครบทั้งคู่ ถ้าจะใช้ LINE OA ให้ LINE Login channel และ Messaging API channel อยู่ภายใต้ provider เดียวกัน ร้านที่ยังไม่ตั้งค่า LIFF ใช้ guest cookie ต่อไปได้
 
 M4 แจ้งเตือน LINE: ตั้งค่า Messaging API channel ID, long-lived channel access token และ LINE user ID สำหรับแจ้งร้านในหน้า `/dashboard/{slug}/line` ของเจ้าของร้าน ระบบตรวจ token กับ LINE ให้ตรง channel ID แล้วเก็บใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด LINE Login channel และ Messaging API channel ควรอยู่ภายใต้ provider เดียวกัน และผู้รับต้องเพิ่มเพื่อนกับ LINE OA ก่อน
+
+ลูกค้าสมัครสมาชิกด้วย OTP ได้ที่ `/s/{slug}/me` โดยใช้เบอร์มือถือที่ normalize เป็น E.164 ระบบเชื่อมประวัติเฉพาะภายในร้านเดียว และจะไม่รวมจากเบอร์ที่ลูกค้ากรอกตอนจองอย่างเดียว ต้องตั้ง Supabase Phone Auth พร้อม SMS provider ก่อนใช้งานจริง ระบบจำกัดการขอ/ตรวจ OTP และบันทึก consent เวอร์ชันกับเวลาที่ยืนยัน
 
 ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
 
@@ -45,13 +47,15 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 ### ตั้งค่า Supabase Auth (ทำครั้งเดียวต่อ project)
 
-1. Authentication → Sign In / Providers → Email: เปิด Email, **ปิด "Allow new users to sign up"** (บัญชีถูกสร้างโดยระบบเท่านั้น)
-2. สร้าง super admin คนแรก (สร้างบัญชี + รหัสผ่านชั่วคราว + สิทธิ์แอดมิน ในคำสั่งเดียว รันซ้ำ = รีเซ็ตรหัส)
+1. Authentication → Settings: เปิด `Allow new users to sign up` เพื่อให้สมัครด้วยเบอร์ได้
+2. Email provider: เปิด Email/password สำหรับพนักงาน แต่ปิดการสร้างผู้ใช้ใหม่ผ่าน Email (`auth.email.enable_signup=false`); Phone provider ต้องเปิดการสมัครผ่าน SMS และการยืนยันเบอร์ (`auth.sms.enable_signup=true`, `auth.sms.enable_confirmations=true`) ลูกค้าที่สมัครด้วยเบอร์ไม่มีสิทธิ์หลังร้านจนกว่าแอดมินจะเพิ่มสมาชิกให้ร้าน
+3. Authentication → Sign In / Providers → Phone: เปิด Phone และเชื่อม SMS provider เช่น Twilio หรือ MessageBird; ตั้งค่า OTP เป็นรหัสตัวเลขและทดสอบการส่งจริงก่อน pilot
+4. สร้าง super admin คนแรก (สร้างบัญชี + รหัสผ่านชั่วคราว + สิทธิ์แอดมิน ในคำสั่งเดียว รันซ้ำ = รีเซ็ตรหัส)
    ```bash
    npm run admin:create -- you@example.com
    ```
-3. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้าน (ได้รหัสผ่านเจ้าของร้านแสดงครั้งเดียว)
-4. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
+5. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้าน (ได้รหัสผ่านเจ้าของร้านแสดงครั้งเดียว)
+6. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
 
 ไม่ต้องพึ่งอีเมลในการเข้าระบบ · ประวัติเข้าระบบดูได้ที่ `/admin/auth-log`
 

@@ -43,10 +43,13 @@ export async function verifiedLineUserId(shopId: string, channelId: string) {
   }
 }
 
-async function customerIdentity(shopId: string, createGuest: boolean) {
+export async function customerIdentity(shopId: string, createGuest: boolean) {
   const { data: shop } = await supabaseAdmin().from("shops").select("liff_channel_id").eq("id", shopId).maybeSingle<{ liff_channel_id: string | null }>();
   if (!shop) return null;
-  if (shop.liff_channel_id) return verifiedLineUserId(shopId, shop.liff_channel_id);
+  if (shop.liff_channel_id) {
+    const lineUserId = await verifiedLineUserId(shopId, shop.liff_channel_id);
+    if (lineUserId) return lineUserId;
+  }
   const guest = createGuest ? await ensureGuestId() : await currentGuestId();
   return guest ? lineUserIdFor(guest) : null;
 }
@@ -54,12 +57,12 @@ async function customerIdentity(shopId: string, createGuest: boolean) {
 export async function findCustomer(shopId: string) {
   const identity = await customerIdentity(shopId, false);
   if (!identity) return null;
-  const { data } = await supabaseAdmin()
-    .from("customers")
-    .select("id, display_name, phone")
-    .eq("shop_id", shopId)
-    .eq("line_user_id", identity)
-    .maybeSingle<{ id: string; display_name: string | null; phone: string | null }>();
+  const db = supabaseAdmin();
+  const { data: alias } = await db.from("customer_identities").select("customer_id")
+    .eq("shop_id", shopId).eq("identity_id", identity).maybeSingle<{ customer_id: string }>();
+  let query = db.from("customers").select("id, display_name, phone, phone_verified_at").eq("shop_id", shopId);
+  query = alias ? query.eq("id", alias.customer_id) : query.eq("line_user_id", identity);
+  const { data } = await query.maybeSingle<{ id: string; display_name: string | null; phone: string | null; phone_verified_at: string | null }>();
   return data;
 }
 
