@@ -203,6 +203,19 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
   return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มบริการแล้ว");
 }
 
+export async function deleteService(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return { message: "ข้อมูลบริการไม่ถูกต้อง" };
+  const { error } = await access.supabase.from("services").delete().eq("id", id.data).eq("shop_id", access.shop.id);
+  if (error) {
+    if (error.code === "23503") return { message: "ลบบริการนี้ไม่ได้ เพราะมีนัดเก่าอ้างอิงอยู่ ให้ปิดรับจองแทน" };
+    return { message: dbErrorMessage(error) };
+  }
+  return done(access.shop.slug, "ลบบริการแล้ว");
+}
+
 export async function saveMenuItem(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;

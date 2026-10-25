@@ -1,0 +1,103 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import type { ActionState } from "@/lib/action";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+import { markLineConversationRead, sendLineReply } from "../line/actions";
+
+type Conversation = {
+  id: string;
+  line_user_id: string;
+  unread_count: number;
+  is_following: boolean;
+  last_customer_message_at: string | null;
+  last_message_at: string;
+  last_message_preview: string;
+};
+
+type Message = {
+  id: string;
+  direction: "inbound" | "outbound";
+  body: string;
+  status: string;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
+  sent_by: string | null;
+};
+
+function timeLabel(value: string) {
+  return new Intl.DateTimeFormat("th-TH", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+}
+
+export function LineInbox({ slug, shopId, conversations, customerNames, selected, messages, canReply }: {
+  slug: string;
+  shopId: string;
+  conversations: Conversation[];
+  customerNames: Record<string, string | null>;
+  selected: Conversation | null;
+  messages: Message[];
+  canReply: boolean;
+}) {
+  const router = useRouter();
+  const [state, action] = useActionState<ActionState, FormData>(sendLineReply, {});
+  useEffect(() => {
+    const client = supabaseBrowser();
+    const channel = client.channel(`line-inbox-${shopId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "line_messages", filter: `shop_id=eq.${shopId}` }, () => router.refresh())
+      .on("postgres_changes", { event: "*", schema: "public", table: "line_conversations", filter: `shop_id=eq.${shopId}` }, () => router.refresh())
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [router, shopId]);
+
+  const name = selected ? customerNames[selected.line_user_id] || "ลูกค้า LINE" : "";
+  return <section className="grid gap-3">
+    <header className="grid gap-1">
+      <h1 className="text-2xl font-bold">แชท LINE</h1>
+      <p className="text-base text-zinc-600">ข้อความจาก OA ร้านนี้เท่านั้น ตอบจากหน้านี้ได้ทุกเมื่อที่ลูกค้ายังเพิ่มเพื่อนร้าน</p>
+    </header>
+    {!conversations.length ? (
+      <div className="grid min-h-64 place-items-center rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
+        <div className="grid gap-2"><p className="text-xl font-semibold">ยังไม่มีข้อความจากลูกค้า</p><p className="text-base text-zinc-600">เชื่อม OA และตั้งค่า Webhook ในหน้า “เชื่อม LINE OA ของร้าน” เพื่อรับแชท</p><Link href={`/dashboard/${slug}/line`} className="mx-auto mt-2 inline-flex min-h-12 items-center rounded-xl bg-brand px-5 text-base font-semibold text-white">ตั้งค่า LINE OA</Link></div>
+      </div>
+    ) : <div className="grid min-h-[65dvh] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <aside className={`max-h-[65dvh] overflow-y-auto border-b border-zinc-200 lg:border-b-0 lg:border-r ${selected ? "hidden lg:block" : "block"}`} aria-label="รายการแชท">
+        {conversations.map((conversation) => {
+          const label = customerNames[conversation.line_user_id] || "ลูกค้า LINE";
+          const active = selected?.id === conversation.id;
+          return <Link key={conversation.id} href={`/dashboard/${slug}/inbox?conversation=${conversation.id}`} aria-current={active ? "page" : undefined} className={`grid min-h-20 gap-1 border-b border-zinc-100 px-4 py-3 ${active ? "bg-brand-soft" : "hover:bg-zinc-50"}`}>
+            <span className="flex items-center justify-between gap-2"><span className="truncate text-base font-semibold text-zinc-900">{label}</span><time className="shrink-0 text-sm text-zinc-500">{timeLabel(conversation.last_message_at)}</time></span>
+            <span className="flex items-center justify-between gap-2"><span className="truncate text-base text-zinc-600">{conversation.last_message_preview || "เริ่มการสนทนา"}</span>{conversation.unread_count > 0 && <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand text-sm font-bold text-white">{conversation.unread_count > 9 ? "9+" : conversation.unread_count}</span>}</span>
+          </Link>;
+        })}
+      </aside>
+      <div className={`min-w-0 ${selected ? "grid" : "hidden lg:grid"} grid-rows-[auto_1fr_auto]`}>
+        {selected ? <>
+          <header className="flex min-h-16 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
+            <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><h2 className="truncate text-lg font-bold">{name}</h2><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้าเพิ่ม OA เป็นเพื่อนแล้ว" : canReply ? "ตอบกลับได้ภายใน 7 วันหลังลูกค้าทัก" : "ตอบไม่ได้ตอนนี้ · ให้ลูกค้าทัก OA ใหม่ หรือเพิ่ม/ปลดบล็อก OA ก่อน"}</p></div>
+            {selected.unread_count > 0 && <form action={markLineConversationRead}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} /><button className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold text-zinc-700">อ่านแล้ว</button></form>}
+          </header>
+          <div className="grid content-start gap-3 overflow-y-auto p-4" aria-live="polite">
+            {messages.map((message) => <div key={message.id} className={`grid max-w-[88%] gap-1 ${message.direction === "outbound" ? "ml-auto justify-items-end" : "mr-auto justify-items-start"}`}>
+              <p className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-base ${message.direction === "outbound" ? "bg-brand text-white" : "bg-zinc-100 text-zinc-900"}`}>{message.body}</p>
+              <span className="text-sm text-zinc-500">{message.direction === "outbound" ? message.status === "sent" ? "ส่งแล้ว" : message.status === "failed" ? `ส่งไม่สำเร็จ${message.last_error ? ` · ${message.last_error}` : ""}` : "รอส่ง" : "ลูกค้า"} · {timeLabel(message.sent_at ?? message.created_at)}</span>
+            </div>)}
+            {!messages.length && <p className="text-center text-base text-zinc-500">ยังไม่มีข้อความ พิมพ์ตอบเพื่อเริ่มแชท</p>}
+          </div>
+          <form action={action} className="grid gap-2 border-t border-zinc-100 p-3 sm:p-4">
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} />
+            {canReply ? <>
+              <Field label="ข้อความตอบกลับ" name="body" error={state.errors?.body}>
+                <textarea id="body" name="body" rows={2} maxLength={5000} placeholder="พิมพ์ข้อความถึงลูกค้า" className={inputClass} />
+              </Field>
+              <div className="flex flex-wrap items-center gap-3"><SubmitButton>ส่งข้อความ</SubmitButton><FormMessage state={state} /></div>
+            </> : <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">ลูกค้าบล็อกหรือนำ OA ออกจากเพื่อน จึงส่งข้อความไม่ได้</p>}
+          </form>
+        </> : <p className="grid place-items-center p-6 text-base text-zinc-500">เลือกรายการแชทเพื่ออ่านและตอบข้อความ</p>}
+      </div>
+    </div>}
+  </section>;
+}
