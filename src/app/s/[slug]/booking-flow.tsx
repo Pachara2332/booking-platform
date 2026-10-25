@@ -1,19 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Image from "next/image";
 import { BottomBar, Chip, Choice, ContactFields, PrimaryButton } from "@/components/customer";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { book, fetchSlots } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
-type Service = { id: string; name: string; description: string | null; duration_min: number; price_satang: number; deposit_satang: number };
+type Service = { id: string; name: string; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const MONTH_FORMAT = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" });
+
+async function compressReferencePhoto(file: File) {
+  if (!file.type.startsWith("image/") || file.size > 20_971_520) throw new Error("เลือกรูปภาพขนาดไม่เกิน 20 MB");
+  const bitmap = await createImageBitmap(file);
+  try {
+    if (bitmap.width * bitmap.height > 40_000_000) throw new Error("รูปมีความละเอียดสูงเกินไป กรุณาเลือกรูปอื่น");
+    const longest = Math.max(bitmap.width, bitmap.height);
+    const initialScale = Math.min(1, 1600 / longest);
+    for (const dimensionScale of [initialScale, initialScale * 0.8, initialScale * 0.64]) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * dimensionScale);
+      canvas.height = Math.round(bitmap.height * dimensionScale);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("เปิดรูปไม่สำเร็จ กรุณาเลือกรูป JPG, PNG หรือ WebP");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.82, 0.72, 0.62]) {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob && blob.size <= 1_850_000) return new File([blob], "hair-reference.jpg", { type: "image/jpeg" });
+      }
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error("ลดขนาดรูปไม่สำเร็จ กรุณาเลือกรูปอื่น");
+}
 
 export function BookingFlow({
   slug,
@@ -39,6 +65,12 @@ export function BookingFlow({
   const [slotState, setSlotState] = useState<{ key: string; slots: string[] } | null>(null);
   const [startsAt, setStartsAt] = useState<string | null>(null);
   const [contact, setContact] = useState({ name: "", phone: "", consent: false });
+  const [customerRequest, setCustomerRequest] = useState("");
+  const [referencePhoto, setReferencePhoto] = useState<File | null>(null);
+  const [referencePhotoUrl, setReferencePhotoUrl] = useState<string>();
+  const referencePhotoUrlRef = useRef<string | undefined>(undefined);
+  const [photoError, setPhotoError] = useState<string>();
+  const [photoPending, setPhotoPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [booked, setBooked] = useState<{ id: string; code: string; status: string; staffId: string }>();
@@ -71,11 +103,32 @@ export function BookingFlow({
     };
   }, [step, slug, serviceId, staffId, date]);
 
+  useEffect(() => () => {
+    if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
+  }, []);
+
+  function setReferencePhotoPreview(file: File | null) {
+    if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
+    const url = file ? URL.createObjectURL(file) : undefined;
+    referencePhotoUrlRef.current = url;
+    setReferencePhotoUrl(url);
+    setReferencePhoto(file);
+  }
+
   function submit() {
     if (!serviceId || !staffId || !startsAt) return;
     setMessage(undefined);
     start(async () => {
-      const r = await book(slug, { serviceId, staffId, startsAt, ...contact });
+      const input = new FormData();
+      input.set("serviceId", serviceId);
+      input.set("staffId", staffId);
+      input.set("startsAt", startsAt);
+      input.set("name", contact.name);
+      input.set("phone", contact.phone);
+      input.set("consent", contact.consent ? "true" : "false");
+      input.set("customerRequest", customerRequest);
+      if (referencePhoto) input.set("referencePhoto", referencePhoto);
+      const r = await book(slug, input);
       if (r.ok) {
         setBooked(r.data);
         return;
@@ -157,6 +210,11 @@ export function BookingFlow({
               key={s.id}
               selected={s.id === serviceId}
               onClick={() => {
+                if (serviceId !== s.id) {
+                  setCustomerRequest("");
+                  setReferencePhotoPreview(null);
+                  setPhotoError(undefined);
+                }
                 setServiceId(s.id);
                 if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
                 setStartsAt(null);
@@ -171,6 +229,65 @@ export function BookingFlow({
             </Choice>
           ))}
           {!services.length && <p className="text-zinc-500">ร้านยังไม่เปิดรับจองออนไลน์</p>}
+          {service && (
+            <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+              <label htmlFor="customer-request" className="grid gap-1 text-base font-semibold">
+                {service.accepts_reference_photo ? "บอกช่างว่าต้องการทรงไหน" : "รายละเอียดเพิ่มเติมถึงช่าง"}
+                <textarea
+                  id="customer-request"
+                  value={customerRequest}
+                  onChange={(event) => setCustomerRequest(event.target.value.slice(0, 500))}
+                  maxLength={500}
+                  rows={3}
+                  placeholder={service.accepts_reference_photo ? "เช่น รองทรงต่ำ ด้านข้างเปิดเบอร์ 1 ด้านบนขอเก็บความยาว" : "รายละเอียดที่อยากให้ช่างทราบ (ไม่บังคับ)"}
+                  className="min-h-24 rounded-xl border border-zinc-300 px-3 py-3 text-base font-normal"
+                />
+              </label>
+              <p className="text-sm text-zinc-500">{customerRequest.length}/500 ตัวอักษร</p>
+              {service.accepts_reference_photo && (
+                <div className="grid gap-2">
+                  <label htmlFor="reference-photo" className="text-base font-semibold">แนบรูปทรงผมที่ชอบ (ไม่บังคับ)</label>
+                  <input
+                    id="reference-photo"
+                    type="file"
+                    accept="image/*"
+                    disabled={photoPending}
+                    onChange={async (event) => {
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      if (!file) return;
+                      setPhotoPending(true);
+                      setPhotoError(undefined);
+                      try {
+                        setReferencePhotoPreview(await compressReferencePhoto(file));
+                      } catch (error) {
+                        setReferencePhotoPreview(null);
+                        setPhotoError(error instanceof Error ? error.message : "เตรียมรูปไม่สำเร็จ กรุณาลองอีกครั้ง");
+                        input.value = "";
+                      } finally {
+                        setPhotoPending(false);
+                      }
+                    }}
+                    className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm file:mr-3 file:min-h-9 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:font-medium"
+                  />
+                  {photoPending && <p role="status" className="text-sm text-zinc-600">กำลังเตรียมรูป…</p>}
+                  {photoError && <p role="alert" className="text-sm text-red-700">{photoError}</p>}
+                  {referencePhoto && referencePhotoUrl && (
+                    <div className="flex items-center gap-3">
+                      <Image unoptimized src={referencePhotoUrl} alt="ตัวอย่างทรงผมที่แนบ" width={80} height={80} className="size-20 rounded-xl border border-zinc-200 object-cover" />
+                      <div className="grid gap-1 text-sm text-zinc-700">
+                        <span>แนบรูปแล้ว · {(referencePhoto.size / 1024).toFixed(0)} KB</span>
+                        <button type="button" className="min-h-11 text-left font-medium text-red-700 underline" onClick={() => { setReferencePhotoPreview(null); setPhotoError(undefined); }}>
+                          เอารูปออก
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-sm text-zinc-500">รูปนี้จะเห็นเฉพาะร้าน และลบอัตโนมัติเมื่อยกเลิกนัดหรือ 30 วันหลังวันนัด</p>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -245,6 +362,12 @@ export function BookingFlow({
             )}
             <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "คงเหลือจ่ายที่ร้าน" : "ชำระที่ร้าน"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
+          {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
+            <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-sm">
+              {customerRequest && <p><b>คำขอถึงช่าง:</b> {customerRequest}</p>}
+              {referencePhoto && <p>แนบรูปทรงผมแล้ว</p>}
+            </div>
+          )}
           <ContactFields values={contact} errors={errors} onChange={setContact} />
           <p className="text-xs text-zinc-500">
             เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
@@ -278,8 +401,8 @@ export function BookingFlow({
             ถัดไป
           </PrimaryButton>
         ) : (
-          <PrimaryButton disabled={pending} onClick={submit}>
-            {pending ? "กำลังจอง…" : deposit > 0 ? "จองและชำระมัดจำ" : "ยืนยันการจอง"}
+          <PrimaryButton disabled={pending || photoPending} onClick={submit}>
+            {pending ? "กำลังจอง…" : photoPending ? "กำลังเตรียมรูป…" : deposit > 0 ? "จองและชำระมัดจำ" : "ยืนยันการจอง"}
           </PrimaryButton>
         )}
       </BottomBar>

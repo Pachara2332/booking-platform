@@ -29,6 +29,18 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       .gt("ends_at", from)
       .order("starts_at"),
   ]);
+  const bookingIds = (bookings ?? []).map((booking) => booking.id);
+  let requests: { id: string; customer_request: string }[] = [];
+  let photoBookingIds: string[] = [];
+  if (bookingIds.length) {
+    const [requestResult, photoResult] = await Promise.all([
+      supabase.from("bookings").select("id, customer_request").eq("shop_id", shop.id).in("id", bookingIds),
+      supabase.from("booking_reference_photos").select("booking_id").eq("shop_id", shop.id).in("booking_id", bookingIds),
+    ]);
+    requests = (requestResult.data ?? []) as { id: string; customer_request: string }[];
+    photoBookingIds = (photoResult.data ?? []).map((photo) => photo.booking_id as string);
+  }
+  const requestsByBooking = new Map(requests.map((request) => [request.id, request.customer_request]));
 
   return (
     <Schedule
@@ -42,7 +54,11 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       staff={staff ?? []}
       services={services ?? []}
       staffServices={staffServices ?? []}
-      bookings={(bookings ?? []) as never}
+      bookings={(bookings ?? []).map((booking) => ({
+        ...booking,
+        customer_request: requestsByBooking.get(booking.id) ?? "",
+        hasReferencePhoto: photoBookingIds.includes(booking.id),
+      })) as never}
     />
   );
 }

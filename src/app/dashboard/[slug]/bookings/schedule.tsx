@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import Image from "next/image";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { zonedTime } from "@/lib/booking/availability";
-import { addWalkin, fetchShopRescheduleSlots, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
+import { addWalkin, fetchShopRescheduleSlots, getBookingReferencePhoto, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
 
 type Booking = {
   id: string;
@@ -22,6 +23,8 @@ type Booking = {
   service_id: string;
   services: { name: string };
   customers: { display_name: string | null; phone: string | null; visit_count: number; note: string | null } | null;
+  customer_request: string;
+  hasReferencePhoto: boolean;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -84,6 +87,9 @@ export function Schedule({
   const [moveSlotState, setMoveSlotState] = useState<{ key: string; slots: string[] } | null>(null);
   const [walkin, setWalkin] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [referencePhotoUrl, setReferencePhotoUrl] = useState<{ bookingId: string; url: string }>();
+  const [referencePhotoMessage, setReferencePhotoMessage] = useState<{ bookingId: string; message: string }>();
+  const [referencePhotoPending, setReferencePhotoPending] = useState(false);
   const [pending, start] = useTransition();
   const startMin = Math.floor(minutes(opens) / 60) * 60;
   const endMin = Math.ceil(minutes(closes) / 60) * 60;
@@ -165,6 +171,29 @@ export function Schedule({
         <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
       </dl>
       {current.customers?.note && <p className="rounded-xl bg-amber-50 p-3 text-sm">{current.customers.note}</p>}
+      {current.customer_request && <p className="rounded-xl bg-blue-50 p-3 text-sm"><b>คำขอถึงช่าง:</b> {current.customer_request}</p>}
+      {current.hasReferencePhoto && (
+        <div className="grid gap-2">
+          <button
+            type="button"
+            disabled={referencePhotoPending}
+            className="min-h-11 justify-self-start rounded-xl border border-zinc-300 px-3 py-2 text-sm font-semibold disabled:opacity-50"
+            onClick={async () => {
+              setReferencePhotoPending(true);
+              setReferencePhotoMessage(undefined);
+              const photo = await getBookingReferencePhoto(slug, current.id);
+              if ("url" in photo) setReferencePhotoUrl({ bookingId: current.id, url: photo.url });
+              else if ("message" in photo) setReferencePhotoMessage({ bookingId: current.id, message: photo.message });
+              setReferencePhotoPending(false);
+            }}
+          >
+            {referencePhotoPending ? "กำลังเปิดรูป…" : referencePhotoUrl?.bookingId === current.id ? "โหลดรูปใหม่" : "ดูรูปอ้างอิง"}
+          </button>
+          {referencePhotoMessage?.bookingId === current.id && <p role="alert" className="text-sm text-red-700">{referencePhotoMessage.message}</p>}
+          {referencePhotoUrl?.bookingId === current.id && <Image unoptimized src={referencePhotoUrl.url} alt="รูปทรงผมอ้างอิงของลูกค้า" width={800} height={600} className="max-h-72 w-full rounded-xl border border-zinc-200 object-contain" referrerPolicy="no-referrer" />}
+          {referencePhotoUrl?.bookingId === current.id && <p className="text-xs text-zinc-500">ลิงก์รูปหมดอายุใน 1 นาที</p>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {(ACTIONS[current.status] ?? []).map(([s, label, kind]) => (
           <button

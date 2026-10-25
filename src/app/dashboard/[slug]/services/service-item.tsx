@@ -14,6 +14,7 @@ type Service = {
   price_satang: number;
   deposit_satang: number;
   active: boolean;
+  accepts_reference_photo: boolean;
   staffIds: string[];
 };
 

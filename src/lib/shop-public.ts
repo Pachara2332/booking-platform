@@ -69,13 +69,15 @@ export async function bookableDates(shop: PublicShop) {
 
 export async function getBookingCatalog(shopId: string) {
   const db = supabaseAdmin();
-  const [{ data: services }, { data: staff }, { data: links }] = await Promise.all([
+  const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }] = await Promise.all([
     db.from("services").select("id, name, description, duration_min, price_satang, deposit_satang").eq("shop_id", shopId).eq("active", true).order("sort").order("name"),
     db.from("staff").select("id, name, title").eq("shop_id", shopId).eq("active", true).order("sort").order("name"),
     db.from("staff_services").select("staff_id, service_id").eq("shop_id", shopId),
+    db.from("services").select("id, accepts_reference_photo").eq("shop_id", shopId).eq("active", true),
   ]);
+  const referenceFlagsByService = new Map(((referenceFlags ?? []) as { id: string; accepts_reference_photo: boolean }[]).map((service) => [service.id, service.accepts_reference_photo]));
   return {
-    services: services ?? [],
+    services: (services ?? []).map((service) => ({ ...service, accepts_reference_photo: referenceFlagsByService.get(service.id) ?? false })),
     staff: (staff ?? []).map((s) => ({
       ...s,
       serviceIds: (links ?? []).filter((l) => l.staff_id === s.id).map((l) => l.service_id as string),

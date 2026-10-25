@@ -154,7 +154,7 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
       <input type="hidden" name="slug" value={slug} />
       <div>
         <h2 className="font-semibold">LINE Login สำหรับลูกค้า</h2>
-        <p className="text-sm text-zinc-500">ใช้ LIFF app และ LINE Login channel ของร้านเดียวกัน เมื่อตั้งค่าแล้วลูกค้าจะต้องยืนยันตัวตนผ่าน LINE</p>
+        <p className="text-sm text-zinc-500">ใช้ LIFF สำหรับลูกค้าที่เข้าจาก LINE ลูกค้าที่เข้าเว็บเบราว์เซอร์ยังจองได้ด้วย guest และเชื่อมประวัติด้วยเบอร์ OTP</p>
       </div>
       <Field label="LIFF ID" name="liffId" error={state.errors?.liffId}>
         <input id="liffId" name="liffId" defaultValue={shop.liff_id ?? ""} required className={inputClass} />
@@ -229,6 +229,7 @@ export function ServiceForm({
     price_satang: number;
     deposit_satang: number;
     active: boolean;
+    accepts_reference_photo: boolean;
     staffIds: string[];
   };
 }) {
@@ -267,6 +268,7 @@ export function ServiceForm({
         </div>
       </fieldset>
       <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
+      <Check name="acceptsReferencePhoto" label="ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้" defaultChecked={service?.accepts_reference_photo ?? false} />
       <Footer state={state} label={service ? "บันทึก" : "เพิ่มบริการ"} />
     </form>
   );
