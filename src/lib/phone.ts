@@ -4,3 +4,7 @@ export function normalizeCustomerPhone(value: string) {
   if (/^\+[1-9]\d{7,14}$/.test(compact)) return compact;
   return null;
 }
+
+export function phoneOtpResendSeconds(resendAt: number, now: number) {
+  return Math.max(0, Math.ceil((resendAt - now) / 1000));
+}

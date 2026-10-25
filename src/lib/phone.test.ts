@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeCustomerPhone } from "./phone";
+import { normalizeCustomerPhone, phoneOtpResendSeconds } from "./phone";
 
 describe("normalizeCustomerPhone", () => {
   it("normalizes Thai mobile numbers to E.164", () => {
@@ -12,5 +12,14 @@ describe("normalizeCustomerPhone", () => {
     expect(normalizeCustomerPhone("021234567")).toBeNull();
     expect(normalizeCustomerPhone("081234567")).toBeNull();
     expect(normalizeCustomerPhone("+0123456789")).toBeNull();
+  });
+});
+
+describe("phoneOtpResendSeconds", () => {
+  it("counts down to the resend time without going below zero", () => {
+    expect(phoneOtpResendSeconds(61_000, 1_000)).toBe(60);
+    expect(phoneOtpResendSeconds(1_500, 1_000)).toBe(1);
+    expect(phoneOtpResendSeconds(1_000, 1_000)).toBe(0);
+    expect(phoneOtpResendSeconds(500, 1_000)).toBe(0);
   });
 });
