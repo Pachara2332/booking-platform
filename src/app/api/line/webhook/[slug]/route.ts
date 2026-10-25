@@ -6,7 +6,8 @@ type Event = {
   type?: unknown;
   webhookEventId?: unknown;
   source?: { userId?: unknown };
-  message?: { type?: unknown; text?: unknown };
+  message?: { id?: unknown; type?: unknown; text?: unknown };
+  unsend?: { messageId?: unknown };
 };
 
 async function readBody(request: NextRequest, maxBytes: number) {
@@ -65,9 +66,29 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
     const userId = event.source?.userId;
     if (typeof eventId !== "string" || typeof userId !== "string" || !/^U[0-9a-f]{32}$/.test(userId)) continue;
     let message: string | null = null;
-    if (event.type === "message" && event.message?.type === "text" && typeof event.message.text === "string") {
-      if (event.message.text.length < 1 || event.message.text.length > 5000) continue;
-      message = event.message.text;
+    let lineMessageId: string | null = null;
+    if (event.type === "message") {
+      if (typeof event.message?.id !== "string" || event.message.id.length < 1 || event.message.id.length > 128) continue;
+      lineMessageId = event.message.id;
+      if (event.message.type === "text" && typeof event.message.text === "string") {
+        if (event.message.text.length < 1 || event.message.text.length > 5000) continue;
+        message = event.message.text;
+      } else {
+        const mediaLabels: Record<string, string> = {
+          image: "รูปภาพ",
+          video: "วิดีโอ",
+          audio: "เสียง",
+          file: "ไฟล์",
+          location: "ตำแหน่งที่ตั้ง",
+          sticker: "สติกเกอร์",
+        };
+        const label = typeof event.message.type === "string" ? mediaLabels[event.message.type] : undefined;
+        if (!label) continue;
+        message = `ลูกค้าส่ง${label} · เปิดใน LINE OA Manager เพื่อดู`;
+      }
+    } else if (event.type === "unsend") {
+      if (typeof event.unsend?.messageId !== "string" || event.unsend.messageId.length < 1 || event.unsend.messageId.length > 128) continue;
+      lineMessageId = event.unsend.messageId;
     } else if (event.type !== "follow" && event.type !== "unfollow") {
       continue;
     }
@@ -77,6 +98,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       p_event_id: eventId,
       p_event_type: event.type,
       p_body: message,
+      p_line_message_id: lineMessageId,
     });
     if (error) return NextResponse.json({ error: "event_processing_failed" }, { status: 503 });
   }

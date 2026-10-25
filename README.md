@@ -23,7 +23,7 @@
 
 เชื่อม LINE OA ของร้าน: แต่ละร้านใช้ Messaging API channel และ OA ของตัวเอง ตั้งค่า channel ID, long-lived channel access token, channel secret และ LINE user ID สำหรับรับแจ้งร้านที่หน้า `/dashboard/{slug}/line` ระบบตรวจ token กับ LINE แล้วเก็บ token และ channel secret ใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด ตั้ง webhook URL ตามที่หน้าแสดงใน LINE Developers, เปิด Use webhook และ Webhook redelivery แล้วปิดข้อความตอบกลับอัตโนมัติใน LINE OA Manager ผู้รับต้องเพิ่มเพื่อนหรือเริ่มแชทกับ OA ก่อน
 
-เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษร 180 วัน และลบเก่าอัตโนมัติ worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry; ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
+เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษรและข้อความแทนสื่อ 180 วัน แล้วลบเก่าอัตโนมัติ รูปและไฟล์เปิดดูจาก LINE OA Manager; เมื่อผู้ใช้ยกเลิกส่ง ข้อความจะถูกลบจาก inbox ด้วย worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry; ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
 
 ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
 

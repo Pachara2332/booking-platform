@@ -42,7 +42,7 @@ describe("LINE webhook route", () => {
   });
 
   it("verifies the raw body and passes supported text messages to the inbox RPC", async () => {
-    const body = JSON.stringify({ events: [{ type: "message", webhookEventId: "event-1", source: { userId }, message: { type: "text", text: "สวัสดี" } }] });
+    const body = JSON.stringify({ events: [{ type: "message", webhookEventId: "event-1", source: { userId }, message: { id: "line-message-text", type: "text", text: "สวัสดี" } }] });
     const response = await POST(request(body, sign(body)), { params: Promise.resolve({ slug: "mali-hair" }) });
     expect(response.status).toBe(200);
     expect(state.rpc).toHaveBeenCalledWith("process_line_webhook_event", {
@@ -51,6 +51,29 @@ describe("LINE webhook route", () => {
       p_event_id: "event-1",
       p_event_type: "message",
       p_body: "สวัสดี",
+      p_line_message_id: "line-message-text",
     });
+  });
+
+  it("stores a clear placeholder for customer images with the LINE message id", async () => {
+    const body = JSON.stringify({ events: [{ type: "message", webhookEventId: "event-image", source: { userId }, message: { id: "line-message-1", type: "image" } }] });
+    const response = await POST(request(body, sign(body)), { params: Promise.resolve({ slug: "mali-hair" }) });
+    expect(response.status).toBe(200);
+    expect(state.rpc).toHaveBeenCalledWith("process_line_webhook_event", expect.objectContaining({
+      p_event_type: "message",
+      p_body: "ลูกค้าส่งรูปภาพ · เปิดใน LINE OA Manager เพื่อดู",
+      p_line_message_id: "line-message-1",
+    }));
+  });
+
+  it("forwards LINE unsend events for removal from the shop inbox", async () => {
+    const body = JSON.stringify({ events: [{ type: "unsend", webhookEventId: "event-unsend", source: { userId }, unsend: { messageId: "line-message-1" } }] });
+    const response = await POST(request(body, sign(body)), { params: Promise.resolve({ slug: "mali-hair" }) });
+    expect(response.status).toBe(200);
+    expect(state.rpc).toHaveBeenCalledWith("process_line_webhook_event", expect.objectContaining({
+      p_event_type: "unsend",
+      p_body: null,
+      p_line_message_id: "line-message-1",
+    }));
   });
 });

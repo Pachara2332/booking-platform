@@ -22,7 +22,7 @@ beforeAll(async () => {
   `);
   const secret = await db.query<{ id: string }>(`select vault.create_secret('channel-secret-for-test', 'test-line-secret') as id`);
   await db.query(`update shops set line_channel_secret_secret_id = $1 where id = $2`, [secret.rows[0].id, SALON]);
-  await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี')`, [SALON, LINE_USER]);
+  await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี', 'line-message-initial')`, [SALON, LINE_USER]);
   const result = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, LINE_USER]);
   conversation = result.rows[0].id;
 });
@@ -40,11 +40,33 @@ describe("per-shop LINE inbox", () => {
   });
 
   it("deduplicates redelivered webhook messages and increments unread once", async () => {
-    await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี')`, [SALON, LINE_USER]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี', 'line-message-initial')`, [SALON, LINE_USER]);
     const messages = await db.query(`select id from line_messages where shop_id = $1`, [SALON]);
     const unread = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [conversation]);
     expect(messages.rows).toHaveLength(1);
     expect(unread.rows[0].unread_count).toBe(1);
+  });
+
+  it("removes recalled LINE messages and restores the previous conversation preview", async () => {
+    const user = "Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    await db.query(`select process_line_webhook_event($1, $2, 'event-recalled', 'message', 'รูปภาพจากลูกค้า', 'line-message-recalled')`, [SALON, user]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-next', 'message', 'ยังมีข้อความนี้', 'line-message-next')`, [SALON, user]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unsend', 'unsend', null, 'line-message-recalled')`, [SALON, user]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unsend', 'unsend', null, 'line-message-recalled')`, [SALON, user]);
+    const userConversation = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
+    const remaining = await db.query<{ line_message_id: string }>(`select line_message_id from line_messages where conversation_id = $1 and direction = 'inbound'`, [userConversation.rows[0].id]);
+    const status = await db.query<{ unread_count: number; last_message_preview: string }>(`select unread_count, last_message_preview from line_conversations where id = $1`, [userConversation.rows[0].id]);
+    expect(remaining.rows.map((row) => row.line_message_id)).toEqual(["line-message-next"]);
+    expect(status.rows[0]).toEqual({ unread_count: 1, last_message_preview: "ยังมีข้อความนี้" });
+
+    const readUser = "Udddddddddddddddddddddddddddddddd";
+    await db.query(`select process_line_webhook_event($1, $2, 'event-read', 'message', 'ข้อความที่อ่านแล้ว', 'line-message-read')`, [SALON, readUser]);
+    const readConversation = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, readUser]);
+    await asUser(db, OWNER_SALON, () => db.query(`select mark_line_conversation_read($1)`, [readConversation.rows[0].id]).then(() => undefined));
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unread', 'message', 'ข้อความใหม่', 'line-message-unread')`, [SALON, readUser]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-unsend-read', 'unsend', null, 'line-message-read')`, [SALON, readUser]);
+    const stillUnread = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [readConversation.rows[0].id]);
+    expect(stillUnread.rows[0].unread_count).toBe(1);
   });
 
   it("keeps the webhook secret in Vault and denies anonymous secret reads", async () => {
@@ -83,7 +105,7 @@ describe("per-shop LINE inbox", () => {
 
   it("does not queue replies after the customer blocks the OA", async () => {
     await db.query(`select process_line_webhook_event($1, $2, 'event-2', 'unfollow', null)`, [SALON, LINE_USER]);
-    await db.query(`select process_line_webhook_event($1, $2, 'event-late-message', 'message', 'ข้อความที่ส่งซ้ำ')`, [SALON, LINE_USER]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-late-message', 'message', 'ข้อความที่ส่งซ้ำ', 'line-message-late')`, [SALON, LINE_USER]);
     const status = await db.query<{ is_following: boolean }>(`select is_following from line_conversations where id = $1`, [conversation]);
     expect(status.rows[0].is_following).toBe(false);
     await asUser(db, OWNER_SALON, async () => {
@@ -92,8 +114,8 @@ describe("per-shop LINE inbox", () => {
   });
 
   it("deletes chat history after 180 days", async () => {
-    const user = "Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    await db.query(`select process_line_webhook_event($1, $2, 'event-old', 'message', 'ข้อความเก่า')`, [SALON, user]);
+    const user = "Ucccccccccccccccccccccccccccccccc";
+    await db.query(`select process_line_webhook_event($1, $2, 'event-old', 'message', 'ข้อความเก่า', 'line-message-old')`, [SALON, user]);
     const old = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
     await db.query(`update line_conversations set created_at = now() - interval '181 days', last_message_at = now() - interval '181 days' where id = $1`, [old.rows[0].id]);
     await db.query(`update line_messages set created_at = now() - interval '181 days' where conversation_id = $1`, [old.rows[0].id]);

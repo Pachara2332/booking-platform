@@ -127,6 +127,8 @@
 - [ ] ตั้ง webhook URL ที่แสดงในหน้า LINE Developers, เปิด Use webhook และ Webhook redelivery, ปิดข้อความตอบกลับอัตโนมัติ
 - [ ] ส่งข้อความจากบัญชี LINE ทดสอบ → ปรากฏใน `/dashboard/<slug>/inbox` และ unread count เพิ่มหนึ่งครั้ง
 - [ ] redeliver webhook เดิม → ไม่มีข้อความซ้ำและ unread count ไม่เพิ่มซ้ำ
+- [ ] ส่งข้อความ รูป และไฟล์จาก LINE → ข้อความตัวอักษรแสดงครบ ส่วนสื่อมีคำแนะนำให้เปิดดูใน LINE OA Manager
+- [ ] ยกเลิกส่งข้อความใน LINE → ข้อความหายจาก inbox และ preview/unread count อัปเดต
 - [ ] ปลอม/แก้ raw body หรือ signature → webhook ปฏิเสธ; ไม่มีข้อความถูกบันทึก
 - [ ] เจ้าของร้านและพนักงานอ่าน/ตอบได้, ครัวเปิด inbox ไม่ได้, ร้านอื่นอ่านหรือส่งข้อความไม่ได้
 - [ ] ส่งคำตอบแล้วดูสถานะ queued/sent; LINE ล่มแล้วรายการ retry ได้โดย booking/order ยังทำงาน
