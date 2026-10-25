@@ -14,8 +14,18 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
   const from = zonedTime(date, "00:00", shop.timezone).toISOString();
   const to = zonedTime(addDays(date, 1), "00:00", shop.timezone).toISOString();
+  const upcomingFrom = new Date().toISOString();
+  const upcomingBookingsQuery = () =>
+    supabase
+      .from("bookings")
+      .select("id, starts_at, ends_at, status, staff_id, walkin_name, services(name), customers(display_name)")
+      .eq("shop_id", shop.id)
+      .in("status", ["pending_payment", "confirmed"])
+      .gte("starts_at", upcomingFrom)
+      .order("starts_at")
+      .order("id");
 
-  const [{ data: staff }, { data: services }, { data: staffServices }, { data: hours }, { data: bookings }] = await Promise.all([
+  const [{ data: staff }, { data: services }, { data: staffServices }, { data: hours }, { data: bookings }, upcomingBookingsResult] = await Promise.all([
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
     supabase.from("services").select("id, name, duration_min").eq("shop_id", shop.id).eq("active", true).order("sort"),
     supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
@@ -28,7 +38,18 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       .lt("starts_at", to)
       .gt("ends_at", from)
       .order("starts_at"),
+    upcomingBookingsQuery().range(0, 999),
   ]);
+  if (upcomingBookingsResult.error) throw upcomingBookingsResult.error;
+  const upcomingBookings = [...(upcomingBookingsResult.data ?? [])];
+  let upcomingOffset = 1000;
+  while (upcomingBookingsResult.data?.length === 1000) {
+    const { data, error } = await upcomingBookingsQuery().range(upcomingOffset, upcomingOffset + 999);
+    if (error) throw error;
+    upcomingBookings.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+    upcomingOffset += 1000;
+  }
   const bookingIds = (bookings ?? []).map((booking) => booking.id);
   let requests: { id: string; customer_request: string }[] = [];
   let photoBookingIds: string[] = [];
@@ -54,6 +75,7 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       staff={staff ?? []}
       services={services ?? []}
       staffServices={staffServices ?? []}
+      upcomingBookings={upcomingBookings}
       bookings={(bookings ?? []).map((booking) => ({
         ...booking,
         customer_request: requestsByBooking.get(booking.id) ?? "",
