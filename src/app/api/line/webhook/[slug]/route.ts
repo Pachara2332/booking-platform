@@ -5,6 +5,7 @@ import { verifyLineWebhookSignature } from "@/lib/line/webhook-signature";
 type Event = {
   type?: unknown;
   webhookEventId?: unknown;
+  timestamp?: unknown;
   source?: { userId?: unknown };
   message?: { id?: unknown; type?: unknown; text?: unknown };
   unsend?: { messageId?: unknown };
@@ -64,7 +65,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
   for (const event of payload.events) {
     const eventId = event.webhookEventId;
     const userId = event.source?.userId;
-    if (typeof eventId !== "string" || typeof userId !== "string" || !/^U[0-9a-f]{32}$/.test(userId)) continue;
+    if (typeof eventId !== "string" || typeof userId !== "string" || !/^U[0-9a-f]{32}$/.test(userId)
+      || typeof event.timestamp !== "number" || !Number.isSafeInteger(event.timestamp) || event.timestamp < 1) continue;
     let message: string | null = null;
     let lineMessageId: string | null = null;
     if (event.type === "message") {
@@ -99,6 +101,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       p_event_type: event.type,
       p_body: message,
       p_line_message_id: lineMessageId,
+      p_event_timestamp: event.timestamp,
     });
     if (error) return NextResponse.json({ error: "event_processing_failed" }, { status: 503 });
   }
