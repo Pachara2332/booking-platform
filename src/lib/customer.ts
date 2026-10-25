@@ -66,6 +66,20 @@ export async function findCustomer(shopId: string) {
   return data;
 }
 
+export type CustomerDataExport = {
+  version: number;
+  reference_photos: { object_path: string; uploaded_at: string; booking_code: string | null }[];
+  [key: string]: unknown;
+};
+
+export async function exportCustomerData(shopId: string) {
+  const identity = await customerIdentity(shopId, false);
+  if (!identity) return null;
+  const { data, error } = await supabaseAdmin().rpc("export_customer_data", { p_shop: shopId, p_identity: identity });
+  if (error) throw error;
+  return data as CustomerDataExport | null;
+}
+
 export async function upsertCustomer(shopId: string, name: string, phone: string) {
   const identity = await customerIdentity(shopId, true);
   if (!identity) return null;
