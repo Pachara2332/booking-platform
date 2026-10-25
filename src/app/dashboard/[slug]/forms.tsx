@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import Image from "next/image";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { removeShopLogo, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopLogo } from "./actions";
+import { removeShopBanner, removeShopLogo, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -119,30 +119,53 @@ export function ShopInfoForm({
   );
 }
 
-export function ShopBrandForm({ slug, logoUrl }: { slug: string; logoUrl: string | null }) {
+export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logoUrl: string | null; bannerUrl: string | null }) {
   const [state, action] = useForm(uploadShopLogo);
   const [removeState, removeAction] = useForm(removeShopLogo);
+  const [bannerState, bannerAction] = useForm(uploadShopBanner);
+  const [removeBannerState, removeBannerAction] = useForm(removeShopBanner);
   return (
     <section className={card}>
       <div>
         <h2 className="font-semibold">ข้อมูลที่ลูกค้าเห็น</h2>
-        <p className="text-sm text-zinc-500">เพิ่มโลโก้ให้ลูกค้าจำร้านได้ง่ายขึ้น · JPG, PNG หรือ WebP ไม่เกิน 2 MB</p>
+        <p className="text-sm text-zinc-500">เพิ่มโลโก้และภาพปกให้หน้าร้านเป็นของคุณ · JPG, PNG หรือ WebP</p>
       </div>
-      <div className="flex flex-wrap items-center gap-4">
-        {logoUrl ? <Image src={logoUrl} alt="โลโก้ร้าน" width={80} height={80} unoptimized className="size-20 rounded-2xl border border-zinc-200 bg-white p-1 object-contain" /> : <div className="grid size-20 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีโลโก้</div>}
-        <form action={action} className="grid min-w-0 flex-1 gap-3">
-          <input type="hidden" name="slug" value={slug} />
-          <Field label="ไฟล์โลโก้" name="logo" error={state.errors?.logo}>
-            <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
-          </Field>
-          <Footer state={state} label="อัปโหลดโลโก้" />
-        </form>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid content-start gap-3 rounded-xl border border-zinc-200 p-4">
+          <div className="flex min-h-20 items-center gap-3">
+            {logoUrl ? <Image src={logoUrl} alt="โลโก้ร้าน" width={80} height={80} unoptimized className="size-20 rounded-2xl border border-zinc-200 bg-white p-1 object-contain" /> : <div className="grid size-20 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีโลโก้</div>}
+            <p className="text-sm text-zinc-600">โลโก้ · ไม่เกิน 2 MB</p>
+          </div>
+          <form action={action} encType="multipart/form-data" className="grid gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <Field label="ไฟล์โลโก้" name="logo" error={state.errors?.logo}>
+              <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+            </Field>
+            <Footer state={state} label="อัปโหลดโลโก้" />
+          </form>
+          {logoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <SubmitButton>เอาโลโก้ออก</SubmitButton>
+            <FormMessage state={removeState} />
+          </form>}
+        </div>
+        <div className="grid content-start gap-3 rounded-xl border border-zinc-200 p-4">
+          {bannerUrl ? <Image src={bannerUrl} alt="ภาพปกร้าน" width={640} height={160} unoptimized className="h-28 w-full rounded-xl object-cover" /> : <div className="grid h-28 place-items-center rounded-xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีภาพปกร้าน</div>}
+          <p className="text-sm text-zinc-600">ภาพปกแนวนอน · ไม่เกิน 1 MB</p>
+          <form action={bannerAction} encType="multipart/form-data" className="grid gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <Field label="ไฟล์ภาพปก" name="banner" error={bannerState.errors?.banner}>
+              <input id="banner" name="banner" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+            </Field>
+            <Footer state={bannerState} label="อัปโหลดภาพปก" />
+          </form>
+          {bannerUrl && <form action={removeBannerAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <SubmitButton>เอาภาพปกออก</SubmitButton>
+            <FormMessage state={removeBannerState} />
+          </form>}
+        </div>
       </div>
-      {logoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
-        <input type="hidden" name="slug" value={slug} />
-        <SubmitButton>เอาโลโก้ออก</SubmitButton>
-        <FormMessage state={removeState} />
-      </form>}
     </section>
   );
 }
