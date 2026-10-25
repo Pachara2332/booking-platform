@@ -83,18 +83,18 @@ export function ContactFields({
       <label className="grid gap-1 text-base">
         <span className="font-medium">ชื่อ</span>
         <input className={input} autoComplete="name" value={values.name} onChange={(e) => onChange({ ...values, name: e.target.value })} />
-        {errors?.name && <span className="text-sm text-red-600">{errors.name}</span>}
+        {errors?.name && <span className="text-base text-red-600">{errors.name}</span>}
       </label>
       <label className="grid gap-1 text-base">
         <span className="font-medium">เบอร์โทร</span>
         <input className={input} type="tel" inputMode="tel" autoComplete="tel" value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value })} />
-        {errors?.phone && <span className="text-sm text-red-600">{errors.phone}</span>}
+        {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
       </label>
       <label className="flex items-start gap-2 text-base">
         <input type="checkbox" className="mt-1 size-4" checked={values.consent} onChange={(e) => onChange({ ...values, consent: e.target.checked })} />
         <span>ยินยอมให้ร้านเก็บชื่อและเบอร์โทร เพื่อใช้ติดต่อเรื่องการจอง/ออเดอร์นี้เท่านั้น</span>
       </label>
-      {errors?.consent && <span className="text-sm text-red-600">{errors.consent}</span>}
+      {errors?.consent && <span className="text-base text-red-600">{errors.consent}</span>}
     </div>
   );
 }

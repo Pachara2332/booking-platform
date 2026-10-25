@@ -20,13 +20,13 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
         {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-bold">{shop.name}</h1>
-          <p className="text-sm text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
+          <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
         </div>
-        <Link href={`/s/${slug}/me`} className="text-sm font-medium text-[var(--brand)] underline">
+        <Link href={`/s/${slug}/me`} className="text-base font-medium text-[var(--brand)] underline">
           {shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}
         </Link>
       </header>
-      {(shop.address || shop.phone) && <section className="mb-4 grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-sm shadow-sm">
+      {(shop.address || shop.phone) && <section className="mb-4 grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-base shadow-sm">
         {shop.address && <div><p className="font-medium">ที่ตั้งร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer">{shop.address} · เปิดแผนที่</a></div>}
         {shop.phone && <div><p className="font-medium">ติดต่อร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone} · โทรหาร้าน</a></div>}
       </section>}

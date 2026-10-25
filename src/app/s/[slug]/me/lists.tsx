@@ -102,15 +102,15 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">{b.services.name}</div>
-          <div className="text-sm text-zinc-500">กับ{b.staff.name}</div>
+          <div className="text-base text-zinc-500">กับ{b.staff.name}</div>
         </div>
-        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{BOOKING_STATUS[b.status]}</span>
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-sm font-semibold">{BOOKING_STATUS[b.status]}</span>
       </div>
       <div className="text-lg font-bold">
         {formatDate(b.starts_at, timeZone)} · {formatTime(b.starts_at, timeZone)}–{formatTime(b.ends_at, timeZone)}
       </div>
-      <div className="font-mono text-xs text-zinc-500">รหัส {b.code}</div>
-      {message && <p className="text-sm text-red-600">{message}</p>}
+      <div className="font-mono text-sm text-zinc-500">รหัส {b.code}</div>
+      {message && <p className="text-base text-red-600">{message}</p>}
 
       {mode === "move" && (
         <div className="grid gap-3">
@@ -122,7 +122,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
             ))}
           </div>
           {slots === null ? (
-            <p className="text-sm text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+            <p className="text-base text-zinc-500">กำลังโหลดเวลาว่าง…</p>
           ) : slots.length ? (
             <div className="grid grid-cols-4 gap-2">
               {slots.map((s) => (
@@ -132,13 +132,13 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
               ))}
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">ไม่มีเวลาว่างวันนี้</p>
+            <p className="text-base text-zinc-500">ไม่มีเวลาว่างวันนี้</p>
           )}
         </div>
       )}
 
       {mode === "cancel" && (
-        <div className="grid gap-2 rounded-xl bg-red-50 p-3 text-sm">
+        <div className="grid gap-2 rounded-xl bg-red-50 p-3 text-base">
           <b>ยืนยันยกเลิกนัดนี้?</b>
           <div className="flex gap-2">
             <button type="button" disabled={pending} className="rounded-lg bg-red-600 px-3 py-2 font-semibold text-white" onClick={() => run(() => cancelBooking(slug, b.id))}>
@@ -169,12 +169,12 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
         </div>
       )}
       {mode === "move" && (
-        <button type="button" className="text-sm text-zinc-500 underline" onClick={() => setMode("view")}>
+        <button type="button" className="text-base text-zinc-500 underline" onClick={() => setMode("view")}>
           ไม่เลื่อนแล้ว
         </button>
       )}
       {mode === "view" && !changeable && ["pending_payment", "confirmed"].includes(b.status) && (
-        <p className="text-xs text-zinc-500">ใกล้เวลานัดแล้ว หากต้องการเปลี่ยนแปลงกรุณาติดต่อร้าน</p>
+        <p className="text-sm text-zinc-500">ใกล้เวลานัดแล้ว หากต้องการเปลี่ยนแปลงกรุณาติดต่อร้าน</p>
       )}
     </div>
   );
@@ -195,13 +195,13 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
 
   return (
     <div className="grid gap-3">
-      {message && <p className="text-sm text-red-600">{message}</p>}
+      {message && <p className="text-base text-red-600">{message}</p>}
       {orders.map((o) => {
         const idx = ORDER_STEPS.findIndex(([s]) => s === o.status);
         return (
           <div key={o.id} className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
             <div className="text-center">
-              <div className="text-sm text-zinc-500">หมายเลขคิว</div>
+              <div className="text-base text-zinc-500">หมายเลขคิว</div>
               <div className="text-4xl font-bold text-[var(--brand)]">{o.queue_no}</div>
               <div className="font-semibold">รับ {formatTime(o.pickup_at, timeZone)} น.</div>
             </div>
@@ -210,8 +210,8 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
             ) : (
               <ol className="grid gap-2">
                 {ORDER_STEPS.map(([s, label], i) => (
-                  <li key={s} className={`flex items-center gap-2 text-sm ${i <= idx ? "font-semibold" : "text-zinc-400"}`}>
-                    <span className={`grid size-6 place-items-center rounded-full text-xs text-white ${i < idx || o.status === "picked" ? "bg-green-600" : i === idx ? "bg-[var(--brand)]" : "bg-zinc-200"}`}>
+                  <li key={s} className={`flex items-center gap-2 text-base ${i <= idx ? "font-semibold" : "text-zinc-400"}`}>
+                    <span className={`grid size-6 place-items-center rounded-full text-sm text-white ${i < idx || o.status === "picked" ? "bg-green-600" : i === idx ? "bg-[var(--brand)]" : "bg-zinc-200"}`}>
                       {i < idx || o.status === "picked" ? "✓" : i + 1}
                     </span>
                     {label}
@@ -228,7 +228,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
                 </button>
               ))}
             {o.status === "ready" && <p className="rounded-xl bg-green-600 p-3 text-center font-semibold text-white">อาหารพร้อมแล้ว มารับได้เลย</p>}
-            <div className="grid gap-1 border-t border-zinc-100 pt-2 text-sm">
+            <div className="grid gap-1 border-t border-zinc-100 pt-2 text-base">
               {o.order_items.map((i, k) => (
                 <div key={k} className="flex justify-between">
                   <span>

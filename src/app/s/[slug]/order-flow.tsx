@@ -61,7 +61,7 @@ export function OrderFlow({
   if (placed) {
     return (
       <section className="grid gap-3">
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">กันคิวไว้ให้แล้ว ชำระเงินเพื่อส่งออเดอร์เข้าครัว</p>
+        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระเงินเพื่อส่งออเดอร์เข้าครัว</p>
         <PaymentPanel slug={slug} kind="order" refId={placed.id} title={`ค่าอาหาร คิว ${placed.queueNo}`} onPaid={() => router.push(`/s/${slug}/me`)} />
       </section>
     );
@@ -69,7 +69,7 @@ export function OrderFlow({
 
   return (
     <section className="grid gap-5">
-      {message && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
+      {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
 
       <div className="grid gap-3">
         <h2 className="text-lg font-bold">เมนูวันนี้</h2>
@@ -79,11 +79,11 @@ export function OrderFlow({
             <div key={m.id} className={`flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ${m.sold_out ? "opacity-50" : ""}`}>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{m.name}</div>
-                {m.description && <div className="text-xs text-zinc-500">{m.description}</div>}
+                {m.description && <div className="text-sm text-zinc-500">{m.description}</div>}
                 <div className="font-bold">{formatBaht(m.price_satang)}</div>
               </div>
               {m.sold_out ? (
-                <span className="rounded-full bg-zinc-100 px-2 py-1 text-xs">หมดแล้ว</span>
+                <span className="rounded-full bg-zinc-100 px-2 py-1 text-sm">หมดแล้ว</span>
               ) : q ? (
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label={`ลด ${m.name}`} className="size-9 rounded-full border border-[var(--brand)] text-[var(--brand)]" onClick={() => setQty(m.id, q - 1)}>−</button>
@@ -121,9 +121,9 @@ export function OrderFlow({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-zinc-500">วันนี้ปิดรับออเดอร์ล่วงหน้าแล้ว</p>
+          <p className="text-base text-zinc-500">วันนี้ปิดรับออเดอร์ล่วงหน้าแล้ว</p>
         )}
-        {errors?.items && <p className="text-xs text-red-600">{errors.items}</p>}
+        {errors?.items && <p className="text-sm text-red-600">{errors.items}</p>}
       </div>
 
       {prepayEnabled && (
@@ -140,7 +140,7 @@ export function OrderFlow({
 
       <BottomBar>
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
+          <div className="text-base text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
           <div className="text-lg font-bold">{formatBaht(total)}</div>
         </div>
         <PrimaryButton disabled={!count || !pickupAt || pending} onClick={submit}>
