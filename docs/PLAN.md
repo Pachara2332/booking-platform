@@ -3,7 +3,7 @@
 SaaS หลายร้านในระบบเดียว รองรับ 3 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า
 ต่อยอดจาก use case ในเดโม (concept-demo-site)
 
-> สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding และ rate-limit hardening merge แล้ว · LINE inbox, verified phone continuity และ UX/pilot hardening กำลังทำ
+> สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding, rate-limit hardening และ LINE inbox merge แล้ว · verified phone continuity และ UX/pilot hardening กำลังทำ
 
 ---
 
@@ -31,7 +31,8 @@ SaaS หลายร้านในระบบเดียว รองรั�
      ├─ Storage (bucket สลิป แบบ private)
      ├─ Realtime (หน้าจอครัว / ตารางนัดอัปเดตเอง)
      ├─ customer_identities ──► เบอร์ OTP ที่ยืนยันภายในร้าน
-     └─ notifications_outbox ──► worker ──► LINE Messaging API (OA ของแต่ละร้าน)
+     ├─ notifications_outbox ──► worker ──► LINE Messaging API (OA ของแต่ละร้าน)
+     └─ LINE webhook ──► inbox รายร้าน ──► worker ส่งข้อความตอบกลับ
 ```
 
 หลักการ:
@@ -105,7 +106,7 @@ SaaS หลายร้านในระบบเดียว รองรั�
 | M2a | Booking engine (เสริมสวย + บาร์เบอร์): ช่วงว่าง, จอง, เลื่อน/ยกเลิก, ตารางหลังร้าน, สถานะ, walk-in | จองคิวได้จริง (จ่ายที่ร้าน) |
 | M2b | ร้านอาหาร: เมนู, capacity ช่วงเวลา, ออเดอร์, หน้าจอครัว realtime | สั่งล่วงหน้าได้จริง (จ่ายที่ร้าน) |
 | M3 | ชำระเงิน: QR พร้อมเพย์ของร้าน + แนบสลิป + API ตรวจสลิป, มัดจำ, จ่ายก่อน | ลด no-show |
-| M4 | LINE: LIFF login, แจ้งเตือนลูกค้า/ร้านผ่าน outbox, เตือนก่อนนัด | ไม่ต้องตอบแชทเอง |
+| M4 | LINE: LIFF login, แจ้งเตือนผ่าน outbox, inbox ตอบแชทแยกตาม OA ร้าน | จอง/ออเดอร์ไม่พังเมื่อ LINE ขัดข้อง และร้านตอบลูกค้าได้จากหลังร้าน |
 | M5 | รีวิว, waitlist, รายงาน, ประวัติลูกค้า | ข้อมูลช่วยตัดสินใจ |
 | M6 | Hardening: rate limit, e2e test, monitoring, backup, PDPA → pilot 1–2 ร้านจริง | พร้อมใช้งานจริง |
 

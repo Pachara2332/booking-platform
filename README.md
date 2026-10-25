@@ -21,7 +21,9 @@
 
 ตั้งค่าในหน้าข้อมูลร้าน: สร้าง LINE Login channel และ LIFF app ของร้านโดยเปิด `openid` scope แล้วกรอก LIFF ID กับ LINE Login channel ID ให้ครบทั้งคู่ ถ้าจะใช้ LINE OA ให้ LINE Login channel และ Messaging API channel อยู่ภายใต้ provider เดียวกัน ร้านที่ยังไม่ตั้งค่า LIFF ใช้ guest cookie ต่อไปได้
 
-M4 แจ้งเตือน LINE: ตั้งค่า Messaging API channel ID, long-lived channel access token และ LINE user ID สำหรับแจ้งร้านในหน้า `/dashboard/{slug}/line` ของเจ้าของร้าน ระบบตรวจ token กับ LINE ให้ตรง channel ID แล้วเก็บใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด LINE Login channel และ Messaging API channel ควรอยู่ภายใต้ provider เดียวกัน และผู้รับต้องเพิ่มเพื่อนกับ LINE OA ก่อน
+เชื่อม LINE OA ของร้าน: แต่ละร้านใช้ Messaging API channel และ OA ของตัวเอง ตั้งค่า channel ID, long-lived channel access token, channel secret และ LINE user ID สำหรับรับแจ้งร้านที่หน้า `/dashboard/{slug}/line` ระบบตรวจ token กับ LINE แล้วเก็บ token และ channel secret ใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด ตั้ง webhook URL ตามที่หน้าแสดงใน LINE Developers, เปิด Use webhook และ Webhook redelivery แล้วปิดข้อความตอบกลับอัตโนมัติใน LINE OA Manager ผู้รับต้องเพิ่มเพื่อนหรือเริ่มแชทกับ OA ก่อน
+
+เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษรและข้อความแทนสื่อ 180 วัน แล้วลบเก่าอัตโนมัติ รูปและไฟล์เปิดดูจาก LINE OA Manager; เมื่อผู้ใช้ยกเลิกส่ง ข้อความจะถูกลบจาก inbox ด้วย worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry ลูกค้าที่ไม่ได้เพิ่ม OA เป็นเพื่อนตอบกลับได้ภายใน 7 วันหลังส่งข้อความล่าสุด; หลังจากนั้นให้ลูกค้าทัก OA ใหม่หรือเพิ่ม/ปลดบล็อก OA ก่อน ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
 
 ลูกค้าสมัครสมาชิกด้วย OTP ได้ที่ `/s/{slug}/me` โดยใช้เบอร์มือถือที่ normalize เป็น E.164 ระบบเชื่อมประวัติเฉพาะภายในร้านเดียว และจะไม่รวมจากเบอร์ที่ลูกค้ากรอกตอนจองอย่างเดียว ต้องตั้ง Supabase Phone Auth พร้อม SMS provider ก่อนใช้งานจริง ระบบจำกัดการขอ/ตรวจ OTP และบันทึก consent เวอร์ชันกับเวลาที่ยืนยัน
 
