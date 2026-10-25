@@ -3,7 +3,7 @@
 SaaS หลายร้านในระบบเดียว รองรับ 3 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า
 ต่อยอดจาก use case ในเดโม (concept-demo-site)
 
-> สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding และ rate-limit hardening merge แล้ว · LINE inbox, customer phone continuity และ UX/pilot hardening กำลังทำ
+> สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding, rate-limit hardening และ LINE inbox merge แล้ว · verified phone continuity และ UX/pilot hardening กำลังทำ
 
 ---
 
@@ -18,7 +18,7 @@ SaaS หลายร้านในระบบเดียว รองรั�
 
 ```
 ลูกค้า (LINE / เบราว์เซอร์มือถือ)          เจ้าของร้าน / พนักงาน / ครัว
-        │  LIFF (ยืนยันตัวตนด้วย LINE)               │  Supabase Auth
+        │  guest cookie + optional LIFF               │  Supabase Auth
         ▼                                            ▼
                 Next.js (App Router, TypeScript)
      ├─ หน้าลูกค้า   /s/{shop-slug}
@@ -30,6 +30,7 @@ SaaS หลายร้านในระบบเดียว รองรั�
      ├─ Postgres + RLS (แยกข้อมูลแต่ละร้าน)
      ├─ Storage (bucket สลิป แบบ private)
      ├─ Realtime (หน้าจอครัว / ตารางนัดอัปเดตเอง)
+     ├─ customer_identities ──► เบอร์ OTP ที่ยืนยันภายในร้าน
      ├─ notifications_outbox ──► worker ──► LINE Messaging API (OA ของแต่ละร้าน)
      └─ LINE webhook ──► inbox รายร้าน ──► worker ส่งข้อความตอบกลับ
 ```

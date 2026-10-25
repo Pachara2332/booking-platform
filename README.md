@@ -17,13 +17,15 @@
 
 หน้าลูกค้า: `/s/{slug}` · นัด/ออเดอร์ของฉัน: `/s/{slug}/me`
 
-ร้านที่ตั้งค่า LINE Login แล้ว ลูกค้าต้องยืนยันตัวตนผ่าน LIFF ก่อนจอง สั่งอาหาร หรือดูรายการของตนเอง ระบบตรวจ ID token กับ LINE ฝั่ง server ทุกครั้ง และผูกข้อมูล guest เดิมเมื่อเปิดจากเบราว์เซอร์เดิม LINE Login channel และ Messaging API channel ต้องอยู่ใต้ provider เดียวกันเพื่อให้ LINE user ID ตรงกัน
+ร้านที่ตั้งค่า LINE Login สามารถให้ลูกค้าเปิด LIFF หรือใช้เบราว์เซอร์ต่อได้ ลูกค้าไม่ต้องเชื่อม LINE เพื่อจองหรือสั่งอาหาร Guest ที่ใช้อุปกรณ์และเบราว์เซอร์เดียวกันจะผูกกับ LINE เมื่อยืนยันตัวตน หากทั้งสองประวัติมีเบอร์ที่ยืนยันแล้วไม่ตรงกัน ระบบจะไม่รวมประวัติและไม่ออก LINE session เพื่อป้องกันข้อมูลข้ามคน ลูกค้ายังใช้ประวัติเดิมผ่านเว็บได้ การเชื่อมประวัติจากคนละช่องทางทำได้ที่ `/s/{slug}/me` ด้วย OTP ของเบอร์เดียวกันและความยินยอม การรวมประวัติจำกัดอยู่ภายในร้าน และเบอร์ที่กรอกตอนจองอย่างเดียวไม่ทำให้บัญชีถูกรวม
 
-ตั้งค่าในหน้าข้อมูลร้าน: สร้าง LINE Login channel และ LIFF app ของร้านโดยเปิด `openid` scope แล้วกรอก LIFF ID กับ LINE Login channel ID ให้ครบทั้งคู่ ร้านที่ยังไม่ตั้งค่า LIFF ใช้ guest cookie ต่อไปได้
+ตั้งค่าในหน้าข้อมูลร้าน: สร้าง LINE Login channel และ LIFF app ของร้านโดยเปิด `openid` scope แล้วกรอก LIFF ID กับ LINE Login channel ID ให้ครบทั้งคู่ ถ้าจะใช้ LINE OA ให้ LINE Login channel และ Messaging API channel อยู่ภายใต้ provider เดียวกัน ร้านที่ยังไม่ตั้งค่า LIFF ใช้ guest cookie ต่อไปได้
 
 เชื่อม LINE OA ของร้าน: แต่ละร้านใช้ Messaging API channel และ OA ของตัวเอง ตั้งค่า channel ID, long-lived channel access token, channel secret และ LINE user ID สำหรับรับแจ้งร้านที่หน้า `/dashboard/{slug}/line` ระบบตรวจ token กับ LINE แล้วเก็บ token และ channel secret ใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด ตั้ง webhook URL ตามที่หน้าแสดงใน LINE Developers, เปิด Use webhook และ Webhook redelivery แล้วปิดข้อความตอบกลับอัตโนมัติใน LINE OA Manager ผู้รับต้องเพิ่มเพื่อนหรือเริ่มแชทกับ OA ก่อน
 
 เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษรและข้อความแทนสื่อ 180 วัน แล้วลบเก่าอัตโนมัติ รูปและไฟล์เปิดดูจาก LINE OA Manager; เมื่อผู้ใช้ยกเลิกส่ง ข้อความจะถูกลบจาก inbox ด้วย worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry ลูกค้าที่ไม่ได้เพิ่ม OA เป็นเพื่อนตอบกลับได้ภายใน 7 วันหลังส่งข้อความล่าสุด; หลังจากนั้นให้ลูกค้าทัก OA ใหม่หรือเพิ่ม/ปลดบล็อก OA ก่อน ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
+
+ลูกค้าสมัครสมาชิกด้วย OTP ได้ที่ `/s/{slug}/me` โดยใช้เบอร์มือถือที่ normalize เป็น E.164 ระบบเชื่อมประวัติเฉพาะภายในร้านเดียว และจะไม่รวมจากเบอร์ที่ลูกค้ากรอกตอนจองอย่างเดียว ต้องตั้ง Supabase Phone Auth พร้อม SMS provider ก่อนใช้งานจริง ระบบจำกัดการขอ/ตรวจ OTP และบันทึก consent เวอร์ชันกับเวลาที่ยืนยัน
 
 ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
 
@@ -47,13 +49,16 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 ### ตั้งค่า Supabase Auth (ทำครั้งเดียวต่อ project)
 
-1. Authentication → Sign In / Providers → Email: เปิด Email, **ปิด "Allow new users to sign up"** (บัญชีถูกสร้างโดยระบบเท่านั้น)
-2. สร้าง super admin คนแรก (สร้างบัญชี + รหัสผ่านชั่วคราว + สิทธิ์แอดมิน ในคำสั่งเดียว รันซ้ำ = รีเซ็ตรหัส)
+1. Authentication → Settings: เปิด `Allow new users to sign up` เพื่อให้สมัครด้วยเบอร์ได้
+2. Email provider: เปิด Email/password สำหรับพนักงาน แต่ปิดการสร้างผู้ใช้ใหม่ผ่าน Email (`auth.email.enable_signup=false`); Phone provider ต้องเปิดการสมัครผ่าน SMS และการยืนยันเบอร์ (`auth.sms.enable_signup=true`, `auth.sms.enable_confirmations=true`) ลูกค้าที่สมัครด้วยเบอร์ไม่มีสิทธิ์หลังร้านจนกว่าแอดมินจะเพิ่มสมาชิกให้ร้าน
+3. Authentication → Sign In / Providers → Phone: เปิด Phone และเชื่อม SMS provider ที่ Supabase รองรับ โดยตรวจสอบเส้นทางส่งไปยังเครือข่ายมือถือในไทยก่อนเลือก เช่น Twilio หรือ Vonage ตั้งค่า OTP เป็นรหัสตัวเลขและทดสอบรับรหัสบนเบอร์จริงก่อน pilot; การเชื่อมต่อ MessageBird ของ Supabase ใช้ API รุ่นก่อนเปลี่ยนเป็น Bird จึงไม่ควรเลือกกับบัญชี Bird ใหม่
+4. ตั้ง Supabase Auth rate limits ให้เหมาะกับงบ SMS และทดสอบ cooldown, OTP หมดอายุ และส่งซ้ำก่อน pilot คู่มือ: [Supabase Phone sign-in](https://supabase.com/docs/guides/auth/phone-login) และ [Supabase rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+5. สร้าง super admin คนแรก (สร้างบัญชี + รหัสผ่านชั่วคราว + สิทธิ์แอดมิน ในคำสั่งเดียว รันซ้ำ = รีเซ็ตรหัส)
    ```bash
    npm run admin:create -- you@example.com
    ```
-3. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้าน (ได้รหัสผ่านเจ้าของร้านแสดงครั้งเดียว)
-4. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
+6. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้าน (ได้รหัสผ่านเจ้าของร้านแสดงครั้งเดียว)
+7. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
 
 ไม่ต้องพึ่งอีเมลในการเข้าระบบ · ประวัติเข้าระบบดูได้ที่ `/admin/auth-log`
 

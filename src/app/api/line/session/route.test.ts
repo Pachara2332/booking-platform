@@ -77,4 +77,14 @@ describe("LINE session", () => {
     expect(response.status).toBe(500);
     expect(response.headers.get("set-cookie")).toBeNull();
   });
+
+  it("does not issue a LINE session when guest and LINE histories have different verified phones", async () => {
+    state.verify.mockResolvedValue({ userId: "Uaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", expiresAt: Math.floor(Date.now() / 1000) + 600 });
+    state.guest.mockResolvedValue("11111111-1111-4111-8111-111111111199");
+    state.rpc.mockResolvedValue({ error: { code: "P0001", message: "verified phone mismatch" } });
+    const response = await POST(request("http://localhost:3000", { slug: "mali-hair", idToken: "valid" }));
+    expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(await response.json()).toMatchObject({ error: "identity_conflict" });
+  });
 });

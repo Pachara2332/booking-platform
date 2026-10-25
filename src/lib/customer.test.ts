@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   shop: { liff_channel_id: null as string | null },
   customer: { id: "customer-1", display_name: "May", phone: null },
+  alias: null as { customer_id: string } | null,
   cookieValues: new Map<string, string>(),
   filters: [] as Array<[string, string, unknown]>,
   verify: vi.fn(),
@@ -19,40 +20,48 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (table: string) => ({
       select: () => ({
         eq(key: string, value: unknown) { state.filters.push([table, key, value]); return this; },
-        maybeSingle: async () => ({ data: table === "shops" ? state.shop : state.customer }),
+        maybeSingle: async () => ({ data: table === "shops" ? state.shop : table === "customer_identities" ? state.alias : state.customer }),
       }),
     }),
     rpc: state.rpc,
   }),
 }));
 
-import { findCustomer, upsertCustomer } from "./customer";
+import { findCustomer } from "./customer";
 
 describe("customer identity", () => {
   beforeEach(() => {
     state.shop.liff_channel_id = null;
+    state.alias = null;
     state.cookieValues.clear();
     state.filters.length = 0;
     state.verify.mockReset();
     state.rpc.mockReset();
   });
 
-  it("does not fall back to a guest for a configured LINE shop", async () => {
+  it("allows browser guest access while LINE is not connected", async () => {
     state.shop.liff_channel_id = "1234567890";
     state.cookieValues.set("guest", "signed-guest");
-    expect(await findCustomer("shop-1")).toBeNull();
-    expect(await upsertCustomer("shop-1", "May", "0812345678")).toBeNull();
-    expect(state.filters.some(([table]) => table === "customers")).toBe(false);
-    expect(state.rpc).not.toHaveBeenCalled();
+    state.verify.mockResolvedValue(null);
+    expect(await findCustomer("shop-1")).toEqual(state.customer);
+    expect(state.filters).toContainEqual(["customers", "line_user_id", "guest:11111111-1111-4111-8111-111111111111"]);
   });
 
-  it("rejects an expired LINE token for a configured shop", async () => {
+  it("falls back to the signed browser identity when LINE token is expired", async () => {
     state.shop.liff_channel_id = "1234567890";
     state.cookieValues.set("line_shop-1", "expired-token");
     state.cookieValues.set("guest", "signed-guest");
     state.verify.mockResolvedValue(null);
-    expect(await findCustomer("shop-1")).toBeNull();
+    expect(await findCustomer("shop-1")).toEqual(state.customer);
     expect(state.verify).toHaveBeenCalledWith("expired-token", "1234567890");
+  });
+
+  it("resolves browser identity aliases to the linked LINE customer", async () => {
+    state.cookieValues.set("guest", "signed-guest");
+    state.alias = { customer_id: "customer-linked" };
+    expect(await findCustomer("shop-1")).toEqual(state.customer);
+    expect(state.filters).toContainEqual(["customer_identities", "identity_id", "guest:11111111-1111-4111-8111-111111111111"]);
+    expect(state.filters).toContainEqual(["customers", "id", "customer-linked"]);
   });
 
   it("uses the selected shop's cookie and channel for customer lookup", async () => {
