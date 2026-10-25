@@ -1,0 +1,104 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { asUser, BARBER, createDb, FOOD, SALON } from "./harness";
+
+const OWNER_SALON = "abababab-0000-4000-8000-000000000001";
+const OWNER_BARBER = "abababab-0000-4000-8000-000000000002";
+const KITCHEN_FOOD = "abababab-0000-4000-8000-000000000003";
+const LINE_USER = "Uaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+let db: PGlite;
+let conversation: string;
+
+beforeAll(async () => {
+  db = await createDb();
+  await db.exec(`
+    insert into auth.users (id) values ('${OWNER_SALON}'), ('${OWNER_BARBER}'), ('${KITCHEN_FOOD}');
+    insert into shop_members (shop_id, user_id, role) values
+      ('${SALON}', '${OWNER_SALON}', 'owner'),
+      ('${BARBER}', '${OWNER_BARBER}', 'owner'),
+      ('${FOOD}', '${KITCHEN_FOOD}', 'kitchen');
+    update shops set line_token_secret_id = 'dddddddd-0000-4000-8000-000000000001' where id = '${SALON}';
+  `);
+  const secret = await db.query<{ id: string }>(`select vault.create_secret('channel-secret-for-test', 'test-line-secret') as id`);
+  await db.query(`update shops set line_channel_secret_secret_id = $1 where id = $2`, [secret.rows[0].id, SALON]);
+  await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี')`, [SALON, LINE_USER]);
+  const result = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, LINE_USER]);
+  conversation = result.rows[0].id;
+});
+
+describe("per-shop LINE inbox", () => {
+  it("stores and rotates the channel token and webhook secret in Vault", async () => {
+    await db.query(`select configure_line_channel($1, $2, $3, $4, $5)`, [BARBER, "1234567890", "initial-token-long-enough-for-test", "channel-secret-initial", null]);
+    const initial = await db.query<{ line_delivery_token: string }>(`select line_delivery_token($1)`, [BARBER]);
+    const secret = await db.query<{ line_webhook_secret: string }>(`select line_webhook_secret($1)`, [BARBER]);
+    expect(initial.rows[0].line_delivery_token).toBe("initial-token-long-enough-for-test");
+    expect(secret.rows[0].line_webhook_secret).toBe("channel-secret-initial");
+    await db.query(`select configure_line_channel($1, $2, $3, $4, $5)`, [BARBER, "1234567890", null, "channel-secret-replaced", null]);
+    const rotated = await db.query<{ line_webhook_secret: string }>(`select line_webhook_secret($1)`, [BARBER]);
+    expect(rotated.rows[0].line_webhook_secret).toBe("channel-secret-replaced");
+  });
+
+  it("deduplicates redelivered webhook messages and increments unread once", async () => {
+    await db.query(`select process_line_webhook_event($1, $2, 'event-1', 'message', 'สวัสดี')`, [SALON, LINE_USER]);
+    const messages = await db.query(`select id from line_messages where shop_id = $1`, [SALON]);
+    const unread = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [conversation]);
+    expect(messages.rows).toHaveLength(1);
+    expect(unread.rows[0].unread_count).toBe(1);
+  });
+
+  it("keeps the webhook secret in Vault and denies anonymous secret reads", async () => {
+    const value = await db.query<{ line_webhook_secret: string }>(`select line_webhook_secret($1)`, [SALON]);
+    expect(value.rows[0].line_webhook_secret).toBe("channel-secret-for-test");
+    await asUser(db, null, async () => {
+      await expect(db.query(`select line_webhook_secret($1)`, [SALON])).rejects.toMatchObject({ code: "42501" });
+    });
+  });
+
+  it("isolates conversations by shop and denies kitchen access", async () => {
+    await asUser(db, OWNER_BARBER, async () => {
+      expect((await db.query(`select id from line_conversations`)).rows).toHaveLength(0);
+    });
+    await asUser(db, KITCHEN_FOOD, async () => {
+      expect((await db.query(`select id from line_conversations`)).rows).toHaveLength(0);
+      await expect(db.query(`select queue_line_reply($1, 'hello')`, [conversation])).rejects.toMatchObject({ code: "P0002" });
+    });
+  });
+
+  it("queues staff replies for the worker and marks conversations read", async () => {
+    await asUser(db, OWNER_SALON, async () => {
+      const queued = await db.query<{ queue_line_reply: string }>(`select queue_line_reply($1, 'ยินดีให้บริการค่ะ')`, [conversation]);
+      await db.query(`select mark_line_conversation_read($1)`, [conversation]);
+      const unread = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [conversation]);
+      expect(unread.rows[0].unread_count).toBe(0);
+      const reply = await db.query<{ body: string; status: string; direction: string }>(`select body, status, direction from line_messages where id = $1`, [queued.rows[0].queue_line_reply]);
+      expect(reply.rows[0]).toEqual({ body: "ยินดีให้บริการค่ะ", status: "pending", direction: "outbound" });
+    });
+    const claimed = await db.query<{ id: string; to_line_user_id: string; body: string; lease_token: string }>(`select id, to_line_user_id, body, lease_token from claim_line_replies(20)`);
+    expect(claimed.rows).toMatchObject([{ id: expect.any(String), to_line_user_id: LINE_USER, body: "ยินดีให้บริการค่ะ" }]);
+    await db.query(`select finish_line_reply($1, $2, 'sent', null)`, [claimed.rows[0].id, claimed.rows[0].lease_token]);
+    const delivered = await db.query<{ status: string }>(`select status from line_messages where id = $1`, [claimed.rows[0].id]);
+    expect(delivered.rows[0].status).toBe("sent");
+  });
+
+  it("does not queue replies after the customer blocks the OA", async () => {
+    await db.query(`select process_line_webhook_event($1, $2, 'event-2', 'unfollow', null)`, [SALON, LINE_USER]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-late-message', 'message', 'ข้อความที่ส่งซ้ำ')`, [SALON, LINE_USER]);
+    const status = await db.query<{ is_following: boolean }>(`select is_following from line_conversations where id = $1`, [conversation]);
+    expect(status.rows[0].is_following).toBe(false);
+    await asUser(db, OWNER_SALON, async () => {
+      await expect(db.query(`select queue_line_reply($1, 'hello')`, [conversation])).rejects.toMatchObject({ code: "P0002" });
+    });
+  });
+
+  it("deletes chat history after 180 days", async () => {
+    const user = "Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    await db.query(`select process_line_webhook_event($1, $2, 'event-old', 'message', 'ข้อความเก่า')`, [SALON, user]);
+    const old = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
+    await db.query(`update line_conversations set created_at = now() - interval '181 days', last_message_at = now() - interval '181 days' where id = $1`, [old.rows[0].id]);
+    await db.query(`update line_messages set created_at = now() - interval '181 days' where conversation_id = $1`, [old.rows[0].id]);
+    const purged = await db.query<{ purge_line_inbox_messages: number }>(`select purge_line_inbox_messages()`);
+    expect(purged.rows[0].purge_line_inbox_messages).toBe(1);
+    expect((await db.query(`select id from line_conversations where id = $1`, [old.rows[0].id])).rows).toHaveLength(0);
+  });
+});
