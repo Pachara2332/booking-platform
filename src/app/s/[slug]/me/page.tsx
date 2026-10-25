@@ -46,7 +46,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
 
   return (
-    <main className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
+    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}</h1>
         <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">
