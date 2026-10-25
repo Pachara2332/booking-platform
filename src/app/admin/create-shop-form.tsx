@@ -9,7 +9,7 @@ import { createShop } from "./actions";
 export function CreateShopForm() {
   const [state, action] = useActionState<ActionState, FormData>(createShop, {});
   return (
-    <form action={action} encType="multipart/form-data" className="grid gap-4 sm:grid-cols-2">
+    <form action={action} className="grid gap-4 sm:grid-cols-2">
       <Field label="ชื่อร้าน" name="name" error={state.errors?.name}>
         <input id="name" name="name" required className={inputClass} />
       </Field>

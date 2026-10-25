@@ -136,7 +136,7 @@ export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logo
             {logoUrl ? <Image src={logoUrl} alt="โลโก้ร้าน" width={80} height={80} unoptimized className="size-20 rounded-2xl border border-zinc-200 bg-white p-1 object-contain" /> : <div className="grid size-20 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีโลโก้</div>}
             <p className="text-sm text-zinc-600">โลโก้ · ไม่เกิน 2 MB</p>
           </div>
-          <form action={action} encType="multipart/form-data" className="grid gap-3">
+          <form action={action} className="grid gap-3">
             <input type="hidden" name="slug" value={slug} />
             <Field label="ไฟล์โลโก้" name="logo" error={state.errors?.logo}>
               <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
@@ -152,7 +152,7 @@ export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logo
         <div className="grid content-start gap-3 rounded-xl border border-zinc-200 p-4">
           {bannerUrl ? <Image src={bannerUrl} alt="ภาพปกร้าน" width={640} height={160} unoptimized className="h-28 w-full rounded-xl object-cover" /> : <div className="grid h-28 place-items-center rounded-xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีภาพปกร้าน</div>}
           <p className="text-sm text-zinc-600">ภาพปกแนวนอน · ไม่เกิน 1 MB</p>
-          <form action={bannerAction} encType="multipart/form-data" className="grid gap-3">
+          <form action={bannerAction} className="grid gap-3">
             <input type="hidden" name="slug" value={slug} />
             <Field label="ไฟล์ภาพปก" name="banner" error={bannerState.errors?.banner}>
               <input id="banner" name="banner" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
