@@ -5,6 +5,7 @@ import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { Icon } from "@/components/icons";
 import { canAccessShopSetup } from "@/lib/shop-access";
 import { OwnerOnly } from "../owner-only";
+import { ShareBookingLink } from "./share-booking-link";
 
 export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/setup">) {
   const { slug } = await props.params;
@@ -65,6 +66,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
           ))}
         </div>
         <p className="text-sm leading-6 text-zinc-500">ระบบตั้งเวลาเริ่มต้นไว้ให้แล้ว อย่าลืมตรวจว่าเวลาตรงกับเวลาทำการจริงของร้าน</p>
+        <ShareBookingLink slug={slug} shopName={shop.name} ready={completedCount === required.length} />
       </section>
 
       <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5">
