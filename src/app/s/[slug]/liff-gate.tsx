@@ -77,7 +77,7 @@ export function LiffGate({ slug, liffId, shopName, authenticated, children }: { 
           <p>เบอร์ที่ยืนยันในประวัติเดิมไม่ตรงกับบัญชี LINE ระบบจึงแยกประวัติไว้เพื่อป้องกันข้อมูลข้ามคน คุณยังใช้เว็บต่อด้วยบัญชีเดิมได้</p>
           <Link href={`/s/${slug}/me`} className="min-h-11 content-center font-semibold underline">ดูประวัติเดิม</Link>
         </div>}
-        {error && <p role="status" className="text-sm text-zinc-600">{error}</p>}
+        {error && <p role="status" className="text-base text-zinc-600">{error}</p>}
       </aside>}
       {children}
     </>

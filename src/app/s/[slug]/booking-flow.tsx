@@ -150,8 +150,8 @@ export function BookingFlow({
   if (booked?.status === "pending_payment" && service) {
     return (
       <section className="grid gap-3">
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
-        {bookedStylist && <p className="text-sm text-zinc-600">ผู้ให้บริการ: {bookedStylist.name}</p>}
+        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
+        {bookedStylist && <p className="text-base text-zinc-600">ผู้ให้บริการ: {bookedStylist.name}</p>}
         <PaymentPanel
           slug={slug}
           kind="booking"
@@ -173,8 +173,8 @@ export function BookingFlow({
           <br />
           {formatDate(startsAt, timeZone)} เวลา {formatTime(startsAt, timeZone)} น.
         </p>
-        <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-sm shadow-sm">รหัสการจอง {booked.code}</p>
-        {deposit > 0 && <p className="text-sm text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
+        <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-base shadow-sm">รหัสการจอง {booked.code}</p>
+        {deposit > 0 && <p className="text-base text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
         <Link href={`/s/${slug}/me`} className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
           ดูนัดของฉัน / เลื่อน / ยกเลิก
         </Link>
@@ -184,7 +184,7 @@ export function BookingFlow({
 
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <ol className="flex min-w-0 gap-2 text-xs font-medium text-zinc-500">
+      <ol className="flex min-w-0 gap-2 text-sm font-medium text-zinc-500">
         {STEPS.map((s, i) => (
           <li key={s} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
             <span className={`h-1 rounded-full ${i <= step ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
@@ -201,7 +201,7 @@ export function BookingFlow({
         ))}
       </ol>
 
-      {message && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
+      {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
 
       {step === 0 && (
         <div className="grid gap-3">
@@ -222,7 +222,7 @@ export function BookingFlow({
               aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
             >
               <div className="font-semibold">{s.name}</div>
-              <div className="text-sm text-zinc-500">
+              <div className="text-base text-zinc-500">
                 {s.description ? `${s.description} · ` : ""}
                 {s.duration_min} นาที
               </div>
@@ -243,7 +243,7 @@ export function BookingFlow({
                   className="min-h-24 rounded-xl border border-zinc-300 px-3 py-3 text-base font-normal"
                 />
               </label>
-              <p className="text-sm text-zinc-500">{customerRequest.length}/500 ตัวอักษร</p>
+              <p className="text-base text-zinc-500">{customerRequest.length}/500 ตัวอักษร</p>
               {service.accepts_reference_photo && (
                 <div className="grid gap-2">
                   <label htmlFor="reference-photo" className="text-base font-semibold">แนบรูปทรงผมที่ชอบ (ไม่บังคับ)</label>
@@ -268,14 +268,14 @@ export function BookingFlow({
                         setPhotoPending(false);
                       }
                     }}
-                    className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm file:mr-3 file:min-h-9 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:font-medium"
+                    className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white p-2 text-base file:mr-3 file:min-h-9 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:font-medium"
                   />
-                  {photoPending && <p role="status" className="text-sm text-zinc-600">กำลังเตรียมรูป…</p>}
-                  {photoError && <p role="alert" className="text-sm text-red-700">{photoError}</p>}
+                  {photoPending && <p role="status" className="text-base text-zinc-600">กำลังเตรียมรูป…</p>}
+                  {photoError && <p role="alert" className="text-base text-red-700">{photoError}</p>}
                   {referencePhoto && referencePhotoUrl && (
                     <div className="flex items-center gap-3">
                       <Image unoptimized src={referencePhotoUrl} alt="ตัวอย่างทรงผมที่แนบ" width={80} height={80} className="size-20 rounded-xl border border-zinc-200 object-cover" />
-                      <div className="grid gap-1 text-sm text-zinc-700">
+                      <div className="grid gap-1 text-base text-zinc-700">
                         <span>แนบรูปแล้ว · {(referencePhoto.size / 1024).toFixed(0)} KB</span>
                         <button type="button" className="min-h-11 text-left font-medium text-red-700 underline" onClick={() => { setReferencePhotoPreview(null); setPhotoError(undefined); }}>
                           เอารูปออก
@@ -283,7 +283,7 @@ export function BookingFlow({
                       </div>
                     </div>
                   )}
-                  <p className="text-sm text-zinc-500">รูปนี้จะเห็นเฉพาะร้าน และลบอัตโนมัติเมื่อยกเลิกนัดหรือ 30 วันหลังวันนัด</p>
+                  <p className="text-base text-zinc-500">รูปนี้จะเห็นเฉพาะร้าน และลบอัตโนมัติเมื่อยกเลิกนัดหรือ 30 วันหลังวันนัด</p>
                 </div>
               )}
             </section>
@@ -296,13 +296,13 @@ export function BookingFlow({
           {!!eligible.length && (
             <Choice selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); }}>
               <div className="font-semibold">ช่างคนไหนก็ได้</div>
-              <div className="text-sm text-zinc-500">ระบบเลือกช่างที่รับบริการและยังว่างให้</div>
+              <div className="text-base text-zinc-500">ระบบเลือกช่างที่รับบริการและยังว่างให้</div>
             </Choice>
           )}
           {eligible.map((s) => (
             <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); }}>
               <div className="font-semibold">{s.name}</div>
-              {s.title && <div className="text-sm text-zinc-500">{s.title}</div>}
+              {s.title && <div className="text-base text-zinc-500">{s.title}</div>}
             </Choice>
           ))}
           {!eligible.length && <p className="text-zinc-500">ยังไม่มีช่างที่รับบริการนี้</p>}
@@ -316,7 +316,7 @@ export function BookingFlow({
               <section key={group.month} className="grid gap-2">
                 <h3 className="font-semibold">{group.label}</h3>
                 <div className="grid grid-cols-7 gap-1" aria-label={group.label}>
-                  {WEEKDAYS.map((weekday) => <span key={weekday} className="py-1 text-center text-xs text-zinc-500">{weekday}</span>)}
+                  {WEEKDAYS.map((weekday) => <span key={weekday} className="py-1 text-center text-sm text-zinc-500">{weekday}</span>)}
                   {Array.from({ length: group.offset }, (_, i) => <span key={`blank-${i}`} aria-hidden="true" />)}
                   {group.dates.map((d) => (
                     <button
@@ -326,7 +326,7 @@ export function BookingFlow({
                       aria-pressed={d.date === date}
                       disabled={!d.open}
                       onClick={() => { setDate(d.date); setStartsAt(null); }}
-                      className={`rounded-xl border-2 px-1.5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 ${d.date === date ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"}`}
+                      className={`rounded-xl border-2 px-1.5 py-2 text-base font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 ${d.date === date ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"}`}
                     >
                       {Number(d.date.slice(-2))}
                     </button>
@@ -336,7 +336,7 @@ export function BookingFlow({
             ))}
           </div>
           {slots === null ? (
-            <p className="text-sm text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+            <p className="text-base text-zinc-500">กำลังโหลดเวลาว่าง…</p>
           ) : slots.length ? (
             <div className="grid grid-cols-4 gap-2">
               {slots.map((s) => (
@@ -346,7 +346,7 @@ export function BookingFlow({
               ))}
             </div>
           ) : (
-            <p className="text-sm text-zinc-500">วันนี้ไม่มีเวลาว่าง ลองเลือกวันอื่น</p>
+            <p className="text-base text-zinc-500">วันนี้ไม่มีเวลาว่าง ลองเลือกวันอื่น</p>
           )}
         </div>
       )}
@@ -363,13 +363,13 @@ export function BookingFlow({
             <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "คงเหลือจ่ายที่ร้าน" : "ชำระที่ร้าน"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
           {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
-            <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-sm">
+            <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
               {customerRequest && <p><b>คำขอถึงช่าง:</b> {customerRequest}</p>}
               {referencePhoto && <p>แนบรูปทรงผมแล้ว</p>}
             </div>
           )}
           <ContactFields values={contact} errors={errors} onChange={setContact} />
-          <p className="text-xs text-zinc-500">
+          <p className="text-sm text-zinc-500">
             เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
           </p>
         </div>
@@ -382,7 +382,7 @@ export function BookingFlow({
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-zinc-600">
+          <p className="truncate text-base text-zinc-600">
             {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
           </p>
           {service && (
