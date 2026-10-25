@@ -21,7 +21,7 @@ export function OrderFlow({
   slug: string;
   timeZone: string;
   menu: Item[];
-  slots: { at: string; left: number }[];
+  slots: { at: string; left: number; day: "today" | "tomorrow" }[];
   prepayEnabled: boolean;
 }) {
   const router = useRouter();
@@ -34,9 +34,16 @@ export function OrderFlow({
   const [pending, start] = useTransition();
   const [payMethod, setPayMethod] = useState<"shop" | "prepaid">("shop");
   const [placed, setPlaced] = useState<{ id: string; queueNo: number }>();
+  const [pickupDay, setPickupDay] = useState<"today" | "tomorrow">("today");
 
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
   const total = menu.reduce((sum, m) => sum + (cart[m.id] ?? 0) * m.price_satang, 0);
+  const hasTodaySlots = slots.some((s) => s.day === "today" && s.left > 0);
+  const hasTomorrowSlots = slots.some((s) => s.day === "tomorrow" && s.left > 0);
+  const hasAvailableSlots = hasTodaySlots || hasTomorrowSlots;
+  const selectedDay = pickupDay === "today" && !hasTodaySlots && hasTomorrowSlots ? "tomorrow" : pickupDay === "tomorrow" && !hasTomorrowSlots && hasTodaySlots ? "today" : pickupDay;
+  const daySlots = slots.filter((s) => s.day === selectedDay);
+  const selectedSlot = slots.find((s) => s.at === pickupAt);
   const setQty = (id: string, q: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(50, q)) }));
 
   function submit() {
@@ -72,7 +79,7 @@ export function OrderFlow({
       {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
 
       <div className="grid gap-3">
-        <h2 className="text-lg font-bold">เมนูวันนี้</h2>
+        <h2 className="text-lg font-bold">เมนูของร้าน</h2>
         {menu.map((m) => {
           const q = cart[m.id] ?? 0;
           return (
@@ -110,18 +117,24 @@ export function OrderFlow({
       </div>
 
       <div className="grid gap-2">
-        <h2 className="text-lg font-bold">เวลารับวันนี้</h2>
-        {slots.length ? (
-          <div className="grid grid-cols-4 gap-2">
-            {slots.map((s) => (
+        <h2 className="text-lg font-bold">เวลารับใน 24 ชั่วโมงข้างหน้า</h2>
+        {hasAvailableSlots ? (
+          <>
+            <div className="flex gap-2">
+              <Chip selected={selectedDay === "today"} disabled={!hasTodaySlots} onClick={() => { setPickupDay("today"); setPickupAt(null); }}>วันนี้</Chip>
+              <Chip selected={selectedDay === "tomorrow"} disabled={!hasTomorrowSlots} onClick={() => { setPickupDay("tomorrow"); setPickupAt(null); }}>พรุ่งนี้</Chip>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+            {daySlots.map((s) => (
               <Chip key={s.at} selected={s.at === pickupAt} disabled={s.left === 0} onClick={() => setPickupAt(s.at)}>
                 <span className="block">{formatTime(s.at, timeZone)}</span>
                 <span className="block text-[11px] font-normal">{s.left ? `เหลือ ${s.left}` : "เต็ม"}</span>
               </Chip>
             ))}
-          </div>
+            </div>
+          </>
         ) : (
-          <p className="text-base text-zinc-500">วันนี้ปิดรับออเดอร์ล่วงหน้าแล้ว</p>
+          <p className="text-base text-zinc-500">ยังไม่มีเวลารับที่ว่างใน 24 ชั่วโมงข้างหน้า</p>
         )}
         {errors?.items && <p className="text-sm text-red-600">{errors.items}</p>}
       </div>
@@ -140,7 +153,7 @@ export function OrderFlow({
 
       <BottomBar>
         <div className="min-w-0 flex-1">
-          <div className="text-base text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
+          <div className="text-base text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ${selectedSlot?.day === "tomorrow" ? "พรุ่งนี้" : "วันนี้"} ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
           <div className="text-lg font-bold">{formatBaht(total)}</div>
         </div>
         <PrimaryButton disabled={!count || !pickupAt || pending} onClick={submit}>
