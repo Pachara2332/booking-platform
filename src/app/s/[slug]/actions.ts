@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -8,12 +9,16 @@ import { customerErrorMessage } from "@/lib/customer-errors";
 import { addDays, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 import { bookSchema, fieldErrors, orderSchema, type FieldErrors } from "@/lib/validation";
+import { readReferencePhoto } from "@/lib/booking/reference-photo";
 
 export type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string; errors?: FieldErrors };
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const bookingInputSchema = bookSchema.extend({ staffId: z.union([uuid, z.literal("any")]) });
+const bookingInputSchema = bookSchema.extend({
+  staffId: z.union([uuid, z.literal("any")]),
+  customerRequest: z.string().trim().max(500).default(""),
+});
 
 async function shopOf(slug: string, kind: "booking" | "food") {
   const shop = await getPublicShop(slug);
@@ -41,23 +46,98 @@ export async function fetchSlots(slug: string, serviceId: string, staffId: strin
   return [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b));
 }
 
-export async function book(slug: string, input: unknown): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
+export async function book(slug: string, formData: FormData): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
   const shop = await shopOf(slug, "booking");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
-  const parsed = bookingInputSchema.safeParse(input);
+  const parsed = bookingInputSchema.safeParse({
+    serviceId: formData.get("serviceId"),
+    staffId: formData.get("staffId"),
+    startsAt: formData.get("startsAt"),
+    name: formData.get("name"),
+    phone: formData.get("phone"),
+    consent: formData.get("consent") === "true",
+    customerRequest: formData.get("customerRequest") ?? "",
+  });
   if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
   if (!(await allow("book"))) return { ok: false, message: RATE_LIMITED };
   const d = parsed.data;
+  const submittedPhotos = formData.getAll("referencePhoto").filter((value) => !(value instanceof File) || value.size > 0);
+  if (submittedPhotos.length > 1) return { ok: false, message: "แนบรูปได้ครั้งละ 1 รูป", errors: { referencePhoto: "แนบรูปได้ครั้งละ 1 รูป" } };
+  const submittedPhoto = submittedPhotos[0];
+  if (submittedPhoto !== undefined && !(submittedPhoto instanceof File)) return { ok: false, message: "ไฟล์รูปไม่ถูกต้อง" };
+  const photo = submittedPhoto instanceof File ? await readReferencePhoto(submittedPhoto) : null;
+  if (photo && !photo.ok) return { ok: false, message: "รองรับรูป JPG ขนาดไม่เกิน 2 MB เท่านั้น", errors: { referencePhoto: "เลือกรูป JPG ที่มีขนาดไม่เกิน 2 MB" } };
+  const db = supabaseAdmin();
+  const { data: referenceService, error: referenceFeatureError } = await db
+    .from("services")
+    .select("accepts_reference_photo")
+    .eq("id", d.serviceId)
+    .eq("shop_id", shop.id)
+    .eq("active", true)
+    .maybeSingle<{ accepts_reference_photo: boolean }>();
+  const bookingDetailsEnabled = !referenceFeatureError;
+  if (submittedPhoto instanceof File && referenceService?.accepts_reference_photo !== true) {
+    return { ok: false, message: "บริการนี้ยังไม่เปิดรับรูปทรงผม" };
+  }
+  if (d.customerRequest && !bookingDetailsEnabled) return { ok: false, message: "ระบบยังไม่ได้เปิดรับรายละเอียดถึงช่าง กรุณาลองใหม่ภายหลัง" };
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
-  const db = supabaseAdmin();
-  const response = d.staffId === "any"
-    ? await db.rpc("create_booking_any_staff", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_starts_at: d.startsAt })
+  let referencePhotoId: string | null = null;
+  let referencePhotoPath: string | null = null;
+  if (photo?.ok) {
+    referencePhotoId = randomUUID();
+    referencePhotoPath = `${shop.id}/${customerId}/${referencePhotoId}.jpg`;
+    const { error: stageError } = await db.from("booking_reference_photos").insert({
+      id: referencePhotoId,
+      shop_id: shop.id,
+      customer_id: customerId,
+      object_path: referencePhotoPath,
+    });
+    if (stageError) return { ok: false, message: "เตรียมรูปไม่สำเร็จ กรุณาลองอีกครั้ง" };
+    const { error: uploadError } = await db.storage.from("booking-reference-photos").upload(referencePhotoPath, photo.bytes, {
+      contentType: "image/jpeg",
+      cacheControl: "0",
+      upsert: false,
+    });
+    if (uploadError) {
+      await db.from("booking_reference_photos").delete().eq("id", referencePhotoId).eq("shop_id", shop.id);
+      return { ok: false, message: "อัปโหลดรูปไม่สำเร็จ กรุณาลองอีกครั้ง" };
+    }
+  }
+  const response = d.staffId === "any" && bookingDetailsEnabled
+    ? await db.rpc("create_booking_any_staff_with_details", {
+        p_shop: shop.id,
+        p_customer: customerId,
+        p_service: d.serviceId,
+        p_starts_at: d.startsAt,
+        p_customer_request: d.customerRequest,
+        p_reference_photo_id: referencePhotoId,
+      })
       .single<{ id: string; code: string; status: string; staff_id: string }>()
-    : await db.rpc("create_booking", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_staff: d.staffId, p_starts_at: d.startsAt })
-      .single<{ id: string; code: string; status: string; staff_id: string }>();
+    : d.staffId !== "any" && bookingDetailsEnabled
+      ? await db.rpc("create_booking_with_details", {
+        p_shop: shop.id,
+        p_customer: customerId,
+        p_service: d.serviceId,
+        p_staff: d.staffId,
+        p_starts_at: d.startsAt,
+        p_customer_request: d.customerRequest,
+        p_reference_photo_id: referencePhotoId,
+      })
+        .single<{ id: string; code: string; status: string; staff_id: string }>()
+      : d.staffId === "any"
+        ? await db.rpc("create_booking_any_staff", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_starts_at: d.startsAt })
+          .single<{ id: string; code: string; status: string; staff_id: string }>()
+        : await db.rpc("create_booking", { p_shop: shop.id, p_customer: customerId, p_service: d.serviceId, p_staff: d.staffId, p_starts_at: d.startsAt })
+          .single<{ id: string; code: string; status: string; staff_id: string }>();
   const { data, error } = response;
-  if (error || !data) return { ok: false, message: customerErrorMessage(error) };
+  if (error || !data) {
+    if (referencePhotoPath && referencePhotoId) {
+      await db.storage.from("booking-reference-photos").remove([referencePhotoPath]);
+      await db.from("booking_reference_photos").delete().eq("id", referencePhotoId).eq("shop_id", shop.id);
+    }
+    return { ok: false, message: customerErrorMessage(error) };
+  }
   revalidatePath(`/s/${slug}/me`);
   return { ok: true, data: { id: data.id, code: data.code, status: data.status, staffId: data.staff_id } };
 }

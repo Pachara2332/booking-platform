@@ -43,6 +43,45 @@ describe("availability", () => {
     const starts = availableStarts({ ...base, durationMin: 60, busy: [], now: new Date("2030-01-01T03:30:00Z"), leadMin: 30 });
     expect(starts.map((d) => d.toISOString())).toEqual(["2030-01-01T04:00:00.000Z", "2030-01-01T05:00:00.000Z"]);
   });
+
+  it("keeps an overnight pickup window open through the following midnight", () => {
+    const starts = availableStarts({
+      ...base,
+      date: "2030-01-06",
+      opens: "18:00",
+      closes: "02:00",
+      durationMin: 60,
+      stepMin: 60,
+      busy: [],
+      now: new Date("2030-01-06T08:00:00Z"),
+    });
+    expect(starts.map((d) => d.toISOString())).toEqual([
+      "2030-01-06T11:00:00.000Z",
+      "2030-01-06T12:00:00.000Z",
+      "2030-01-06T13:00:00.000Z",
+      "2030-01-06T14:00:00.000Z",
+      "2030-01-06T15:00:00.000Z",
+      "2030-01-06T16:00:00.000Z",
+      "2030-01-06T17:00:00.000Z",
+      "2030-01-06T18:00:00.000Z",
+    ]);
+  });
+
+  it("treats an explicitly all-day schedule as a full local day", () => {
+    const starts = availableStarts({
+      ...base,
+      date: "2030-01-06",
+      opens: "00:00",
+      closes: "00:00",
+      allDay: true,
+      durationMin: 60,
+      stepMin: 60,
+      busy: [],
+      now: new Date("2030-01-05T17:00:00Z"),
+    });
+    expect(starts).toHaveLength(24);
+    expect(starts.at(-1)?.toISOString()).toBe("2030-01-06T16:00:00.000Z");
+  });
 });
 
 describe("slip check", () => {

@@ -92,7 +92,7 @@ describe("set_opening_hours", () => {
     await asUser(db, OTHER, async () => {
       await db.query(`select set_opening_hours($1, $2::jsonb)`, [SALON, JSON.stringify([{ weekday: 1, opens: "09:00", closes: "18:00" }])]);
       const err = await sqlError(`select set_opening_hours($1, $2::jsonb)`, [SALON, JSON.stringify([{ weekday: 2, opens: "18:00", closes: "09:00" }])]);
-      expect(err.code).toBe("23514");
+      expect(err.code).toBe("P0001");
     });
     const rows = await db.query(`select weekday from opening_hours where shop_id = $1`, [SALON]);
     expect(rows.rows).toEqual([{ weekday: 1 }]);

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { verifyEasySlipSettings } from "@/lib/slip/easyslip";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -18,7 +19,7 @@ export async function updateSlipProvider(_: ActionState, formData: FormData): Pr
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const access = await getShopAccess(parsed.data.slug);
-  if (access.role !== "owner") return { message: "เฉพาะเจ้าของร้านเท่านั้น" };
+  if (!canManageShop(access.role)) return { message: "ไม่มีสิทธิ์จัดการร้านนี้" };
   let token = parsed.data.token;
   if (!token) {
     const result = await supabaseAdmin().rpc("slip_provider_settings", { p_shop: access.shop.id });

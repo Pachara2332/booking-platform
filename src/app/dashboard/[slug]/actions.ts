@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import {
   fieldErrors,
@@ -14,12 +16,13 @@ import {
   shopInfoSchema,
   staffSchema,
 } from "@/lib/validation";
+import { validateShopImage } from "@/lib/shop-image";
 
 const idSchema = z.string().uuid().optional().or(z.literal("").transform(() => undefined));
 
 async function owner(formData: FormData) {
   const access = await getShopAccess(String(formData.get("slug") ?? ""));
-  if (access.role !== "owner") return { denied: { message: "เฉพาะเจ้าของร้านเท่านั้น" } as ActionState, access };
+  if (!canManageShop(access.role)) return { denied: { message: "ไม่มีสิทธิ์จัดการร้านนี้" } as ActionState, access };
   return { denied: null, access };
 }
 
@@ -41,6 +44,8 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
     .from("shops")
     .update({
       name: parsed.data.name,
+      address: parsed.data.address,
+      phone: parsed.data.phone,
       promptpay_id: parsed.data.promptpayId,
       cancel_before_hours: parsed.data.cancelBeforeHours,
       hold_minutes: parsed.data.holdMinutes,
@@ -52,7 +57,82 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
     })
     .eq("id", access.shop.id);
   if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/s/${access.shop.slug}`);
   return done(access.shop.slug);
+}
+
+const logoTypes = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+export async function uploadShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const checked = await validateShopImage(formData.get("logo"), "logo");
+  if (checked.error) return { errors: { logo: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { logo: "เลือกรูปโลโก้ก่อน" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("shop-logos");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดโลโก้ไม่สำเร็จ" };
+  const { error } = await access.supabase.from("shops").update({ logo_path: path }).eq("id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (access.shop.logo_path) await storage.remove([access.shop.logo_path]);
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: "อัปเดตโลโก้แล้ว" };
+}
+
+export async function uploadShopBanner(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const checked = await validateShopImage(formData.get("banner"), "banner");
+  if (checked.error) return { errors: { banner: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { banner: "เลือกภาพปกร้านก่อน" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("shop-banners");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดภาพปกร้านไม่สำเร็จ" };
+  const { error } = await access.supabase.from("shops").update({ banner_path: path }).eq("id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (access.shop.banner_path) await storage.remove([access.shop.banner_path]);
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: "อัปเดตภาพปกร้านแล้ว" };
+}
+
+export async function removeShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const { error } = await access.supabase.from("shops").update({ logo_path: null }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = access.shop.logo_path
+    ? await access.supabase.storage.from("shop-logos").remove([access.shop.logo_path])
+    : { error: null };
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: removeError ? "ปิดการแสดงโลโก้แล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบโลโก้แล้ว" };
+}
+
+export async function removeShopBanner(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const { error } = await access.supabase.from("shops").update({ banner_path: null }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = access.shop.banner_path
+    ? await access.supabase.storage.from("shop-banners").remove([access.shop.banner_path])
+    : { error: null };
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: removeError ? "ปิดการแสดงภาพปกแล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบภาพปกร้านแล้ว" };
 }
 
 export async function updateLiffSettings(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -77,8 +157,9 @@ export async function updateOpeningHours(_: ActionState, formData: FormData): Pr
   const days = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
     weekday: d,
     open: formData.get(`open-${d}`) === "on",
-    opens: String(formData.get(`opens-${d}`) ?? ""),
-    closes: String(formData.get(`closes-${d}`) ?? ""),
+    opens: formData.get(`is-24-hours-${d}`) === "on" ? "00:00" : String(formData.get(`opens-${d}`) ?? ""),
+    closes: formData.get(`is-24-hours-${d}`) === "on" ? "00:00" : String(formData.get(`closes-${d}`) ?? ""),
+    allDay: formData.get(`is-24-hours-${d}`) === "on",
   }));
   const parsed = openingHoursSchema.safeParse(days);
   if (!parsed.success) {
@@ -86,7 +167,10 @@ export async function updateOpeningHours(_: ActionState, formData: FormData): Pr
     for (const issue of parsed.error.issues) errors[`day-${String(issue.path[0])}`] = issue.message;
     return { errors };
   }
-  const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes }) => ({ weekday, opens, closes }));
+  if (access.shop.type !== "food" && parsed.data.some((d) => d.open && (d.allDay || d.closes < d.opens))) {
+    return { message: "เวลาเปิดข้ามคืนรองรับเฉพาะร้านอาหารในขณะนี้" };
+  }
+  const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes, allDay }) => ({ weekday, opens, closes, is_24_hours: allDay }));
   const { error } = await access.supabase.rpc("set_opening_hours", { p_shop: access.shop.id, p_days: open });
   if (error) return { message: dbErrorMessage(error) };
   return done(access.shop.slug);
@@ -143,6 +227,8 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
   const parsed = serviceSchema.safeParse({ ...fields(formData), staffIds: formData.getAll("staffIds") });
   if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error: photoSettingError } = await access.supabase.from("services").select("accepts_reference_photo").limit(1);
+  if (photoSettingError && parsed.data.acceptsReferencePhoto) return { message: "ระบบยังไม่พร้อมรับรูปอ้างอิง กรุณาลองใหม่ภายหลัง" };
   const row = {
     name: parsed.data.name,
     description: parsed.data.description,
@@ -150,6 +236,7 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
     price_satang: parsed.data.price,
     deposit_satang: parsed.data.deposit,
     active: parsed.data.active,
+    ...(photoSettingError ? {} : { accepts_reference_photo: parsed.data.acceptsReferencePhoto }),
   };
   const saved = id.data
     ? await access.supabase.from("services").update(row).eq("id", id.data).eq("shop_id", access.shop.id).select("id").single()
@@ -158,6 +245,19 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
   const { error } = await access.supabase.rpc("set_service_staff", { p_service: saved.data.id, p_staff: parsed.data.staffIds });
   if (error) return { message: dbErrorMessage(error) };
   return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มบริการแล้ว");
+}
+
+export async function deleteService(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return { message: "ข้อมูลบริการไม่ถูกต้อง" };
+  const { error } = await access.supabase.from("services").delete().eq("id", id.data).eq("shop_id", access.shop.id);
+  if (error) {
+    if (error.code === "23503") return { message: "ลบบริการนี้ไม่ได้ เพราะมีนัดเก่าอ้างอิงอยู่ ให้ปิดรับจองแทน" };
+    return { message: dbErrorMessage(error) };
+  }
+  return done(access.shop.slug, "ลบบริการแล้ว");
 }
 
 export async function saveMenuItem(_: ActionState, formData: FormData): Promise<ActionState> {

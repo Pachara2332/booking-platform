@@ -36,6 +36,8 @@ export const createShopSchema = z.object({
 
 export const shopInfoSchema = z.object({
   name: text(100),
+  address: optionalText(300),
+  phone: z.string().trim().max(30).refine((v) => v === "" || (/^\+?[0-9][0-9 ().-]*$/.test(v) && (v.match(/\d/g)?.length ?? 0) >= 6 && (v.match(/\d/g)?.length ?? 0) <= 15), "เบอร์โทรร้านไม่ถูกต้อง").transform((v) => (v === "" ? null : v)),
   promptpayId: z
     .string()
     .trim()
@@ -59,8 +61,8 @@ export const liffSettingsSchema = z.object({
 export const openingHoursSchema = z
   .array(
     z
-      .object({ weekday: intIn(0, 6), open: z.boolean(), opens: time, closes: time })
-      .refine((d) => !d.open || d.closes > d.opens, { message: "เวลาปิดต้องหลังเวลาเปิด", path: ["closes"] }),
+      .object({ weekday: intIn(0, 6), open: z.boolean(), opens: time, closes: time, allDay: z.boolean().default(false) })
+      .refine((d) => !d.open || (d.allDay ? d.opens === "00:00" && d.closes === "00:00" : d.opens !== d.closes), { message: "กำหนดเวลาเปิดและปิดไม่ถูกต้อง", path: ["closes"] }),
   )
   .length(7);
 
@@ -78,6 +80,7 @@ export const serviceSchema = z
     price: baht,
     deposit: baht,
     active: checkbox,
+    acceptsReferencePhoto: checkbox,
     staffIds: z.array(z.string().uuid()).default([]),
   })
   .refine((d) => d.deposit <= d.price, { message: "มัดจำต้องไม่เกินราคา", path: ["deposit"] });

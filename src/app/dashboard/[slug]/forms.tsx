@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import Image from "next/image";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo } from "./actions";
+import { removeShopBanner, removeShopLogo, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -24,8 +25,8 @@ function Footer({ state, label = "บันทึก" }: { state: ActionState; l
 
 function Check({ name, label, defaultChecked }: { name: string; label: string; defaultChecked: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-indigo-600" />
+    <label className="flex min-h-11 items-center gap-3 text-base">
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-5 accent-indigo-600" />
       {label}
     </label>
   );
@@ -38,6 +39,8 @@ export function ShopInfoForm({
   slug: string;
   shop: {
     name: string;
+    address: string | null;
+    phone: string | null;
     promptpay_id: string | null;
     cancel_before_hours: number;
     hold_minutes: number;
@@ -56,6 +59,14 @@ export function ShopInfoForm({
       <Field label="ชื่อร้าน" name="name" error={state.errors?.name}>
         <input id="name" name="name" defaultValue={shop.name} required className={inputClass} />
       </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="ที่อยู่ร้าน" name="address" error={state.errors?.address} hint="ลูกค้าจะเห็นที่อยู่นี้และกดเปิดแผนที่ได้">
+          <textarea id="address" name="address" rows={2} maxLength={300} defaultValue={shop.address ?? ""} className={inputClass} />
+        </Field>
+        <Field label="เบอร์โทรร้าน" name="phone" error={state.errors?.phone} hint="ลูกค้ากดโทรหาร้านได้ทันที">
+          <input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={shop.phone ?? ""} className={inputClass} />
+        </Field>
+      </div>
       <Field label="พร้อมเพย์สำหรับรับมัดจำ/ค่าอาหาร" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก">
         <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
       </Field>
@@ -108,6 +119,57 @@ export function ShopInfoForm({
   );
 }
 
+export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logoUrl: string | null; bannerUrl: string | null }) {
+  const [state, action] = useForm(uploadShopLogo);
+  const [removeState, removeAction] = useForm(removeShopLogo);
+  const [bannerState, bannerAction] = useForm(uploadShopBanner);
+  const [removeBannerState, removeBannerAction] = useForm(removeShopBanner);
+  return (
+    <section className={card}>
+      <div>
+        <h2 className="font-semibold">ข้อมูลที่ลูกค้าเห็น</h2>
+        <p className="text-sm text-zinc-500">เพิ่มโลโก้และภาพปกให้หน้าร้านเป็นของคุณ · JPG, PNG หรือ WebP</p>
+      </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid content-start gap-3 rounded-xl border border-zinc-200 p-4">
+          <div className="flex min-h-20 items-center gap-3">
+            {logoUrl ? <Image src={logoUrl} alt="โลโก้ร้าน" width={80} height={80} unoptimized className="size-20 rounded-2xl border border-zinc-200 bg-white p-1 object-contain" /> : <div className="grid size-20 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีโลโก้</div>}
+            <p className="text-sm text-zinc-600">โลโก้ · ไม่เกิน 2 MB</p>
+          </div>
+          <form action={action} className="grid gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <Field label="ไฟล์โลโก้" name="logo" error={state.errors?.logo}>
+              <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+            </Field>
+            <Footer state={state} label="อัปโหลดโลโก้" />
+          </form>
+          {logoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <SubmitButton>เอาโลโก้ออก</SubmitButton>
+            <FormMessage state={removeState} />
+          </form>}
+        </div>
+        <div className="grid content-start gap-3 rounded-xl border border-zinc-200 p-4">
+          {bannerUrl ? <Image src={bannerUrl} alt="ภาพปกร้าน" width={640} height={160} unoptimized className="h-28 w-full rounded-xl object-cover" /> : <div className="grid h-28 place-items-center rounded-xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีภาพปกร้าน</div>}
+          <p className="text-sm text-zinc-600">ภาพปกแนวนอน · ไม่เกิน 1 MB</p>
+          <form action={bannerAction} className="grid gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <Field label="ไฟล์ภาพปก" name="banner" error={bannerState.errors?.banner}>
+              <input id="banner" name="banner" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+            </Field>
+            <Footer state={bannerState} label="อัปโหลดภาพปก" />
+          </form>
+          {bannerUrl && <form action={removeBannerAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <SubmitButton>เอาภาพปกออก</SubmitButton>
+            <FormMessage state={removeBannerState} />
+          </form>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id: string | null; liff_channel_id: string | null } }) {
   const [state, action] = useForm(updateLiffSettings);
   return (
@@ -115,7 +177,7 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
       <input type="hidden" name="slug" value={slug} />
       <div>
         <h2 className="font-semibold">LINE Login สำหรับลูกค้า</h2>
-        <p className="text-sm text-zinc-500">ใช้ LIFF app และ LINE Login channel ของร้านเดียวกัน เมื่อตั้งค่าแล้วลูกค้าจะต้องยืนยันตัวตนผ่าน LINE</p>
+        <p className="text-sm text-zinc-500">ใช้ LIFF สำหรับลูกค้าที่เข้าจาก LINE ลูกค้าที่เข้าเว็บเบราว์เซอร์ยังจองได้ด้วย guest และเชื่อมประวัติด้วยเบอร์ OTP</p>
       </div>
       <Field label="LIFF ID" name="liffId" error={state.errors?.liffId}>
         <input id="liffId" name="liffId" defaultValue={shop.liff_id ?? ""} required className={inputClass} />
@@ -128,8 +190,9 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
   );
 }
 
-export function HoursForm({ slug, hours }: { slug: string; hours: { weekday: number; opens: string; closes: string }[] }) {
+export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "salon" | "barber" | "food"; hours: { weekday: number; opens: string; closes: string; is_24_hours: boolean }[] }) {
   const [state, action] = useForm(updateOpeningHours);
+  const [allDay, setAllDay] = useState(() => new Set(hours.filter((h) => h.is_24_hours).map((h) => h.weekday)));
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
@@ -140,16 +203,27 @@ export function HoursForm({ slug, hours }: { slug: string; hours: { weekday: num
           return (
             <div key={d} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 border-b border-zinc-100 pb-2 sm:grid-cols-[140px_1fr_1fr]">
               <Check name={`open-${d}`} label={label} defaultChecked={!!h} />
-              <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-2">
-                <input aria-label={`${label} เปิด`} type="time" name={`opens-${d}`} defaultValue={h?.opens.slice(0, 5) ?? "10:00"} className={inputClass} />
-                <input aria-label={`${label} ปิด`} type="time" name={`closes-${d}`} defaultValue={h?.closes.slice(0, 5) ?? "19:00"} className={inputClass} />
+              <div className="col-span-2 grid gap-2 sm:col-span-2">
+                {shopType === "food" && <label className="flex min-h-10 items-center gap-2 text-sm text-zinc-700">
+                  <input type="checkbox" name={`is-24-hours-${d}`} defaultChecked={h?.is_24_hours ?? false} onChange={(event) => setAllDay((days) => {
+                    const next = new Set(days);
+                    if (event.target.checked) next.add(d);
+                    else next.delete(d);
+                    return next;
+                  })} className="size-5 accent-indigo-600" />
+                  เปิด 24 ชั่วโมง
+                </label>}
+                <div className="grid grid-cols-2 gap-2">
+                  <input aria-label={`${label} เปิด`} type="time" name={`opens-${d}`} defaultValue={h?.opens.slice(0, 5) ?? "10:00"} disabled={allDay.has(d)} className={inputClass} />
+                  <input aria-label={`${label} ปิด`} type="time" name={`closes-${d}`} defaultValue={h?.closes.slice(0, 5) ?? "19:00"} disabled={allDay.has(d)} className={inputClass} />
+                </div>
               </div>
               {error && <p className="col-span-full text-xs font-medium text-red-600">{error}</p>}
             </div>
           );
         })}
       </div>
-      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด</p>
+      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด{shopType === "food" ? " · เวลาปิดก่อนเวลาเปิดหมายถึงปิดวันถัดไป" : ""}</p>
       <Footer state={state} />
     </form>
   );
@@ -190,6 +264,7 @@ export function ServiceForm({
     price_satang: number;
     deposit_satang: number;
     active: boolean;
+    accepts_reference_photo: boolean;
     staffIds: string[];
   };
 }) {
@@ -216,18 +291,19 @@ export function ServiceForm({
         <textarea name="description" rows={2} defaultValue={service?.description ?? ""} className={inputClass} />
       </Field>
       <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
+        <legend className="mb-1 text-base font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
         <div className="flex flex-wrap gap-3">
           {allStaff.map((s) => (
-            <label key={s.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="staffIds" value={s.id} defaultChecked={service ? service.staffIds.includes(s.id) : true} className="size-4 accent-indigo-600" />
+            <label key={s.id} className="flex min-h-11 items-center gap-3 text-base">
+              <input type="checkbox" name="staffIds" value={s.id} defaultChecked={service ? service.staffIds.includes(s.id) : true} className="size-5 accent-indigo-600" />
               {s.name}
             </label>
           ))}
-          {!allStaff.length && <span className="text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
+          {!allStaff.length && <span className="text-base text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
         </div>
       </fieldset>
       <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
+      <Check name="acceptsReferencePhoto" label="ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้" defaultChecked={service?.accepts_reference_photo ?? false} />
       <Footer state={state} label={service ? "บันทึก" : "เพิ่มบริการ"} />
     </form>
   );

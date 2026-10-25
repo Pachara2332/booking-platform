@@ -26,6 +26,21 @@ export async function setBookingStatus(slug: string, id: string, status: string)
   return { ok: true };
 }
 
+export async function getBookingReferencePhoto(slug: string, bookingId: string): Promise<{ ok: true; url: string } | OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (role === "kitchen" || shop.type === "food" || !uuid.safeParse(bookingId).success) return { ok: false, message: "ไม่พบรูปอ้างอิง" };
+  const { data: photo } = await supabase
+    .from("booking_reference_photos")
+    .select("object_path")
+    .eq("shop_id", shop.id)
+    .eq("booking_id", bookingId)
+    .maybeSingle<{ object_path: string }>();
+  if (!photo) return { ok: false, message: "ไม่พบรูปอ้างอิงของนัดนี้" };
+  const { data, error } = await supabase.storage.from("booking-reference-photos").createSignedUrl(photo.object_path, 60);
+  if (error || !data?.signedUrl) return { ok: false, message: "เปิดรูปไม่สำเร็จ กรุณาลองอีกครั้ง" };
+  return { ok: true, url: data.signedUrl };
+}
+
 const walkinSchema = z.object({
   staffId: z.string().uuid(),
   serviceId: z.string().uuid(),

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage } from "@/lib/action";
 
 const uuid = z.string().uuid();
@@ -19,7 +20,7 @@ export async function slipUrl(slug: string, paymentId: string): Promise<{ ok: tr
 
 export async function markRefunded(slug: string, paymentId: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (role !== "owner" || !uuid.safeParse(paymentId).success) return { ok: false, message: "เฉพาะเจ้าของร้านเท่านั้น" };
+  if (!canManageShop(role) || !uuid.safeParse(paymentId).success) return { ok: false, message: "ไม่มีสิทธิ์จัดการรายการนี้" };
   const { error, count } = await supabase
     .from("payments")
     .update({ status: "refunded" }, { count: "exact" })

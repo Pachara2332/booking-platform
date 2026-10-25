@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { canManage, provisionAccount, resetAccountPassword } from "@/lib/accounts";
 import { logAuthEvent } from "@/lib/auth-log";
@@ -16,9 +17,8 @@ const addSchema = z.object({
 
 async function ownerAccess(slug: string) {
   const access = await getShopAccess(slug);
-  if (access.role !== "owner") return null;
-  const { data: isAdmin } = await access.supabase.rpc("is_platform_admin");
-  return { ...access, isAdmin: isAdmin === true };
+  if (!canManageShop(access.role)) return null;
+  return { ...access, isAdmin: access.isPlatformAdmin };
 }
 
 export async function addMember(_: ActionState, formData: FormData): Promise<ActionState> {

@@ -84,28 +84,28 @@ export function PaymentPanel({
     });
   }
 
-  if (error) return <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">{error}</p>;
-  if (!info) return <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500 shadow-sm">กำลังเตรียม QR…</p>;
+  if (error) return <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{error}</p>;
+  if (!info) return <p className="rounded-2xl bg-white p-4 text-base text-zinc-500 shadow-sm">กำลังเตรียม QR…</p>;
   const expired = left === 0;
 
   return (
     <section className="grid gap-4 rounded-2xl bg-white p-4 text-center shadow-sm">
       <div>
-        <p className="text-sm text-zinc-500">{title}</p>
+        <p className="text-base text-zinc-500">{title}</p>
         <p className="text-3xl font-bold text-[var(--brand)]">{formatBaht(info.amountSatang)}</p>
-        <p className="text-xs text-zinc-500">พร้อมเพย์ {info.account}</p>
+        <p className="text-sm text-zinc-500">พร้อมเพย์ {info.account}</p>
       </div>
       <div className="mx-auto w-56 rounded-xl border border-zinc-200 p-2" dangerouslySetInnerHTML={{ __html: info.qrSvg }} />
-      <p className="text-xs text-zinc-500">แคปหน้าจอ QR แล้วสแกนจากแอปธนาคาร · ยอดถูกกำหนดไว้แล้ว</p>
+      <p className="text-sm text-zinc-500">แคปหน้าจอ QR แล้วสแกนจากแอปธนาคาร · ยอดถูกกำหนดไว้แล้ว</p>
       {left !== null && (
-        <p className={`text-sm font-semibold ${expired ? "text-red-600" : left < 180 ? "text-amber-700" : "text-zinc-700"}`}>
+        <p className={`text-base font-semibold ${expired ? "text-red-600" : left < 180 ? "text-amber-700" : "text-zinc-700"}`}>
           {expired ? "หมดเวลาชำระแล้ว" : `ชำระภายใน ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} นาที`}
         </p>
       )}
       {result && (
-        <div className="rounded-xl bg-red-50 p-3 text-left text-sm text-red-800">
+        <div className="rounded-xl bg-red-50 p-3 text-left text-base text-red-800">
           <b>{result.message}</b>
-          {result.attemptsLeft > 0 && <div className="text-xs">แนบได้อีก {result.attemptsLeft} ครั้ง</div>}
+          {result.attemptsLeft > 0 && <div className="text-sm">แนบได้อีก {result.attemptsLeft} ครั้ง</div>}
         </div>
       )}
       <label
@@ -114,7 +114,7 @@ export function PaymentPanel({
         {pending ? "กำลังตรวจสลิป…" : "แนบสลิปการโอน"}
         <input ref={input} type="file" accept="image/*" className="sr-only" disabled={pending || expired} onChange={(e) => upload(e.target.files?.[0])} />
       </label>
-      <p className="text-xs text-zinc-500">ระบบตรวจยอดเงิน บัญชีผู้รับ และสลิปซ้ำให้อัตโนมัติ</p>
+      <p className="text-sm text-zinc-500">ระบบตรวจยอดเงิน บัญชีผู้รับ และสลิปซ้ำให้อัตโนมัติ</p>
     </section>
   );
 }

@@ -5,6 +5,7 @@ export type SlotInput = {
   timeZone: string;
   opens: string;
   closes: string;
+  allDay?: boolean;
   durationMin: number;
   stepMin: number;
   busy: Interval[];
@@ -36,13 +37,20 @@ export function zonedTime(date: string, time: string, timeZone: string): Date {
   return new Date(guess - offsetMinutes(new Date(first), timeZone) * 60000);
 }
 
+function nextDate(date: string) {
+  const value = new Date(`${date}T12:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + 1);
+  return value.toISOString().slice(0, 10);
+}
+
 function overlaps(a: Interval, b: Interval) {
   return a.start < b.end && b.start < a.end;
 }
 
 export function availableStarts(input: SlotInput): Date[] {
   const open = zonedTime(input.date, input.opens, input.timeZone);
-  const close = zonedTime(input.date, input.closes, input.timeZone);
+  const crossesMidnight = input.allDay || input.closes < input.opens;
+  const close = zonedTime(crossesMidnight ? nextDate(input.date) : input.date, input.allDay ? "00:00" : input.closes, input.timeZone);
   const earliest = new Date(input.now.getTime() + (input.leadMin ?? 0) * 60000);
   const out: Date[] = [];
   for (let t = open.getTime(); t + input.durationMin * 60000 <= close.getTime(); t += input.stepMin * 60000) {

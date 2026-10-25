@@ -5,6 +5,8 @@ import { asUser, BARBER, bangkokAt, createDb, FOOD, FOOD_DAYS, SALON } from "./h
 const OWNER_SALON = "aaaaaaaa-0000-4000-8000-000000000001";
 const OWNER_BARBER = "aaaaaaaa-0000-4000-8000-000000000002";
 const KITCHEN_FOOD = "aaaaaaaa-0000-4000-8000-000000000003";
+const STAFF_SALON = "aaaaaaaa-0000-4000-8000-000000000004";
+const PLATFORM_ADMIN = "aaaaaaaa-0000-4000-8000-000000000005";
 
 let db: PGlite;
 let staffId: string;
@@ -36,11 +38,13 @@ async function book(start: string, end: string, status = "confirmed") {
 beforeAll(async () => {
   db = await createDb();
   await db.exec(`
-    insert into auth.users (id) values ('${OWNER_SALON}'), ('${OWNER_BARBER}'), ('${KITCHEN_FOOD}');
+    insert into auth.users (id) values ('${OWNER_SALON}'), ('${OWNER_BARBER}'), ('${KITCHEN_FOOD}'), ('${STAFF_SALON}'), ('${PLATFORM_ADMIN}');
     insert into shop_members (shop_id, user_id, role) values
       ('${SALON}', '${OWNER_SALON}', 'owner'),
       ('${BARBER}', '${OWNER_BARBER}', 'owner'),
-      ('${FOOD}', '${KITCHEN_FOOD}', 'kitchen');
+      ('${FOOD}', '${KITCHEN_FOOD}', 'kitchen'),
+      ('${SALON}', '${STAFF_SALON}', 'staff');
+    insert into platform_admins (user_id) values ('${PLATFORM_ADMIN}');
   `);
   staffId = (await one<{ id: string }>(`select id from staff where shop_id = $1 and name = 'ช่างเจ'`, [SALON])).id;
   colorId = (await one<{ id: string }>(`select id from services where shop_id = $1 and name = 'ทำสีผม'`, [SALON])).id;
@@ -183,6 +187,33 @@ describe("row level security", () => {
     await asUser(db, OWNER_BARBER, async () => {
       const r = await db.query(`update services set price_satang = 1 where shop_id = $1`, [SALON]);
       expect(r.affectedRows).toBe(0);
+    });
+  });
+
+  it("staff can access their shop's work but not another shop or its settings", async () => {
+    await asUser(db, STAFF_SALON, async () => {
+      const shops = await db.query<{ id: string }>(`select id from shops`);
+      expect(shops.rows.map((row) => row.id)).toEqual([SALON]);
+      expect((await db.query(`select * from services where shop_id = $1`, [BARBER])).rows).toHaveLength(0);
+      expect((await db.query(`update services set price_satang = 1 where shop_id = $1`, [BARBER])).affectedRows).toBe(0);
+      expect((await db.query(`update shops set phone = '0812345678' where id = $1`, [SALON])).affectedRows).toBe(0);
+    });
+  });
+
+  it("kitchen access stays inside its food shop", async () => {
+    await asUser(db, KITCHEN_FOOD, async () => {
+      const shops = await db.query<{ id: string }>(`select id from shops`);
+      expect(shops.rows.map((row) => row.id)).toEqual([FOOD]);
+      expect((await db.query(`select * from services`)).rows).toHaveLength(0);
+      expect((await db.query(`select * from menu_items`)).rows.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("platform admin has a separate global support scope", async () => {
+    await asUser(db, PLATFORM_ADMIN, async () => {
+      expect((await db.query<{ is_platform_admin: boolean }>(`select is_platform_admin()`)).rows[0].is_platform_admin).toBe(true);
+      const shops = await db.query<{ id: string }>(`select id from shops order by id`);
+      expect(shops.rows.map((row) => row.id)).toEqual([SALON, BARBER, FOOD].sort());
     });
   });
 

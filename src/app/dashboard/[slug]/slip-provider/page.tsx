@@ -1,11 +1,12 @@
 import { getShopAccess } from "@/lib/auth";
 import { OwnerOnly } from "../owner-only";
 import { SlipProviderForm } from "./form";
+import { canManageShop } from "@/lib/shop-access";
 
 export default async function SlipProviderPage(props: PageProps<"/dashboard/[slug]/slip-provider">) {
   const { slug } = await props.params;
   const { shop, role, supabase } = await getShopAccess(slug);
-  if (role !== "owner") return <OwnerOnly />;
+  if (!canManageShop(role)) return <OwnerOnly />;
   const { data } = await supabase.from("shops")
     .select("slip_bank_number, slip_token_secret_id")
     .eq("id", shop.id)

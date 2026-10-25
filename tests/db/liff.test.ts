@@ -66,6 +66,32 @@ describe("LINE customer linking", () => {
     expect(customer.rows[0].phone).toBe("0812345678");
   });
 
+  it("does not merge guest and LINE histories when their verified phones differ", async () => {
+    const guestIdentity = "guest:22222222-2222-4222-8222-222222222298";
+    const lineIdentity = "Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const guest = await db.query<{ upsert_customer: string }>(
+      `select upsert_customer($1, $2, 'Guest', null, 'test-v1')`, [SALON, guestIdentity],
+    );
+    const line = await db.query<{ upsert_customer: string }>(
+      `select upsert_customer($1, $2, 'LINE', null, 'test-v1')`, [SALON, lineIdentity],
+    );
+    await db.query(`select link_customer_phone($1, $2, '+66812345681', 'test-v1')`, [SALON, guestIdentity]);
+    await db.query(`select link_customer_phone($1, $2, '+66812345682', 'test-v1')`, [SALON, lineIdentity]);
+
+    await expect(db.query(
+      `select link_guest_customer($1, $2, $3)`, [SALON, guestIdentity, lineIdentity],
+    )).rejects.toMatchObject({ code: "P0001" });
+
+    const records = await db.query<{ id: string; phone: string }>(
+      `select id, phone from customers where id in ($1, $2) order by phone`,
+      [guest.rows[0].upsert_customer, line.rows[0].upsert_customer],
+    );
+    expect(records.rows).toEqual([
+      { id: guest.rows[0].upsert_customer, phone: "+66812345681" },
+      { id: line.rows[0].upsert_customer, phone: "+66812345682" },
+    ]);
+  });
+
   it("does not link a guest from a different shop", async () => {
     const guest = await db.query<{ id: string }>(
       `insert into customers (shop_id, line_user_id) values ($1, $2) returning id`,

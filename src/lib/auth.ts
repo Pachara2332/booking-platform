@@ -2,14 +2,19 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { resolveShopAccessRole, type ShopAccessRole, type ShopMemberRole } from "@/lib/shop-access";
 
-export type Role = "owner" | "staff" | "kitchen";
+export type Role = ShopMemberRole;
 export type ShopType = "salon" | "barber" | "food";
 export type Shop = {
   id: string;
   slug: string;
   type: ShopType;
   name: string;
+  address: string | null;
+  phone: string | null;
+  logo_path: string | null;
+  banner_path: string | null;
   timezone: string;
   promptpay_id: string | null;
   cancel_before_hours: number;
@@ -48,7 +53,7 @@ export async function getShopAccess(slug: string) {
   const ctx = await requireUser();
   const { data: shop } = await ctx.supabase
     .from("shops")
-    .select("id, slug, type, name, timezone, promptpay_id, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled, liff_id, liff_channel_id")
+    .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, promptpay_id, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled, liff_id, liff_channel_id")
     .eq("slug", slug)
     .maybeSingle<Shop>();
   if (!shop) notFound();
@@ -56,7 +61,7 @@ export async function getShopAccess(slug: string) {
     ctx.supabase.from("shop_members").select("role").eq("shop_id", shop.id).eq("user_id", ctx.user.id).maybeSingle<{ role: Role }>(),
     ctx.supabase.rpc("is_platform_admin"),
   ]);
-  const role: Role | null = isAdmin === true ? "owner" : (member?.role ?? null);
+  const role: ShopAccessRole | null = resolveShopAccessRole(member?.role ?? null, isAdmin === true);
   if (!role) notFound();
-  return { ...ctx, shop, role };
+  return { ...ctx, shop, role, isPlatformAdmin: isAdmin === true };
 }

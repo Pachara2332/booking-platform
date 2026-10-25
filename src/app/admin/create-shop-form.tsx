@@ -29,6 +29,12 @@ export function CreateShopForm() {
       <Field label="อีเมลเจ้าของร้าน" name="ownerEmail" error={state.errors?.ownerEmail} hint="ระบบสร้างรหัสผ่านชั่วคราวให้ แสดงครั้งเดียวหลังกดสร้าง">
         <input id="ownerEmail" name="ownerEmail" type="email" required className={inputClass} />
       </Field>
+      <Field label="โลโก้ร้าน (ไม่บังคับ)" name="logo" error={state.errors?.logo} hint="JPG, PNG หรือ WebP · ไม่เกิน 2 MB">
+        <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className={inputClass} />
+      </Field>
+      <Field label="ภาพปกร้าน (ไม่บังคับ)" name="banner" error={state.errors?.banner} hint="ภาพแนวนอน JPG, PNG หรือ WebP · ไม่เกิน 1 MB">
+        <input id="banner" name="banner" type="file" accept="image/jpeg,image/png,image/webp" className={inputClass} />
+      </Field>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <SubmitButton>สร้างร้าน</SubmitButton>
         <FormMessage state={state} />

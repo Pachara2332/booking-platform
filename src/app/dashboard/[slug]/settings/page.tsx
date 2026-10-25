@@ -1,12 +1,16 @@
 import { getShopAccess } from "@/lib/auth";
-import { LiffSettingsForm, ShopInfoForm } from "../forms";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { LiffSettingsForm, ShopBrandForm, ShopInfoForm } from "../forms";
 import { OwnerOnly } from "../owner-only";
+import { canManageShop } from "@/lib/shop-access";
 
 export default async function SettingsPage(props: PageProps<"/dashboard/[slug]/settings">) {
   const { slug } = await props.params;
   const { shop, role } = await getShopAccess(slug);
-  if (role !== "owner") return <OwnerOnly />;
-  return <div className="grid gap-5"><ShopInfoForm slug={slug} shop={shop} /><LiffSettingsForm slug={slug} shop={shop} /></div>;
+  if (!canManageShop(role)) return <OwnerOnly />;
+  const logoUrl = shop.logo_path ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
+  const bannerUrl = shop.banner_path ? supabaseAdmin().storage.from("shop-banners").getPublicUrl(shop.banner_path).data.publicUrl : null;
+  return <div className="grid gap-5"><ShopBrandForm slug={slug} logoUrl={logoUrl} bannerUrl={bannerUrl} /><ShopInfoForm slug={slug} shop={shop} /><LiffSettingsForm slug={slug} shop={shop} /></div>;
 }
 
 export const instant = false;
