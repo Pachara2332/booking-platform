@@ -61,6 +61,13 @@ describe("upsert_customer", () => {
 });
 
 describe("create_booking", () => {
+  it("keeps services that are referenced by booking history", async () => {
+    const b = await create(bangkok(3, "10:00"));
+    const error = await sqlError(`delete from services where id = $1 and shop_id = $2`, [cut, SALON]);
+    expect(error.code).toBe("23503");
+    expect((await db.query(`select id from bookings where id = $1`, [b.id])).rows).toHaveLength(1);
+  });
+
   it("books inside opening hours with server-computed end, price and code", async () => {
     const b = await create(bangkok(2, "10:00"));
     expect(b.status).toBe("confirmed");
