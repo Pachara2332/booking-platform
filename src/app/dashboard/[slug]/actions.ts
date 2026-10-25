@@ -186,6 +186,8 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
   const parsed = serviceSchema.safeParse({ ...fields(formData), staffIds: formData.getAll("staffIds") });
   if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error: photoSettingError } = await access.supabase.from("services").select("accepts_reference_photo").limit(1);
+  if (photoSettingError && parsed.data.acceptsReferencePhoto) return { message: "ระบบยังไม่พร้อมรับรูปอ้างอิง กรุณาลองใหม่ภายหลัง" };
   const row = {
     name: parsed.data.name,
     description: parsed.data.description,
@@ -193,6 +195,7 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
     price_satang: parsed.data.price,
     deposit_satang: parsed.data.deposit,
     active: parsed.data.active,
+    ...(photoSettingError ? {} : { accepts_reference_photo: parsed.data.acceptsReferencePhoto }),
   };
   const saved = id.data
     ? await access.supabase.from("services").update(row).eq("id", id.data).eq("shop_id", access.shop.id).select("id").single()

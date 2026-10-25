@@ -1,0 +1,41 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const state = vi.hoisted(() => ({
+  notifications: vi.fn(),
+  replies: vi.fn(),
+  photoCleanup: vi.fn(),
+  purge: vi.fn(),
+}));
+
+vi.mock("@/lib/booking/reference-photo-retention", () => ({ cleanupBookingReferencePhotos: state.photoCleanup }));
+vi.mock("@/lib/line/outbox", () => ({ processLineNotifications: state.notifications, processLineReplies: state.replies }));
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.purge }) }));
+
+import { GET } from "./route";
+
+const secret = "x".repeat(32);
+
+describe("LINE worker cron", () => {
+  beforeEach(() => {
+    vi.stubEnv("CRON_SECRET", secret);
+    state.notifications.mockResolvedValue({ sent: 2 });
+    state.replies.mockResolvedValue({ sent: 1 });
+    state.photoCleanup.mockResolvedValue({ deleted: 3 });
+    state.purge.mockResolvedValue({ data: 4, error: null });
+  });
+
+  it("runs notification, reply, and retention jobs in the same scheduled request", async () => {
+    const request = new NextRequest("https://example.test/api/cron/line-notifications", {
+      headers: { authorization: `Bearer ${secret}` },
+    });
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      notifications: { sent: 2 },
+      replies: { sent: 1 },
+      cleanedPhotos: { deleted: 3 },
+      purged: 4,
+    });
+  });
+});

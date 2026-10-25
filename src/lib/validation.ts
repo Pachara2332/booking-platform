@@ -80,6 +80,7 @@ export const serviceSchema = z
     price: baht,
     deposit: baht,
     active: checkbox,
+    acceptsReferencePhoto: checkbox,
     staffIds: z.array(z.string().uuid()).default([]),
   })
   .refine((d) => d.deposit <= d.price, { message: "มัดจำต้องไม่เกินราคา", path: ["deposit"] });

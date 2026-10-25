@@ -25,4 +25,14 @@ describe("rate limit", () => {
     });
     log.mockRestore();
   });
+
+  it("checks the phone-specific OTP rate limit bucket", async () => {
+    state.rpc.mockResolvedValue({ data: true, error: null });
+    await expect(allow("phone-otp-send-phone", "hashed-phone")).resolves.toBe(true);
+    expect(state.rpc).toHaveBeenCalledWith("hit_rate_limit", {
+      p_key: "phone-otp-send-phone:hashed-phone",
+      p_window_sec: 900,
+      p_max: 3,
+    });
+  });
 });

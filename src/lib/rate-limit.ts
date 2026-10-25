@@ -11,6 +11,10 @@ const LIMITS = {
   slots: [300, 600],
   "login-ip": [30, 900],
   "login-verify": [10, 900],
+  "phone-otp-send-ip": [5, 900],
+  "phone-otp-send-phone": [3, 900],
+  "phone-otp-verify-ip": [10, 900],
+  "phone-otp-verify-phone": [10, 900],
 } as const;
 
 export type LimitedAction = keyof typeof LIMITS;
