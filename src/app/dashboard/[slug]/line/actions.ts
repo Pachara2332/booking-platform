@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { verifyLineChannelToken } from "@/lib/line/channel-token";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -19,7 +20,7 @@ export async function updateLineChannel(_: ActionState, formData: FormData): Pro
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const access = await getShopAccess(parsed.data.slug);
-  if (access.role !== "owner") return { message: "เฉพาะเจ้าของร้านเท่านั้น" };
+  if (!canManageShop(access.role)) return { message: "ไม่มีสิทธิ์จัดการร้านนี้" };
   if (parsed.data.token && !await verifyLineChannelToken(parsed.data.token, parsed.data.channelId)) {
     return { message: "ตรวจสอบ Channel access token กับ LINE ไม่ผ่าน กรุณาตรวจสอบ token และ channel ID" };
   }

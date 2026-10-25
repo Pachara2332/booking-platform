@@ -7,11 +7,10 @@ import { Icon } from "@/components/icons";
 
 export default async function DashboardIndex() {
   const { supabase } = await requireUser();
-  const [{ data: shops }, { data: isAdmin }] = await Promise.all([
-    supabase.from("shops").select("slug, name, type").order("name"),
-    supabase.rpc("is_platform_admin"),
-  ]);
-  if (shops?.length === 1 && isAdmin !== true) redirect(`/dashboard/${shops[0].slug}`);
+  const { data: isAdmin } = await supabase.rpc("is_platform_admin");
+  if (isAdmin === true) redirect("/admin");
+  const { data: shops } = await supabase.from("shops").select("slug, name, type").order("name");
+  if (shops?.length === 1) redirect(`/dashboard/${shops[0].slug}`);
 
   return (
     <main className="mx-auto grid w-full max-w-lg content-start gap-4 p-6">
@@ -25,11 +24,6 @@ export default async function DashboardIndex() {
       ))}
       {!shops?.length && <p className="text-zinc-600">บัญชีนี้ยังไม่ได้ผูกกับร้านไหน ติดต่อแอดมินเพื่อขอสิทธิ์</p>}
       <div className="flex gap-4 text-sm">
-        {isAdmin === true && (
-          <Link href="/admin" className="font-medium text-brand underline">
-            Super admin
-          </Link>
-        )}
         <form action={signOut}>
           <button className="font-medium text-zinc-600 underline">ออกจากระบบ</button>
         </form>

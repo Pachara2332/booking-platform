@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { PaymentsTable } from "./table";
+import { canManageShop } from "@/lib/shop-access";
 
 export default async function PaymentsPage(props: PageProps<"/dashboard/[slug]/payments">) {
   const { slug } = await props.params;
@@ -12,7 +13,7 @@ export default async function PaymentsPage(props: PageProps<"/dashboard/[slug]/p
     .eq("shop_id", shop.id)
     .order("created_at", { ascending: false })
     .limit(100);
-  return <PaymentsTable slug={slug} timeZone={shop.timezone} isOwner={role === "owner"} depositsEnabled={shop.deposits_enabled} payments={(data ?? []) as never} />;
+  return <PaymentsTable slug={slug} timeZone={shop.timezone} isOwner={canManageShop(role)} depositsEnabled={shop.deposits_enabled} payments={(data ?? []) as never} />;
 }
 
 export const instant = false;

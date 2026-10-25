@@ -3,12 +3,13 @@ import { getShopAccess } from "@/lib/auth";
 import { StaffForm } from "../forms";
 import { OwnerOnly } from "../owner-only";
 import { StaffHoursForm } from "./staff-hours-form";
+import { canManageShop } from "@/lib/shop-access";
 
 export default async function StaffPage(props: PageProps<"/dashboard/[slug]/staff">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") notFound();
-  if (role !== "owner") return <OwnerOnly />;
+  if (!canManageShop(role)) return <OwnerOnly />;
   const [{ data }, { data: hours }, { data: shopHours }] = await Promise.all([
     supabase.from("staff").select("id, name, title, active, weekly_hours_enabled").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff_weekly_hours").select("staff_id, weekday, opens, closes").eq("shop_id", shop.id),
