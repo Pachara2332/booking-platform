@@ -31,7 +31,7 @@ export async function allow(action: LimitedAction, subject?: string) {
   const { data, error } = await supabaseAdmin().rpc("hit_rate_limit", { p_key: key, p_window_sec: windowSec, p_max: max });
   if (error) {
     console.error("rate limit check failed", error.message);
-    return true;
+    return false;
   }
   return data === true;
 }
