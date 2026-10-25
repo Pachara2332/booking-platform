@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cleanupBookingReferencePhotos } from "@/lib/booking/reference-photo-retention";
 import { processLineNotifications } from "@/lib/line/outbox";
 
 export async function GET(request: NextRequest) {
@@ -7,7 +8,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    return NextResponse.json(await processLineNotifications());
+    const [notifications, cleanedPhotos] = await Promise.all([
+      processLineNotifications(),
+      cleanupBookingReferencePhotos(),
+    ]);
+    return NextResponse.json({ ...notifications, cleanedPhotos });
   } catch {
     return NextResponse.json({ error: "worker_failed" }, { status: 503 });
   }

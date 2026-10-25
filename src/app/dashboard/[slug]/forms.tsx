@@ -229,6 +229,7 @@ export function ServiceForm({
     price_satang: number;
     deposit_satang: number;
     active: boolean;
+    accepts_reference_photo: boolean;
     staffIds: string[];
   };
 }) {
@@ -267,6 +268,7 @@ export function ServiceForm({
         </div>
       </fieldset>
       <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
+      <Check name="acceptsReferencePhoto" label="ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้" defaultChecked={service?.accepts_reference_photo ?? false} />
       <Footer state={state} label={service ? "บันทึก" : "เพิ่มบริการ"} />
     </form>
   );
