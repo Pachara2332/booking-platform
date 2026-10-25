@@ -19,17 +19,17 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="grid gap-1.5 text-sm" htmlFor={name}>
+    <label className="grid gap-1.5 text-base" htmlFor={name}>
       <span className="font-medium text-zinc-800">{label}</span>
       {children}
-      {hint && !error && <span className="text-xs text-zinc-500">{hint}</span>}
-      {error && <span className="text-xs font-medium text-red-600">{error}</span>}
+      {hint && !error && <span className="text-sm text-zinc-500">{hint}</span>}
+      {error && <span className="text-sm font-medium text-red-600">{error}</span>}
     </label>
   );
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-zinc-100 [&:is(textarea)]:h-auto [&:is(textarea)]:py-2.5";
+  "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-zinc-100 [&:is(textarea)]:h-auto [&:is(textarea)]:py-3";
 
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">) {
   const [show, setShow] = useState(false);
@@ -55,7 +55,7 @@ export function SubmitButton({ children, className = "" }: { children: ReactNode
     <button
       type="submit"
       disabled={pending}
-      className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60 ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60 ${className}`}
     >
       {pending ? "กำลังดำเนินการ…" : children}
     </button>

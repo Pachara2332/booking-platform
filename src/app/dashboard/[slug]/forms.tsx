@@ -25,8 +25,8 @@ function Footer({ state, label = "บันทึก" }: { state: ActionState; l
 
 function Check({ name, label, defaultChecked }: { name: string; label: string; defaultChecked: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 accent-indigo-600" />
+    <label className="flex min-h-11 items-center gap-3 text-base">
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-5 accent-indigo-600" />
       {label}
     </label>
   );
@@ -154,7 +154,7 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
       <input type="hidden" name="slug" value={slug} />
       <div>
         <h2 className="font-semibold">LINE Login สำหรับลูกค้า</h2>
-        <p className="text-sm text-zinc-500">ใช้ LIFF app และ LINE Login channel ของร้านเดียวกัน เมื่อตั้งค่าแล้วลูกค้าจะต้องยืนยันตัวตนผ่าน LINE</p>
+        <p className="text-sm text-zinc-500">ใช้ LIFF สำหรับลูกค้าที่เข้าจาก LINE ลูกค้าที่เข้าเว็บเบราว์เซอร์ยังจองได้ด้วย guest และเชื่อมประวัติด้วยเบอร์ OTP</p>
       </div>
       <Field label="LIFF ID" name="liffId" error={state.errors?.liffId}>
         <input id="liffId" name="liffId" defaultValue={shop.liff_id ?? ""} required className={inputClass} />
@@ -256,15 +256,15 @@ export function ServiceForm({
         <textarea name="description" rows={2} defaultValue={service?.description ?? ""} className={inputClass} />
       </Field>
       <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
+        <legend className="mb-1 text-base font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
         <div className="flex flex-wrap gap-3">
           {allStaff.map((s) => (
-            <label key={s.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="staffIds" value={s.id} defaultChecked={service ? service.staffIds.includes(s.id) : true} className="size-4 accent-indigo-600" />
+            <label key={s.id} className="flex min-h-11 items-center gap-3 text-base">
+              <input type="checkbox" name="staffIds" value={s.id} defaultChecked={service ? service.staffIds.includes(s.id) : true} className="size-5 accent-indigo-600" />
               {s.name}
             </label>
           ))}
-          {!allStaff.length && <span className="text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
+          {!allStaff.length && <span className="text-base text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
         </div>
       </fieldset>
       <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
