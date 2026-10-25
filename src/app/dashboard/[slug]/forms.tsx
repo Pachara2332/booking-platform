@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
+import Image from "next/image";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo } from "./actions";
+import { removeShopLogo, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopLogo } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -38,6 +39,8 @@ export function ShopInfoForm({
   slug: string;
   shop: {
     name: string;
+    address: string | null;
+    phone: string | null;
     promptpay_id: string | null;
     cancel_before_hours: number;
     hold_minutes: number;
@@ -56,6 +59,14 @@ export function ShopInfoForm({
       <Field label="ชื่อร้าน" name="name" error={state.errors?.name}>
         <input id="name" name="name" defaultValue={shop.name} required className={inputClass} />
       </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="ที่อยู่ร้าน" name="address" error={state.errors?.address} hint="ลูกค้าจะเห็นที่อยู่นี้และกดเปิดแผนที่ได้">
+          <textarea id="address" name="address" rows={2} maxLength={300} defaultValue={shop.address ?? ""} className={inputClass} />
+        </Field>
+        <Field label="เบอร์โทรร้าน" name="phone" error={state.errors?.phone} hint="ลูกค้ากดโทรหาร้านได้ทันที">
+          <input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={shop.phone ?? ""} className={inputClass} />
+        </Field>
+      </div>
       <Field label="พร้อมเพย์สำหรับรับมัดจำ/ค่าอาหาร" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก">
         <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
       </Field>
@@ -105,6 +116,34 @@ export function ShopInfoForm({
       </div>
       <Footer state={state} />
     </form>
+  );
+}
+
+export function ShopBrandForm({ slug, logoUrl }: { slug: string; logoUrl: string | null }) {
+  const [state, action] = useForm(uploadShopLogo);
+  const [removeState, removeAction] = useForm(removeShopLogo);
+  return (
+    <section className={card}>
+      <div>
+        <h2 className="font-semibold">ข้อมูลที่ลูกค้าเห็น</h2>
+        <p className="text-sm text-zinc-500">เพิ่มโลโก้ให้ลูกค้าจำร้านได้ง่ายขึ้น · JPG, PNG หรือ WebP ไม่เกิน 2 MB</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {logoUrl ? <Image src={logoUrl} alt="โลโก้ร้าน" width={80} height={80} unoptimized className="size-20 rounded-2xl border border-zinc-200 bg-white p-1 object-contain" /> : <div className="grid size-20 place-items-center rounded-2xl bg-zinc-100 text-sm text-zinc-500">ยังไม่มีโลโก้</div>}
+        <form action={action} className="grid min-w-0 flex-1 gap-3">
+          <input type="hidden" name="slug" value={slug} />
+          <Field label="ไฟล์โลโก้" name="logo" error={state.errors?.logo}>
+            <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+          </Field>
+          <Footer state={state} label="อัปโหลดโลโก้" />
+        </form>
+      </div>
+      {logoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
+        <input type="hidden" name="slug" value={slug} />
+        <SubmitButton>เอาโลโก้ออก</SubmitButton>
+        <FormMessage state={removeState} />
+      </form>}
+    </section>
   );
 }
 

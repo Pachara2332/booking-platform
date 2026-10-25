@@ -19,13 +19,21 @@ describe("validation", () => {
   });
 
   it("validates promptpay ids", () => {
-    const base = { name: "ร้าน", cancelBeforeHours: "2", holdMinutes: "15", slotStepMin: "30", bookingLeadMin: "30", bookingDaysAhead: "30", maxActivePerCustomer: "3" };
+    const base = { name: "ร้าน", address: "", phone: "", cancelBeforeHours: "2", holdMinutes: "15", slotStepMin: "30", bookingLeadMin: "30", bookingDaysAhead: "30", maxActivePerCustomer: "3" };
     expect(shopInfoSchema.parse({ ...base, promptpayId: "081-234-5678" }).promptpayId).toBe("0812345678");
     expect(shopInfoSchema.parse({ ...base, promptpayId: "" }).promptpayId).toBeNull();
     expect(shopInfoSchema.safeParse({ ...base, promptpayId: "12345" }).success).toBe(false);
     expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", slotStepMin: "25" }).success).toBe(false);
     expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", depositsEnabled: "on" }).success).toBe(false);
     expect(shopInfoSchema.parse({ ...base, promptpayId: "0812345678", depositsEnabled: "on" }).depositsEnabled).toBe(true);
+  });
+
+  it("normalizes optional public shop contact details", () => {
+    const base = { name: "ร้าน", promptpayId: "", cancelBeforeHours: "2", holdMinutes: "15", slotStepMin: "30", bookingLeadMin: "30", bookingDaysAhead: "30", maxActivePerCustomer: "3", address: "  12 ถนนสุขุมวิท  ", phone: "+66 81 234 5678" };
+    expect(shopInfoSchema.parse(base)).toMatchObject({ address: "12 ถนนสุขุมวิท", phone: "+66 81 234 5678" });
+    expect(shopInfoSchema.parse({ ...base, address: "", phone: "" })).toMatchObject({ address: null, phone: null });
+    expect(shopInfoSchema.safeParse({ ...base, phone: "hello" }).success).toBe(false);
+    expect(shopInfoSchema.safeParse({ ...base, address: "x".repeat(301) }).success).toBe(false);
   });
 
   it("requires closing after opening only for open days", () => {

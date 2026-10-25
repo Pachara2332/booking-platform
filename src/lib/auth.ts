@@ -10,6 +10,9 @@ export type Shop = {
   slug: string;
   type: ShopType;
   name: string;
+  address: string | null;
+  phone: string | null;
+  logo_path: string | null;
   timezone: string;
   promptpay_id: string | null;
   cancel_before_hours: number;
@@ -48,7 +51,7 @@ export async function getShopAccess(slug: string) {
   const ctx = await requireUser();
   const { data: shop } = await ctx.supabase
     .from("shops")
-    .select("id, slug, type, name, timezone, promptpay_id, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled, liff_id, liff_channel_id")
+    .select("id, slug, type, name, address, phone, logo_path, timezone, promptpay_id, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled, liff_id, liff_channel_id")
     .eq("slug", slug)
     .maybeSingle<Shop>();
   if (!shop) notFound();
