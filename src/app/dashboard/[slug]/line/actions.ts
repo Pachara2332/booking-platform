@@ -12,7 +12,14 @@ const schema = z.object({
   slug: z.string().min(1),
   channelId: z.string().trim().regex(/^\d{8,20}$/, "LINE Messaging channel ID ไม่ถูกต้อง"),
   token: z.string().trim().transform((value) => value || null).refine((value) => value === null || (value.length >= 20 && value.length <= 1024), "Channel access token ไม่ถูกต้อง"),
+  channelSecret: z.string().trim().transform((value) => value || null).refine((value) => value === null || (value.length >= 10 && value.length <= 256), "Channel secret ไม่ถูกต้อง"),
   notifyUserId: z.string().trim().transform((value) => value || null).refine((value) => value === null || /^U[0-9a-f]{32}$/.test(value), "LINE user ID ไม่ถูกต้อง"),
+});
+
+const replySchema = z.object({
+  slug: z.string().min(1),
+  conversationId: z.string().uuid(),
+  body: z.string().trim().min(1, "พิมพ์ข้อความก่อนส่ง").max(5000, "ข้อความยาวเกิน 5,000 ตัวอักษร"),
 });
 
 export async function updateLineChannel(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -27,9 +34,34 @@ export async function updateLineChannel(_: ActionState, formData: FormData): Pro
     p_shop: access.shop.id,
     p_channel_id: parsed.data.channelId,
     p_token: parsed.data.token,
+    p_channel_secret: parsed.data.channelSecret,
     p_notify_user_id: parsed.data.notifyUserId,
   });
   if (error) return { message: dbErrorMessage(error) };
   revalidatePath(`/dashboard/${access.shop.slug}/line`);
   return { ok: true, message: "บันทึกช่องทาง LINE แล้ว" };
+}
+
+export async function sendLineReply(_: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = replySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const access = await getShopAccess(parsed.data.slug);
+  if (access.role === "kitchen") return { message: "ไม่มีสิทธิ์ตอบแชท LINE" };
+  const { error } = await access.supabase.rpc("queue_line_reply", {
+    p_conversation: parsed.data.conversationId,
+    p_body: parsed.data.body,
+  });
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/dashboard/${access.shop.slug}/inbox`);
+  return { ok: true, message: "ส่งข้อความเข้าคิวแล้ว" };
+}
+
+export async function markLineConversationRead(formData: FormData) {
+  const slug = z.string().min(1).safeParse(formData.get("slug"));
+  const conversationId = z.string().uuid().safeParse(formData.get("conversationId"));
+  if (!slug.success || !conversationId.success) return;
+  const access = await getShopAccess(slug.data);
+  if (access.role === "kitchen") return;
+  await access.supabase.rpc("mark_line_conversation_read", { p_conversation: conversationId.data });
+  revalidatePath(`/dashboard/${access.shop.slug}/inbox`);
 }

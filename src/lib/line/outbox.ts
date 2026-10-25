@@ -14,6 +14,8 @@ type Shop = { name: string; timezone: string };
 type Booking = { status: string; starts_at: string; code: string };
 type Order = { status: string; pickup_at: string; queue_no: number };
 type Outcome = "sent" | "retry" | "failed" | "cancelled";
+type DeliveryOutcome = Exclude<Outcome, "cancelled">;
+type ReplyRow = { id: string; shop_id: string; to_line_user_id: string; body: string; lease_token: string };
 
 function dateLabel(value: string, timezone: string) {
   return new Intl.DateTimeFormat("th-TH-u-ca-gregory", {
@@ -51,7 +53,7 @@ export function lineMessage(row: OutboxRow, shop: Shop, booking: Booking | null,
   return null;
 }
 
-export async function pushLine(id: string, to: string, token: string, message: string, fetcher: typeof fetch = fetch): Promise<{ outcome: Outcome; error: string | null }> {
+export async function pushLine(id: string, to: string, token: string, message: string, fetcher: typeof fetch = fetch): Promise<{ outcome: DeliveryOutcome; error: string | null }> {
   try {
     const response = await fetcher("https://api.line.me/v2/bot/message/push", {
       method: "POST",
@@ -119,6 +121,39 @@ export async function processLineNotifications() {
   for (let i = 0; i < rows.length; i += 5) {
     const batch = await Promise.all(rows.slice(i, i + 5).map(deliver));
     outcomes.push(...batch);
+  }
+  return { processed: outcomes.length, sent: outcomes.filter((value) => value === "sent").length };
+}
+
+async function deliverLineReply(row: ReplyRow): Promise<Outcome> {
+  const db = supabaseAdmin();
+  let outcome: DeliveryOutcome = "retry";
+  let error: string | null = "worker error";
+  try {
+    const { data: token, error: tokenError } = await db.rpc("line_delivery_token", { p_shop: row.shop_id });
+    if (tokenError || typeof token !== "string" || !token) throw new Error("LINE token unavailable");
+    ({ outcome, error } = await pushLine(row.id, row.to_line_user_id, token, row.body));
+  } catch {
+    outcome = "retry";
+    error = "LINE reply delivery error";
+  }
+  const { error: finishError } = await db.rpc("finish_line_reply", {
+    p_id: row.id,
+    p_lease: row.lease_token,
+    p_outcome: outcome,
+    p_error: error,
+  });
+  if (finishError) throw new Error("unable to finish LINE reply");
+  return outcome;
+}
+
+export async function processLineReplies() {
+  const { data, error } = await supabaseAdmin().rpc("claim_line_replies", { p_limit: 20 });
+  if (error) throw new Error("unable to claim LINE replies");
+  const rows = (data ?? []) as ReplyRow[];
+  const outcomes: Outcome[] = [];
+  for (let i = 0; i < rows.length; i += 5) {
+    outcomes.push(...await Promise.all(rows.slice(i, i + 5).map(deliverLineReply)));
   }
   return { processed: outcomes.length, sent: outcomes.filter((value) => value === "sent").length };
 }
