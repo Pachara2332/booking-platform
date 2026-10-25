@@ -11,7 +11,7 @@ export function Nav({ items }: { items: NavItem[] }) {
   const groups = Array.from(new Set(items.map((i) => i.group)));
   const daily = items.filter((i) => i.group === "งานประจำวัน");
   const settings = items.filter((i) => i.group === "ตั้งค่าร้าน");
-  const selectedSetting = settings.find((i) => i.href === path)?.href ?? "";
+  const selectedSetting = settings.find((i) => i.href === path)?.label;
   return (
     <>
       <div className="-mx-4 grid min-w-0 gap-2 px-4 pb-1 lg:hidden">
@@ -32,9 +32,9 @@ export function Nav({ items }: { items: NavItem[] }) {
           })}
         </nav>
         {!!settings.length && (
-          <details className="group rounded-xl border border-zinc-200 bg-white" open={Boolean(selectedSetting)}>
+          <details className="group rounded-xl border border-zinc-200 bg-white">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-base font-semibold text-zinc-700">
-              ตั้งค่าร้าน
+              <span className="min-w-0 truncate">ตั้งค่าร้าน{selectedSetting ? ` · ${selectedSetting}` : ""}</span>
               <span aria-hidden="true" className="text-zinc-400 group-open:rotate-180">⌄</span>
             </summary>
             <nav className="grid grid-cols-2 gap-2 border-t border-zinc-100 p-2" aria-label="ตั้งค่าร้าน">

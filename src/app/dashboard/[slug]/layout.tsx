@@ -45,7 +45,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
   const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
 
   return (
-    <div className="flex min-h-dvh w-full flex-1">
+    <div data-merchant-ui className="flex min-h-dvh w-full flex-1">
       <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 lg:flex">
         <Link href={isPlatformAdmin ? "/admin" : "/dashboard"}><BrandMark /></Link>
         <div className="rounded-xl bg-zinc-50 p-3">

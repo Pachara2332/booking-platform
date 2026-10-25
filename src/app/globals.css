@@ -20,6 +20,24 @@ body {
   font-family: var(--font-sans);
 }
 
+[data-merchant-ui] .text-xs,
+[data-customer-ui] .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+[data-merchant-ui] .text-sm,
+[data-customer-ui] .text-sm {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+[data-merchant-ui] .text-base,
+[data-customer-ui] .text-base {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
 ::selection {
   background: #c7d2fe;
 }
