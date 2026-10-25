@@ -49,7 +49,7 @@ export function Chip({ selected, disabled, onClick, children }: { selected: bool
 
 export function BottomBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-6 flex items-center gap-3 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-0 -mx-4 mt-6 flex min-w-0 items-center gap-3 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       {children}
     </div>
   );

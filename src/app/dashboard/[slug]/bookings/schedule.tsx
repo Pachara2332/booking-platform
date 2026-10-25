@@ -126,6 +126,97 @@ export function Schedule({
     };
   }, [slug, currentId, currentStatus, moveStaffId, moveDate, moveKey]);
 
+  const walkinForm = (
+    <WalkinForm
+      staff={staff}
+      services={services}
+      date={date}
+      timeZone={timeZone}
+      pending={pending}
+      onCancel={() => setWalkin(false)}
+      onSubmit={(input) => act(() => addWalkin(slug, input), () => setWalkin(false))}
+    />
+  );
+  const bookingDetails = current ? (
+    <div className="grid gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="font-bold">{current.customers?.display_name ?? current.walkin_name ?? "ลูกค้า walk-in"}</h3>
+          {current.customers && (
+            <p className="text-sm text-zinc-500">
+              มาแล้ว {current.customers.visit_count} ครั้ง
+              {current.customers.phone && (
+                <>
+                  {" · "}
+                  <a className="underline" href={`tel:${current.customers.phone}`}>{current.customers.phone}</a>
+                </>
+              )}
+            </p>
+          )}
+        </div>
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{STATUS_LABEL[current.status]}</span>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-zinc-500">บริการ</dt><dd className="text-right font-medium">{current.services.name}</dd>
+        <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
+        <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
+        <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
+        <dt className="text-zinc-500">รหัส</dt><dd className="text-right font-mono">{current.code}</dd>
+        <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
+      </dl>
+      {current.customers?.note && <p className="rounded-xl bg-amber-50 p-3 text-sm">{current.customers.note}</p>}
+      <div className="flex flex-wrap gap-2">
+        {(ACTIONS[current.status] ?? []).map(([s, label, kind]) => (
+          <button
+            key={s}
+            type="button"
+            disabled={pending}
+            className={`rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
+            onClick={() => act(() => setBookingStatus(slug, current.id, s), s === "cancelled" ? () => setSelected(null) : undefined)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {["pending_payment", "confirmed"].includes(current.status) && (
+        <div className="grid gap-3 border-t border-zinc-200 pt-3">
+          <h4 className="font-semibold">เลื่อนนัด</h4>
+          <label className="grid gap-1 text-sm">ช่าง
+            <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
+              <option value="">เลือกช่าง</option>
+              {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">วันที่ใหม่
+            <input type="date" min={today} max={maxBookingDate} className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
+          </label>
+          {moveSlots === null ? (
+            <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
+          ) : moveSlots.length ? (
+            <label className="grid gap-1 text-sm">เวลาใหม่
+              <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
+                <option value="">เลือกเวลา</option>
+                {moveSlots.map((slot) => <option key={slot} value={slot}>{formatTime(slot, timeZone)}</option>)}
+              </select>
+            </label>
+          ) : (
+            <p className="text-sm text-zinc-500">ไม่มีเวลาว่างในวันที่เลือก</p>
+          )}
+          <button
+            type="button"
+            disabled={pending || !moveStaffId || !moveSlot}
+            className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            onClick={() => act(() => rescheduleBookingByShop(slug, current.id, moveStaffId, moveSlot), () => setMoveSlot(""))}
+          >
+            บันทึกการเลื่อนนัด
+          </button>
+        </div>
+      )}
+    </div>
+  ) : <p className="text-sm text-zinc-500">แตะนัดในตารางเพื่อดูรายละเอียดและเปลี่ยนสถานะ</p>;
+  const panel = walkin ? walkinForm : bookingDetails;
+  const orderedBookings = [...bookings].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +233,40 @@ export function Schedule({
 
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px] lg:items-start">
+      <section className="grid gap-4 md:grid-cols-[minmax(0,1fr)_300px] xl:hidden" aria-label="นัดตามเวลา">
+        <div className="grid content-start gap-2">
+          {walkin && <aside className="rounded-2xl bg-white p-4 shadow-sm md:hidden">{walkinForm}</aside>}
+          {!bookings.length && !walkin && (
+            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">วันนี้ยังไม่มีนัด</p>
+          )}
+          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+          {orderedBookings.map((b) => {
+            const name = b.customers?.display_name ?? b.walkin_name ?? "ลูกค้า walk-in";
+            const selectedBooking = selected === b.id && !walkin;
+            return (
+              <div key={b.id}>
+                <button
+                  type="button"
+                  onClick={() => { setSelected(b.id); setMoveStaffId(b.staff_id); setMoveDate(localDay(b.starts_at)); setMoveSlot(""); setWalkin(false); }}
+                  aria-expanded={selectedBooking}
+                  className={`flex w-full items-center gap-3 rounded-2xl border-l-4 bg-white p-4 text-left shadow-sm ${selectedBooking ? "ring-2 ring-zinc-900" : ""} ${b.status === "completed" ? "border-green-600" : b.status === "no_show" ? "border-red-400" : b.status === "arrived" ? "border-blue-600" : "border-zinc-900"}`}
+                >
+                  <span className="w-12 shrink-0 text-sm font-semibold">{formatTime(b.starts_at, timeZone)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{name}</span>
+                    <span className="block truncate text-sm text-zinc-500">{b.services.name} · {staff.find((s) => s.id === b.staff_id)?.name}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium">{STATUS_LABEL[b.status] ?? b.status}</span>
+                </button>
+                {selectedBooking && <aside className="mt-2 rounded-2xl bg-white p-4 shadow-sm md:hidden">{bookingDetails}</aside>}
+              </div>
+            );
+          })}
+        </div>
+        <aside className="hidden rounded-2xl bg-white p-4 shadow-sm md:block">{panel}</aside>
+      </section>
+
+      <div className="hidden gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
         <div className="overflow-x-auto rounded-2xl bg-white p-3 shadow-sm">
           <div
             className="grid min-w-[480px] gap-x-1"
@@ -189,98 +313,7 @@ export function Schedule({
           </div>
           {!staff.length && <p className="p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
         </div>
-
-        <aside className="rounded-2xl bg-white p-4 shadow-sm">
-          {walkin ? (
-            <WalkinForm
-              staff={staff}
-              services={services}
-              date={date}
-              timeZone={timeZone}
-              pending={pending}
-              onCancel={() => setWalkin(false)}
-              onSubmit={(input) => act(() => addWalkin(slug, input), () => setWalkin(false))}
-            />
-          ) : current ? (
-            <div className="grid gap-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-bold">{current.customers?.display_name ?? current.walkin_name ?? "ลูกค้า walk-in"}</h3>
-                  {current.customers && (
-                    <p className="text-sm text-zinc-500">
-                      มาแล้ว {current.customers.visit_count} ครั้ง
-                      {current.customers.phone && (
-                        <>
-                          {" · "}
-                          <a className="underline" href={`tel:${current.customers.phone}`}>{current.customers.phone}</a>
-                        </>
-                      )}
-                    </p>
-                  )}
-                </div>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{STATUS_LABEL[current.status]}</span>
-              </div>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-zinc-500">บริการ</dt><dd className="text-right font-medium">{current.services.name}</dd>
-                <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
-                <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
-                <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
-                <dt className="text-zinc-500">รหัส</dt><dd className="text-right font-mono">{current.code}</dd>
-                <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
-              </dl>
-              {current.customers?.note && <p className="rounded-xl bg-amber-50 p-3 text-sm">{current.customers.note}</p>}
-              <div className="flex flex-wrap gap-2">
-                {(ACTIONS[current.status] ?? []).map(([s, label, kind]) => (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={pending}
-                    className={`rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
-                    onClick={() => act(() => setBookingStatus(slug, current.id, s), s === "cancelled" ? () => setSelected(null) : undefined)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {["pending_payment", "confirmed"].includes(current.status) && (
-                <div className="grid gap-3 border-t border-zinc-200 pt-3">
-                  <h4 className="font-semibold">เลื่อนนัด</h4>
-                  <label className="grid gap-1 text-sm">ช่าง
-                    <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
-                      <option value="">เลือกช่าง</option>
-                      {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="grid gap-1 text-sm">วันที่ใหม่
-                    <input type="date" min={today} max={maxBookingDate} className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
-                  </label>
-                  {moveSlots === null ? (
-                    <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
-                  ) : moveSlots.length ? (
-                    <label className="grid gap-1 text-sm">เวลาใหม่
-                      <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
-                        <option value="">เลือกเวลา</option>
-                        {moveSlots.map((slot) => <option key={slot} value={slot}>{formatTime(slot, timeZone)}</option>)}
-                      </select>
-                    </label>
-                  ) : (
-                    <p className="text-sm text-zinc-500">ไม่มีเวลาว่างในวันที่เลือก</p>
-                  )}
-                  <button
-                    type="button"
-                    disabled={pending || !moveStaffId || !moveSlot}
-                    className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                    onClick={() => act(() => rescheduleBookingByShop(slug, current.id, moveStaffId, moveSlot), () => setMoveSlot(""))}
-                  >
-                    บันทึกการเลื่อนนัด
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-zinc-500">แตะนัดในตารางเพื่อดูรายละเอียดและเปลี่ยนสถานะ</p>
-          )}
-        </aside>
+        <aside className="rounded-2xl bg-white p-4 shadow-sm">{panel}</aside>
       </div>
     </div>
   );
