@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
@@ -25,6 +25,17 @@ type Booking = {
   customers: { display_name: string | null; phone: string | null; visit_count: number; note: string | null } | null;
   customer_request: string;
   hasReferencePhoto: boolean;
+};
+
+type UpcomingBooking = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  staff_id: string;
+  walkin_name: string | null;
+  services: { name: string }[];
+  customers: { display_name: string | null }[];
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -65,6 +76,7 @@ export function Schedule({
   staff,
   staffServices,
   services,
+  upcomingBookings,
   bookings,
 }: {
   slug: string;
@@ -77,10 +89,13 @@ export function Schedule({
   staff: { id: string; name: string }[];
   staffServices: { staff_id: string; service_id: string }[];
   services: { id: string; name: string; duration_min: number }[];
+  upcomingBookings: UpcomingBooking[];
   bookings: Booking[];
 }) {
   const router = useRouter();
+  const overviewDialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [overviewStaffId, setOverviewStaffId] = useState<string | null>(null);
   const [moveStaffId, setMoveStaffId] = useState("");
   const [moveDate, setMoveDate] = useState(date);
   const [moveSlot, setMoveSlot] = useState("");
@@ -98,6 +113,8 @@ export function Schedule({
   const current = bookings.find((b) => b.id === selected);
   const currentId = current?.id;
   const currentStatus = current?.status;
+  const overviewStaff = staff.find((member) => member.id === overviewStaffId);
+  const staffUpcomingBookings = upcomingBookings.filter((booking) => booking.staff_id === overviewStaffId);
   const moveKey = `${current?.id}|${moveStaffId}|${moveDate}`;
   const moveSlots = moveSlotState?.key === moveKey ? moveSlotState.slots : null;
   const eligibleStaff = current ? staff.filter((s) => staffServices.some((link) => link.staff_id === s.id && link.service_id === current.service_id)) : [];
@@ -131,6 +148,13 @@ export function Schedule({
       live = false;
     };
   }, [slug, currentId, currentStatus, moveStaffId, moveDate, moveKey]);
+
+  useEffect(() => {
+    const dialog = overviewDialog.current;
+    if (!dialog) return;
+    if (overviewStaffId && !dialog.open) dialog.showModal();
+    else if (!overviewStaffId && dialog.open) dialog.close();
+  }, [overviewStaffId]);
 
   const walkinForm = (
     <WalkinForm
@@ -248,6 +272,30 @@ export function Schedule({
 
   return (
     <div className="grid gap-4">
+      <section className="grid gap-2" aria-label="ภาพรวมการนัดล่วงหน้าของช่าง">
+        <h2 className="font-semibold">ภาพรวมการนัดล่วงหน้า</h2>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {staff.map((member) => {
+            const count = upcomingBookings.filter((booking) => booking.staff_id === member.id).length;
+            return (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => setOverviewStaffId(member.id)}
+                className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{member.name}</span>
+                  <span className="block text-sm text-zinc-500">{count} นัดที่กำลังจะมาถึง</span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold underline">ดูภาพรวม</span>
+              </button>
+            );
+          })}
+          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+        </div>
+      </section>
+
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`?date=${shift(-1)}`} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">‹</Link>
         <span className="font-semibold">{date === today ? "วันนี้ · " : ""}{formatDate(date, timeZone)}</span>
@@ -261,6 +309,43 @@ export function Schedule({
       </div>
 
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+
+      <dialog
+        ref={overviewDialog}
+        aria-labelledby="staff-booking-overview-title"
+        onClose={() => setOverviewStaffId(null)}
+        className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/50"
+      >
+        <div className="grid gap-4 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="staff-booking-overview-title" className="text-lg font-bold">นัดล่วงหน้า · {overviewStaff?.name}</h2>
+              <p className="text-sm text-zinc-500">{staffUpcomingBookings.length} นัดที่กำลังจะมาถึง</p>
+            </div>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setOverviewStaffId(null)}
+              className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold"
+            >
+              ปิด
+            </button>
+          </div>
+          {staffUpcomingBookings.length ? (
+            <ol className="grid gap-2">
+              {staffUpcomingBookings.map((booking) => (
+                <li key={booking.id} className="rounded-xl border border-zinc-200 p-3">
+                  <p className="font-semibold">{formatDate(booking.starts_at, timeZone)} · {formatTime(booking.starts_at, timeZone)}–{formatTime(booking.ends_at, timeZone)}</p>
+                  <p className="text-sm">{booking.customers[0]?.display_name ?? booking.walkin_name ?? "ลูกค้า walk-in"}</p>
+                  <p className="text-sm text-zinc-500">{booking.services[0]?.name ?? "ไม่ระบุบริการ"} · {STATUS_LABEL[booking.status] ?? booking.status}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-500">ยังไม่มีนัดล่วงหน้าของช่างคนนี้</p>
+          )}
+        </div>
+      </dialog>
 
       <section className="grid gap-4 md:grid-cols-[minmax(0,1fr)_300px] xl:hidden" aria-label="นัดตามเวลา">
         <div className="grid content-start gap-2">
