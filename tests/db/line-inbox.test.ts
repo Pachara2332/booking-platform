@@ -53,11 +53,14 @@ describe("per-shop LINE inbox", () => {
     await db.query(`select process_line_webhook_event($1, $2, 'event-next', 'message', 'ยังมีข้อความนี้', 'line-message-next')`, [SALON, user]);
     await db.query(`select process_line_webhook_event($1, $2, 'event-unsend', 'unsend', null, 'line-message-recalled')`, [SALON, user]);
     await db.query(`select process_line_webhook_event($1, $2, 'event-unsend', 'unsend', null, 'line-message-recalled')`, [SALON, user]);
+    await db.query(`select process_line_webhook_event($1, $2, 'event-recalled', 'message', 'รูปภาพจากลูกค้า', 'line-message-recalled')`, [SALON, user]);
     const userConversation = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
     const remaining = await db.query<{ line_message_id: string }>(`select line_message_id from line_messages where conversation_id = $1 and direction = 'inbound'`, [userConversation.rows[0].id]);
     const status = await db.query<{ unread_count: number; last_message_preview: string }>(`select unread_count, last_message_preview from line_conversations where id = $1`, [userConversation.rows[0].id]);
+    const tombstones = await db.query(`select line_message_id from line_unsent_message_ids where shop_id = $1 and line_user_id = $2`, [SALON, user]);
     expect(remaining.rows.map((row) => row.line_message_id)).toEqual(["line-message-next"]);
     expect(status.rows[0]).toEqual({ unread_count: 1, last_message_preview: "ยังมีข้อความนี้" });
+    expect(tombstones.rows).toEqual([{ line_message_id: "line-message-recalled" }]);
 
     const readUser = "Udddddddddddddddddddddddddddddddd";
     await db.query(`select process_line_webhook_event($1, $2, 'event-read', 'message', 'ข้อความที่อ่านแล้ว', 'line-message-read')`, [SALON, readUser]);
@@ -119,8 +122,10 @@ describe("per-shop LINE inbox", () => {
     const old = await db.query<{ id: string }>(`select id from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
     await db.query(`update line_conversations set created_at = now() - interval '181 days', last_message_at = now() - interval '181 days' where id = $1`, [old.rows[0].id]);
     await db.query(`update line_messages set created_at = now() - interval '181 days' where conversation_id = $1`, [old.rows[0].id]);
+    await db.query(`insert into line_unsent_message_ids (shop_id, line_user_id, line_message_id, created_at) values ($1, $2, 'line-message-unsent-old', now() - interval '181 days')`, [SALON, user]);
     const purged = await db.query<{ purge_line_inbox_messages: number }>(`select purge_line_inbox_messages()`);
     expect(purged.rows[0].purge_line_inbox_messages).toBe(1);
     expect((await db.query(`select id from line_conversations where id = $1`, [old.rows[0].id])).rows).toHaveLength(0);
+    expect((await db.query(`select line_message_id from line_unsent_message_ids where line_message_id = 'line-message-unsent-old'`)).rows).toHaveLength(0);
   });
 });
