@@ -217,8 +217,17 @@ export function BookingFlow({
             ย้อนกลับ
           </button>
         )}
-        <div className="min-w-0 flex-1 truncate text-sm text-zinc-500">
-          {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm text-zinc-600">
+            {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
+          </p>
+          {service && (
+            <p className="text-[11px] leading-4 font-medium text-zinc-800">
+              {deposit > 0
+                ? `รวม ${formatBaht(service.price_satang)} · มัดจำ ${formatBaht(deposit)} · เหลือ ${formatBaht(service.price_satang - deposit)}`
+                : `ชำระที่ร้าน ${formatBaht(service.price_satang)}`}
+            </p>
+          )}
         </div>
         {step < 3 ? (
           <PrimaryButton
