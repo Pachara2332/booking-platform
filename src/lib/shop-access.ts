@@ -8,3 +8,7 @@ export function resolveShopAccessRole(memberRole: ShopMemberRole | null, isPlatf
 export function canManageShop(role: ShopAccessRole): boolean {
   return role === "owner" || role === "platform_admin";
 }
+
+export function canAccessShopSetup(role: ShopAccessRole): boolean {
+  return canManageShop(role);
+}
