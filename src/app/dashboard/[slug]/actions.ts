@@ -16,6 +16,7 @@ import {
   shopInfoSchema,
   staffSchema,
 } from "@/lib/validation";
+import { validateShopImage } from "@/lib/shop-image";
 
 const idSchema = z.string().uuid().optional().or(z.literal("").transform(() => undefined));
 
@@ -65,10 +66,10 @@ const logoTypes = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp
 export async function uploadShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;
-  const file = formData.get("logo");
-  if (!(file instanceof File) || !file.size) return { errors: { logo: "เลือกรูปโลโก้ก่อน" } };
-  if (file.size > 2_097_152) return { errors: { logo: "รูปโลโก้ต้องมีขนาดไม่เกิน 2 MB" } };
-  if (!(file.type in logoTypes)) return { errors: { logo: "ใช้ไฟล์ JPG, PNG หรือ WebP" } };
+  const checked = await validateShopImage(formData.get("logo"), "logo");
+  if (checked.error) return { errors: { logo: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { logo: "เลือกรูปโลโก้ก่อน" } };
   const ext = logoTypes[file.type as keyof typeof logoTypes];
   const path = `${access.shop.id}/${randomUUID()}.${ext}`;
   const storage = access.supabase.storage.from("shop-logos");
@@ -85,6 +86,29 @@ export async function uploadShopLogo(_: ActionState, formData: FormData): Promis
   return { ok: true, message: "อัปเดตโลโก้แล้ว" };
 }
 
+export async function uploadShopBanner(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const checked = await validateShopImage(formData.get("banner"), "banner");
+  if (checked.error) return { errors: { banner: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { banner: "เลือกภาพปกร้านก่อน" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("shop-banners");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดภาพปกร้านไม่สำเร็จ" };
+  const { error } = await access.supabase.from("shops").update({ banner_path: path }).eq("id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (access.shop.banner_path) await storage.remove([access.shop.banner_path]);
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: "อัปเดตภาพปกร้านแล้ว" };
+}
+
 export async function removeShopLogo(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;
@@ -96,6 +120,19 @@ export async function removeShopLogo(_: ActionState, formData: FormData): Promis
   revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
   revalidatePath(`/s/${access.shop.slug}`);
   return { ok: true, message: removeError ? "ปิดการแสดงโลโก้แล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบโลโก้แล้ว" };
+}
+
+export async function removeShopBanner(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const { error } = await access.supabase.from("shops").update({ banner_path: null }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = access.shop.banner_path
+    ? await access.supabase.storage.from("shop-banners").remove([access.shop.banner_path])
+    : { error: null };
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: removeError ? "ปิดการแสดงภาพปกแล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบภาพปกร้านแล้ว" };
 }
 
 export async function updateLiffSettings(_: ActionState, formData: FormData): Promise<ActionState> {

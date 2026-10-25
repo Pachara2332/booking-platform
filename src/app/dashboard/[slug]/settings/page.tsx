@@ -9,7 +9,8 @@ export default async function SettingsPage(props: PageProps<"/dashboard/[slug]/s
   const { shop, role } = await getShopAccess(slug);
   if (!canManageShop(role)) return <OwnerOnly />;
   const logoUrl = shop.logo_path ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
-  return <div className="grid gap-5"><ShopBrandForm slug={slug} logoUrl={logoUrl} /><ShopInfoForm slug={slug} shop={shop} /><LiffSettingsForm slug={slug} shop={shop} /></div>;
+  const bannerUrl = shop.banner_path ? supabaseAdmin().storage.from("shop-banners").getPublicUrl(shop.banner_path).data.publicUrl : null;
+  return <div className="grid gap-5"><ShopBrandForm slug={slug} logoUrl={logoUrl} bannerUrl={bannerUrl} /><ShopInfoForm slug={slug} shop={shop} /><LiffSettingsForm slug={slug} shop={shop} /></div>;
 }
 
 export const instant = false;

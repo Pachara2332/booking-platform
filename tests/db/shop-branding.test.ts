@@ -1,24 +1,27 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { asUser, createDb, SALON } from "./harness";
+import { asUser, createDb, FOOD, SALON } from "./harness";
 
 const OWNER = "aaaaaaaa-0000-4000-8000-000000000011";
 const STAFF = "aaaaaaaa-0000-4000-8000-000000000012";
+const FOREIGN_OWNER = "aaaaaaaa-0000-4000-8000-000000000013";
 let db: PGlite;
 
 beforeAll(async () => {
   db = await createDb();
   await db.exec(`
-    insert into auth.users (id) values ('${OWNER}'), ('${STAFF}');
+    insert into auth.users (id) values ('${OWNER}'), ('${STAFF}'), ('${FOREIGN_OWNER}');
     insert into shop_members (shop_id, user_id, role) values
       ('${SALON}', '${OWNER}', 'owner'),
-      ('${SALON}', '${STAFF}', 'staff');
+      ('${SALON}', '${STAFF}', 'staff'),
+      ('${FOOD}', '${FOREIGN_OWNER}', 'owner');
   `);
 });
 
 beforeEach(async () => {
-  await db.query(`update shops set address = null, phone = null, logo_path = null where id = $1`, [SALON]);
+  await db.query(`update shops set address = null, phone = null, logo_path = null, banner_path = null where id = $1`, [SALON]);
   await db.query(`delete from storage.objects where bucket_id = 'shop-logos'`);
+  await db.query(`delete from storage.objects where bucket_id = 'shop-banners'`);
 });
 
 describe("shop branding", () => {
@@ -53,6 +56,30 @@ describe("shop branding", () => {
     });
     await expect(asUser(db, STAFF, async () => {
       await db.query(`insert into storage.objects (bucket_id, name) values ('shop-logos', $1)`, [`${SALON}/other.webp`]);
+    })).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("stores an optional cover image path on the shop", async () => {
+    await asUser(db, OWNER, async () => {
+      await db.query(`update shops set banner_path = $2 where id = $1`, [SALON, `${SALON}/cover.webp`]);
+    });
+    const r = await db.query<{ banner_path: string | null }>(`select banner_path from shops where id = $1`, [SALON]);
+    expect(r.rows[0].banner_path).toBe(`${SALON}/cover.webp`);
+  });
+
+  it("limits cover images to one MiB and grants storage access only to that shop's owner", async () => {
+    const bucket = await db.query<{ public: boolean; file_size_limit: number; allowed_mime_types: string[] }>(
+      `select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'shop-banners'`,
+    );
+    expect(bucket.rows[0]).toEqual({ public: true, file_size_limit: 1048576, allowed_mime_types: ["image/jpeg", "image/png", "image/webp"] });
+    await asUser(db, OWNER, async () => {
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-banners', $1)`, [`${SALON}/cover.webp`]);
+    });
+    await expect(asUser(db, STAFF, async () => {
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-banners', $1)`, [`${SALON}/staff.webp`]);
+    })).rejects.toMatchObject({ code: "42501" });
+    await expect(asUser(db, FOREIGN_OWNER, async () => {
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-banners', $1)`, [`${SALON}/foreign.webp`]);
     })).rejects.toMatchObject({ code: "42501" });
   });
 });

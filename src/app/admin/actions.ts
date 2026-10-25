@@ -1,19 +1,27 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { provisionAccount } from "@/lib/accounts";
 import { createShopSchema, fieldErrors } from "@/lib/validation";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
+import { validateShopImage } from "@/lib/shop-image";
 
 export async function createShop(_: ActionState, formData: FormData): Promise<ActionState> {
   const { user } = await requireAdmin();
   const parsed = createShopSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const { slug, type, name, ownerEmail } = parsed.data;
+  const logo = await validateShopImage(formData.get("logo"), "logo");
+  const banner = await validateShopImage(formData.get("banner"), "banner");
+  if (logo.error || banner.error) {
+    return { errors: { ...(logo.error ? { logo: logo.error } : {}), ...(banner.error ? { banner: banner.error } : {}) } };
+  }
 
-  const { count } = await supabaseAdmin().from("shops").select("id", { count: "exact", head: true }).eq("slug", slug);
+  const db = supabaseAdmin();
+  const { count } = await db.from("shops").select("id", { count: "exact", head: true }).eq("slug", slug);
   if (count) return { errors: { slug: "slug นี้ถูกใช้แล้ว" } };
 
   let account;
@@ -23,7 +31,7 @@ export async function createShop(_: ActionState, formData: FormData): Promise<Ac
     return { message: "สร้างบัญชีเจ้าของร้านไม่สำเร็จ" };
   }
 
-  const { error } = await supabaseAdmin().rpc("admin_create_shop", {
+  const { data: shop, error } = await db.rpc("admin_create_shop", {
     p_slug: slug,
     p_type: type,
     p_name: name,
@@ -31,11 +39,47 @@ export async function createShop(_: ActionState, formData: FormData): Promise<Ac
     p_actor: user.id,
   });
   if (error) {
-    if (account.password) await supabaseAdmin().auth.admin.deleteUser(account.userId);
+    if (account.password) await db.auth.admin.deleteUser(account.userId);
     return error.code === "23505" ? { errors: { slug: "slug นี้ถูกใช้แล้ว" } } : { message: dbErrorMessage(error) };
   }
+  const assets = [
+    ...(logo.file ? [{ kind: "logo", bucket: "shop-logos", file: logo.file }] : []),
+    ...(banner.file ? [{ kind: "banner", bucket: "shop-banners", file: banner.file }] : []),
+  ];
+  const uploaded: { bucket: string; path: string }[] = [];
+  const paths: { logo_path?: string; banner_path?: string } = {};
+  let brandingSaved = true;
+  const createdShop = Array.isArray(shop) ? shop[0] : shop;
+  const shopId = (createdShop as { id?: string } | null)?.id;
+  if (assets.length && !shopId) brandingSaved = false;
+  if (shopId) {
+    for (const asset of assets) {
+      const extension = asset.file.type === "image/jpeg" ? "jpg" : asset.file.type === "image/png" ? "png" : "webp";
+      const path = `${shopId}/${randomUUID()}.${extension}`;
+      const { error: uploadError } = await db.storage.from(asset.bucket).upload(path, asset.file, {
+        contentType: asset.file.type,
+        cacheControl: "31536000",
+        upsert: false,
+      });
+      if (uploadError) {
+        brandingSaved = false;
+        break;
+      }
+      uploaded.push({ bucket: asset.bucket, path });
+      if (asset.kind === "logo") paths.logo_path = path;
+      else paths.banner_path = path;
+    }
+    if (brandingSaved && uploaded.length) {
+      const { error: updateError } = await db.from("shops").update(paths).eq("id", shopId);
+      if (updateError) brandingSaved = false;
+    }
+  }
+  if (!brandingSaved) {
+    await Promise.all(uploaded.map(({ bucket, path }) => db.storage.from(bucket).remove([path])));
+  }
   revalidatePath("/admin");
+  const warning = assets.length && !brandingSaved ? " · ร้านสร้างแล้ว แต่บันทึกรูปไม่สำเร็จ เพิ่มภายหลังได้ที่ตั้งค่าร้าน" : "";
   return account.password
-    ? { ok: true, message: `สร้างร้าน ${name} แล้ว`, secret: { email: ownerEmail, password: account.password } }
-    : { ok: true, message: `สร้างร้าน ${name} แล้ว · ${ownerEmail} มีบัญชีอยู่แล้ว ใช้รหัสผ่านเดิมเข้าระบบได้เลย` };
+    ? { ok: true, message: `สร้างร้าน ${name} แล้ว${warning}`, secret: { email: ownerEmail, password: account.password } }
+    : { ok: true, message: `สร้างร้าน ${name} แล้ว · ${ownerEmail} มีบัญชีอยู่แล้ว ใช้รหัสผ่านเดิมเข้าระบบได้เลย${warning}` };
 }
