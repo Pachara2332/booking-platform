@@ -51,6 +51,9 @@ export async function POST(request: NextRequest) {
       p_guest_id: lineUserIdFor(guest),
       p_line_user_id: identity.userId,
     });
+    if (error?.code === "P0001" && error.message === "verified phone mismatch") {
+      return NextResponse.json({ error: "identity_conflict" }, { status: 409 });
+    }
     if (error) return NextResponse.json({ error: "link_failed" }, { status: 500 });
   }
 
