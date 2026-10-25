@@ -2,13 +2,14 @@ import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { ServiceForm } from "../forms";
 import { OwnerOnly } from "../owner-only";
+import { canManageShop } from "@/lib/shop-access";
 import { ServiceItem } from "./service-item";
 
 export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/services">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") notFound();
-  if (role !== "owner") return <OwnerOnly />;
+  if (!canManageShop(role)) return <OwnerOnly />;
   const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }] = await Promise.all([
     supabase.from("services").select("id, name, description, duration_min, price_satang, deposit_satang, active").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort"),

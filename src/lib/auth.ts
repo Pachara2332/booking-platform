@@ -2,8 +2,9 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { resolveShopAccessRole, type ShopAccessRole, type ShopMemberRole } from "@/lib/shop-access";
 
-export type Role = "owner" | "staff" | "kitchen";
+export type Role = ShopMemberRole;
 export type ShopType = "salon" | "barber" | "food";
 export type Shop = {
   id: string;
@@ -59,7 +60,7 @@ export async function getShopAccess(slug: string) {
     ctx.supabase.from("shop_members").select("role").eq("shop_id", shop.id).eq("user_id", ctx.user.id).maybeSingle<{ role: Role }>(),
     ctx.supabase.rpc("is_platform_admin"),
   ]);
-  const role: Role | null = isAdmin === true ? "owner" : (member?.role ?? null);
+  const role: ShopAccessRole | null = resolveShopAccessRole(member?.role ?? null, isAdmin === true);
   if (!role) notFound();
-  return { ...ctx, shop, role };
+  return { ...ctx, shop, role, isPlatformAdmin: isAdmin === true };
 }

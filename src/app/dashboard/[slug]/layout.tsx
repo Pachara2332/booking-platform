@@ -4,13 +4,14 @@ import { signOut } from "@/app/login/actions";
 import { BrandMark } from "@/components/brand";
 import { Icon } from "@/components/icons";
 import { Nav, type NavItem } from "./nav";
+import { canManageShop } from "@/lib/shop-access";
 
-const ROLE_LABEL = { owner: "เจ้าของร้าน", staff: "พนักงาน", kitchen: "ครัว" } as const;
+const ROLE_LABEL = { owner: "เจ้าของร้าน", staff: "พนักงาน", kitchen: "ครัว", platform_admin: "ผู้ดูแลระบบ · ช่วยเหลือร้าน" } as const;
 const TYPE_LABEL = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร" } as const;
 
 export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">) {
   const { slug } = await props.params;
-  const { shop, role, user } = await getShopAccess(slug);
+  const { shop, role, user, isPlatformAdmin } = await getShopAccess(slug);
   const base = `/dashboard/${slug}`;
   const daily = "งานประจำวัน";
   const settings = "ตั้งค่าร้าน";
@@ -40,12 +41,12 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
           { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
         ];
-  const visible = role === "owner" ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
+  const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
 
   return (
     <div className="flex min-h-dvh w-full flex-1">
       <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 lg:flex">
-        <Link href="/dashboard"><BrandMark /></Link>
+        <Link href={isPlatformAdmin ? "/admin" : "/dashboard"}><BrandMark /></Link>
         <div className="rounded-xl bg-zinc-50 p-3">
           <p className="truncate font-semibold">{shop.name}</p>
           <p className="text-sm text-zinc-500">{TYPE_LABEL[shop.type]} · {ROLE_LABEL[role]}</p>
@@ -75,6 +76,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
               <p className="text-sm text-zinc-500">{TYPE_LABEL[shop.type]} · {ROLE_LABEL[role]}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              {isPlatformAdmin && <Link href="/admin" aria-label="กลับศูนย์ผู้ดูแลระบบ" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="store" /></Link>}
               <a href={`/s/${slug}`} target="_blank" rel="noreferrer" aria-label="ดูหน้าร้าน" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="external" /></a>
               <Link href="/account/password" aria-label="เปลี่ยนรหัสผ่าน" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="key" /></Link>
               <form action={signOut}>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import {
   fieldErrors,
@@ -20,7 +21,7 @@ const idSchema = z.string().uuid().optional().or(z.literal("").transform(() => u
 
 async function owner(formData: FormData) {
   const access = await getShopAccess(String(formData.get("slug") ?? ""));
-  if (access.role !== "owner") return { denied: { message: "เฉพาะเจ้าของร้านเท่านั้น" } as ActionState, access };
+  if (!canManageShop(access.role)) return { denied: { message: "ไม่มีสิทธิ์จัดการร้านนี้" } as ActionState, access };
   return { denied: null, access };
 }
 
