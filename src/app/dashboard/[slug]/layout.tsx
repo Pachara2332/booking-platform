@@ -42,7 +42,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
 
   return (
     <div className="flex min-h-dvh w-full flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 xl:flex">
         <Link href="/dashboard"><BrandMark /></Link>
         <div className="rounded-xl bg-zinc-50 p-3">
           <p className="truncate font-semibold">{shop.name}</p>
@@ -66,7 +66,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 grid gap-3 border-b border-zinc-200 bg-white/90 px-4 pb-2 pt-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-20 grid gap-3 border-b border-zinc-200 bg-white/90 px-4 pb-2 pt-3 backdrop-blur xl:hidden">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate font-bold">{shop.name}</p>

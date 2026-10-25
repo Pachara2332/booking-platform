@@ -12,6 +12,8 @@ type Service = { id: string; name: string; description: string | null; duration_
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
+const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+const MONTH_FORMAT = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export function BookingFlow({
   slug,
@@ -50,6 +52,15 @@ export function BookingFlow({
 
   const slotKey = `${serviceId}|${staffId}|${date}`;
   const slots = slotState?.key === slotKey ? slotState.slots : null;
+  const dateGroups = Array.from(new Set(dates.map((d) => d.date.slice(0, 7))).values()).map((month) => {
+    const monthDates = dates.filter((d) => d.date.startsWith(month));
+    return {
+      month,
+      label: MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)),
+      offset: new Date(`${monthDates[0].date}T00:00:00Z`).getUTCDay(),
+      dates: monthDates,
+    };
+  });
 
   useEffect(() => {
     if (step !== 2 || !serviceId || !staffId || !date) return;
@@ -73,9 +84,14 @@ export function BookingFlow({
       setMessage(r.message);
       if (!r.errors) {
         setStartsAt(null);
-        setStep(2);
+        moveToStep(2);
       }
     });
+  }
+
+  function moveToStep(nextStep: number) {
+    setStep(nextStep);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   if (booked?.status === "pending_payment" && service) {
@@ -114,12 +130,20 @@ export function BookingFlow({
   }
 
   return (
-    <section className="grid gap-4">
-      <ol className="flex gap-2 text-xs font-medium text-zinc-500">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <ol className="flex min-w-0 gap-2 text-xs font-medium text-zinc-500">
         {STEPS.map((s, i) => (
-          <li key={s} className={`flex flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
+          <li key={s} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
             <span className={`h-1 rounded-full ${i <= step ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
-            {s}
+            <button
+              type="button"
+              disabled={i >= step}
+              aria-current={i === step ? "step" : undefined}
+              className="text-left disabled:cursor-default"
+              onClick={() => moveToStep(i)}
+            >
+              {s}
+            </button>
           </li>
         ))}
       </ol>
@@ -170,11 +194,28 @@ export function BookingFlow({
 
       {step === 2 && (
         <div className="grid gap-4">
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-            {dates.map((d) => (
-              <Chip key={d.date} selected={d.date === date} disabled={!d.open} onClick={() => { setDate(d.date); setStartsAt(null); }}>
-                <span className="whitespace-nowrap">{formatDate(d.date, timeZone)}</span>
-              </Chip>
+          <div className="grid gap-4">
+            {dateGroups.map((group) => (
+              <section key={group.month} className="grid gap-2">
+                <h3 className="font-semibold">{group.label}</h3>
+                <div className="grid grid-cols-7 gap-1" aria-label={group.label}>
+                  {WEEKDAYS.map((weekday) => <span key={weekday} className="py-1 text-center text-xs text-zinc-500">{weekday}</span>)}
+                  {Array.from({ length: group.offset }, (_, i) => <span key={`blank-${i}`} aria-hidden="true" />)}
+                  {group.dates.map((d) => (
+                    <button
+                      key={d.date}
+                      type="button"
+                      aria-label={`${formatDate(d.date, timeZone)}${d.open ? " เปิดให้บริการ" : " ร้านปิด"}`}
+                      aria-pressed={d.date === date}
+                      disabled={!d.open}
+                      onClick={() => { setDate(d.date); setStartsAt(null); }}
+                      className={`rounded-xl border-2 px-1.5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 ${d.date === date ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"}`}
+                    >
+                      {Number(d.date.slice(-2))}
+                    </button>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
           {slots === null ? (
@@ -195,10 +236,10 @@ export function BookingFlow({
 
       {step === 3 && service && staffId && startsAt && (
         <div className="grid gap-3">
-          <div className="grid gap-1 rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex justify-between"><span className="text-zinc-500">บริการ</span><b>{service.name}</b></div>
-            <div className="flex justify-between"><span className="text-zinc-500">ช่าง</span><b>{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
-            <div className="flex justify-between"><span className="text-zinc-500">วันเวลา</span><b>{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
+          <div className="grid min-w-0 gap-1 rounded-2xl bg-white p-4 shadow-sm">
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
             {deposit > 0 && (
               <div className="flex justify-between"><span className="text-zinc-500">มัดจำผ่านพร้อมเพย์</span><b>{formatBaht(deposit)}</b></div>
             )}
@@ -213,7 +254,7 @@ export function BookingFlow({
 
       <BottomBar>
         {step > 0 && (
-          <button type="button" className="rounded-xl border border-zinc-300 px-4 py-3 font-medium" onClick={() => setStep(step - 1)}>
+          <button type="button" className="rounded-xl border border-zinc-300 px-4 py-3 font-medium" onClick={() => moveToStep(step - 1)}>
             ย้อนกลับ
           </button>
         )}
@@ -232,7 +273,7 @@ export function BookingFlow({
         {step < 3 ? (
           <PrimaryButton
             disabled={(step === 0 && !serviceId) || (step === 1 && !staffId) || (step === 2 && !startsAt)}
-            onClick={() => { setMessage(undefined); setStep(step + 1); }}
+            onClick={() => { setMessage(undefined); moveToStep(step + 1); }}
           >
             ถัดไป
           </PrimaryButton>

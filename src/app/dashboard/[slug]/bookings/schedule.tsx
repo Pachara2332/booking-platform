@@ -233,37 +233,40 @@ export function Schedule({
 
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
 
-      <section className="grid gap-2 lg:hidden" aria-label="นัดตามเวลา">
-        {walkin && <aside className="rounded-2xl bg-white p-4 shadow-sm">{walkinForm}</aside>}
-        {!bookings.length && !walkin && (
-          <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">วันนี้ยังไม่มีนัด</p>
-        )}
-        {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
-        {orderedBookings.map((b) => {
-          const name = b.customers?.display_name ?? b.walkin_name ?? "ลูกค้า walk-in";
-          const selectedBooking = selected === b.id && !walkin;
-          return (
-            <div key={b.id}>
-              <button
-                type="button"
-                onClick={() => { setSelected(b.id); setMoveStaffId(b.staff_id); setMoveDate(localDay(b.starts_at)); setMoveSlot(""); setWalkin(false); }}
-                aria-expanded={selectedBooking}
-                className={`flex w-full items-center gap-3 rounded-2xl border-l-4 bg-white p-4 text-left shadow-sm ${selectedBooking ? "ring-2 ring-zinc-900" : ""} ${b.status === "completed" ? "border-green-600" : b.status === "no_show" ? "border-red-400" : b.status === "arrived" ? "border-blue-600" : "border-zinc-900"}`}
-              >
-                <span className="w-12 shrink-0 text-sm font-semibold">{formatTime(b.starts_at, timeZone)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{name}</span>
-                  <span className="block truncate text-sm text-zinc-500">{b.services.name} · {staff.find((s) => s.id === b.staff_id)?.name}</span>
-                </span>
-                <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium">{STATUS_LABEL[b.status] ?? b.status}</span>
-              </button>
-              {selectedBooking && <aside className="mt-2 rounded-2xl bg-white p-4 shadow-sm">{bookingDetails}</aside>}
-            </div>
-          );
-        })}
+      <section className="grid gap-4 md:grid-cols-[minmax(0,1fr)_300px] xl:hidden" aria-label="นัดตามเวลา">
+        <div className="grid content-start gap-2">
+          {walkin && <aside className="rounded-2xl bg-white p-4 shadow-sm md:hidden">{walkinForm}</aside>}
+          {!bookings.length && !walkin && (
+            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">วันนี้ยังไม่มีนัด</p>
+          )}
+          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+          {orderedBookings.map((b) => {
+            const name = b.customers?.display_name ?? b.walkin_name ?? "ลูกค้า walk-in";
+            const selectedBooking = selected === b.id && !walkin;
+            return (
+              <div key={b.id}>
+                <button
+                  type="button"
+                  onClick={() => { setSelected(b.id); setMoveStaffId(b.staff_id); setMoveDate(localDay(b.starts_at)); setMoveSlot(""); setWalkin(false); }}
+                  aria-expanded={selectedBooking}
+                  className={`flex w-full items-center gap-3 rounded-2xl border-l-4 bg-white p-4 text-left shadow-sm ${selectedBooking ? "ring-2 ring-zinc-900" : ""} ${b.status === "completed" ? "border-green-600" : b.status === "no_show" ? "border-red-400" : b.status === "arrived" ? "border-blue-600" : "border-zinc-900"}`}
+                >
+                  <span className="w-12 shrink-0 text-sm font-semibold">{formatTime(b.starts_at, timeZone)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{name}</span>
+                    <span className="block truncate text-sm text-zinc-500">{b.services.name} · {staff.find((s) => s.id === b.staff_id)?.name}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium">{STATUS_LABEL[b.status] ?? b.status}</span>
+                </button>
+                {selectedBooking && <aside className="mt-2 rounded-2xl bg-white p-4 shadow-sm md:hidden">{bookingDetails}</aside>}
+              </div>
+            );
+          })}
+        </div>
+        <aside className="hidden rounded-2xl bg-white p-4 shadow-sm md:block">{panel}</aside>
       </section>
 
-      <div className="hidden gap-4 lg:grid lg:grid-cols-[1fr_300px] lg:items-start">
+      <div className="hidden gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
         <div className="overflow-x-auto rounded-2xl bg-white p-3 shadow-sm">
           <div
             className="grid min-w-[480px] gap-x-1"

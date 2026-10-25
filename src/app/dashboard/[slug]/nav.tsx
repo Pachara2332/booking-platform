@@ -15,7 +15,7 @@ export function Nav({ items }: { items: NavItem[] }) {
   const selectedSetting = settings.find((i) => i.href === path)?.href ?? "";
   return (
     <>
-      <div className="-mx-4 flex min-w-0 items-center gap-2 px-4 pb-1 lg:hidden">
+      <div className="-mx-4 flex min-w-0 items-center gap-2 px-4 pb-1 xl:hidden">
         <nav className="flex min-w-0 flex-1 gap-1.5" aria-label="งานประจำวัน">
           {daily.map((i) => {
             const active = path === i.href;
@@ -47,7 +47,7 @@ export function Nav({ items }: { items: NavItem[] }) {
           </label>
         )}
       </div>
-      <nav className="hidden gap-5 lg:grid" aria-label="เมนูร้าน">
+      <nav className="hidden gap-5 xl:grid" aria-label="เมนูร้าน">
         {groups.map((g) => (
           <div key={g} className="grid gap-1">
             <p className="px-3 text-xs font-semibold uppercase tracking-wide text-zinc-400">{g}</p>

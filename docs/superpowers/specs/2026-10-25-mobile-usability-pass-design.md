@@ -2,7 +2,7 @@
 
 ## Intent
 
-Make the shop owner's daily work and the customer's booking flow clearer and easier to use on a phone. The current brand palette, data model, booking rules, and server actions stay in place.
+Make customer booking phone-first, give owners a tablet-friendly task layout, and preserve a dense desktop workspace for wide screens. The current brand palette, data model, booking rules, and server actions stay in place.
 
 ## Evidence
 
@@ -10,14 +10,18 @@ Make the shop owner's daily work and the customer's booking flow clearer and eas
 - The staff page is 3,687px tall in the demo because every person shows a 781px weekly schedule editor.
 - The shop calendar has a 480px minimum width, forcing horizontal scrolling; booking details follow the full calendar.
 - The customer footer summarizes service, staff, and time but not price or deposit until confirmation.
+- The customer date picker renders 31 day chips in one horizontal strip, with 3,639px of content at 390px wide and no month context.
+- The customer confirmation step reaches 435px of document width at a 390px viewport because the step labels and summary rows exceed their grid track.
+- At 1,024px, the owner shell switches to its sidebar and staff-column calendar; only 720px remains for the calendar and 300px detail panel, so staff columns are clipped inside a horizontal scroller.
 
 ## Goals
 
-- Make every shop navigation destination reachable without searching a long horizontal strip.
-- Let owners see and open an appointment from a phone without panning across staff columns.
+- Keep every owner route reachable on tablet and phone; use a task list and side detail panel on tablet, and the staff-column calendar on desktop.
+- Keep customer date selection in a compact calendar with clear closed days and no long horizontal strip.
+- Make completed booking steps easy to revisit without restarting the flow.
 - Keep weekly hours available while collapsed by default for each staff member.
 - Keep the current booking price and any deposit visible as the customer moves through the steps.
-- Preserve desktop calendar behavior, booking rules, payment amounts, and existing data.
+- Preserve booking rules, payment amounts, and existing data.
 
 ## Non-goals
 
@@ -28,21 +32,22 @@ Make the shop owner's daily work and the customer's booking flow clearer and eas
 
 ## Approaches
 
-1. **Targeted responsive task flow (chosen):** adapt the existing navigation, shop calendar, weekly-hours editor, and booking footer at phone breakpoints. This addresses the measured friction with a smaller change and preserves existing behavior.
+1. **Responsive task flow (chosen):** keep grouped owner navigation until wide desktop, show a two-pane appointment list/detail layout on tablets, and use the staff calendar on desktop. Give customers a month calendar and direct step navigation on mobile.
 2. **Full visual redesign:** rebuild the owner and customer shells and components across routes. This could create more visual consistency but expands scope and makes it harder to isolate usability gains.
 
 ## Design Calls
 
-- Use grouped mobile navigation so daily work and store settings are both visible and all routes remain one tap away.
-- Keep the desktop staff-column calendar; use a chronological booking list on narrow screens and expose the selected booking details next to the selected item.
+- Keep grouped navigation until there is enough space for the owner sidebar.
+- Use a chronological booking list with inline details on phones, a two-pane list and detail layout on tablets, and the staff-column calendar on wide screens.
 - Wrap each staff weekly-hours editor in a native disclosure. Show the current schedule mode in the closed summary.
-- Keep the four customer steps, but add a compact price/deposit summary to the sticky footer at each step.
+- Keep the four customer steps, make completed steps clickable, show dates in a month calendar, and keep a compact price/deposit summary in the sticky footer.
 - The agent chose a targeted mobile pass because the measured problems are responsive layout and information order, not missing booking capabilities.
 
 ## Acceptance
 
-- At 390px, all owner routes can be reached from the menu without horizontal navigation scrolling.
-- The shop calendar shows readable chronological appointments without horizontal scrolling, and selecting one exposes its actions without traversing the full day grid.
+- At phone and tablet widths, all owner routes are reachable without horizontal navigation scrolling.
+- At tablet width, the appointment list and selected detail panel fit side by side; wide desktop keeps the staff-column calendar.
+- Customer dates fit by month, clearly mark closed days, and allow completed steps to be revisited.
 - Each staff schedule editor starts collapsed and clearly indicates whether it uses shop hours or its own weekly hours.
 - The customer footer displays price and required deposit/payment amount throughout the booking steps.
 - `npm run typecheck`, `npx eslint .`, and `npm test` pass; owner and customer screens are visually reviewed at phone width.
