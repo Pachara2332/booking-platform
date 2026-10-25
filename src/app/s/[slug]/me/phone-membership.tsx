@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { inputClass } from "@/components/form";
+import { normalizeCustomerPhone, phoneOtpResendSeconds } from "@/lib/phone";
+
+const OTP_RESEND_WAIT_SECONDS = 60;
 
 function maskedPhone(value: string) {
   const digits = value.replace(/\D/g, "");
@@ -17,6 +20,22 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [resendAt, setResendAt] = useState<number | null>(null);
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const [cooldownPhone, setCooldownPhone] = useState<string | null>(null);
+  const samePhoneCooldown = Boolean(cooldownPhone && normalizeCustomerPhone(value) === cooldownPhone && resendSeconds > 0);
+
+  useEffect(() => {
+    if (resendAt === null) return;
+    const update = () => {
+      const remaining = phoneOtpResendSeconds(resendAt, Date.now());
+      setResendSeconds(remaining);
+      if (remaining === 0) setResendAt(null);
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
 
   async function submit(action: "send" | "verify") {
     if (!consent) {
@@ -33,11 +52,14 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) {
-        setMessage(result.error === "invalid_phone" ? "กรุณากรอกเบอร์มือถือให้ถูกต้อง" : result.error === "rate_limited" ? "ขอรหัสหรือยืนยันถี่เกินไป กรุณารอสักครู่" : action === "verify" ? "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่" : "ส่งรหัสไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
+        setMessage(result.error === "invalid_phone" ? "กรุณากรอกเบอร์มือถือให้ถูกต้อง" : result.error === "rate_limited" ? "ขอรหัสหรือยืนยันถี่เกินไป กรุณารอสักครู่" : result.error === "otp_unavailable" ? "ระบบ SMS ยังไม่พร้อม กรุณาลองภายหลังหรือติดต่อร้าน" : result.error === "link_unavailable" ? "ยืนยันรหัสแล้ว แต่เชื่อมประวัติไม่สำเร็จ กรุณาขอรหัสใหม่แล้วลองอีกครั้ง" : action === "verify" ? "รหัสไม่ถูกต้องหรือหมดอายุ กรุณาลองใหม่" : "ส่งรหัสไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
         return;
       }
       if (action === "send") {
+        setCode("");
         setSent(true);
+        setCooldownPhone(normalizeCustomerPhone(value));
+        setResendAt(Date.now() + OTP_RESEND_WAIT_SECONDS * 1000);
         setMessage("ส่งรหัสยืนยันแล้ว กรุณาตรวจข้อความ SMS");
       } else {
         setMessage("ยืนยันเบอร์และเชื่อมประวัติของคุณแล้ว");
@@ -71,10 +93,15 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
         <span>ฉันยินยอมให้รวมประวัติการจองและออเดอร์ในร้านนี้ที่ยืนยันด้วยเบอร์เดียวกัน เพื่อใช้งานต่อเนื่องผ่าน LINE และเบราว์เซอร์</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !value.trim() || (sent && !code)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
-          {busy ? "กำลังดำเนินการ…" : sent ? "ยืนยันและเชื่อมประวัติ" : "ส่งรหัส OTP"}
+        <button type="button" disabled={busy || !value.trim() || (sent && !code) || (!sent && samePhoneCooldown)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
+          {busy ? "กำลังดำเนินการ…" : sent ? "ยืนยันและเชื่อมประวัติ" : samePhoneCooldown ? `ส่งรหัสใหม่ได้ใน ${resendSeconds} วินาที` : "ส่งรหัส OTP"}
         </button>
-        {sent && <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setMessage(""); }} className="min-h-12 px-3 text-base font-semibold text-zinc-700 underline">แก้เบอร์</button>}
+        {sent && <>
+          <button type="button" disabled={busy || resendSeconds > 0} onClick={() => void submit("send")} className="min-h-12 px-3 text-base font-semibold text-zinc-700 underline disabled:opacity-60">
+            {resendSeconds > 0 ? `ขอรหัสใหม่ได้ใน ${resendSeconds} วินาที` : "ขอรหัสใหม่"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setMessage(""); }} className="min-h-12 px-3 text-base font-semibold text-zinc-700 underline">เปลี่ยนเบอร์</button>
+        </>}
       </div>
     </>}
     {message && <p role="status" className="rounded-xl bg-zinc-50 p-3 text-base text-zinc-700">{message}</p>}
