@@ -7,6 +7,7 @@ import { getPublicShop, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
 import { MyBookings, MyOrders } from "./lists";
 import { PhoneMembership } from "./phone-membership";
+import { CustomerDataExportLink } from "./data-export";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -53,6 +54,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
         </Link>
       </header>
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
+      {customer && <CustomerDataExportLink slug={slug} />}
       {content}
     </main>
   );

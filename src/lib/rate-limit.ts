@@ -15,6 +15,7 @@ const LIMITS = {
   "phone-otp-send-phone": [3, 900],
   "phone-otp-verify-ip": [10, 900],
   "phone-otp-verify-phone": [10, 900],
+  "customer-export-ip": [3, 900],
 } as const;
 
 export type LimitedAction = keyof typeof LIMITS;
