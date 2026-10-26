@@ -54,6 +54,15 @@ beforeAll(async () => {
   )).id;
 });
 
+describe("service categories", () => {
+  it("stores an optional category and rejects blank or overlong values", async () => {
+    await db.query(`update services set category = 'ตัดผมชาย' where id = $1`, [colorId]);
+    expect((await one<{ category: string }>(`select category from services where id = $1`, [colorId])).category).toBe("ตัดผมชาย");
+    expect((await sqlError(`update services set category = '  ' where id = $1`, [colorId])).code).toBe("23514");
+    expect((await sqlError(`update services set category = $1 where id = $2`, ["x".repeat(61), colorId])).code).toBe("23514");
+  });
+});
+
 describe("bookings", () => {
   it("rejects overlapping bookings for the same staff", async () => {
     await book("2030-01-01T03:00:00Z", "2030-01-01T05:00:00Z");
