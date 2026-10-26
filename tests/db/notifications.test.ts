@@ -9,20 +9,20 @@ const SHOP_USER = "Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 beforeAll(async () => {
   db = await createDb();
   await db.query(
-    `update shops set line_channel_id = '1234567890', line_token_secret_id = 'dddddddd-0000-4000-8000-000000000001', line_notify_user_id = $1 where id in ($2, $3)`,
+    `update shops set line_channel_id = case id when $2 then '1234567890' else '1234567891' end, line_token_secret_id = 'dddddddd-0000-4000-8000-000000000001', line_notify_user_id = $1 where id in ($2, $3)`,
     [SHOP_USER, SALON, FOOD],
   );
 });
 
 describe("LINE notification outbox", () => {
   it("stores and rotates each shop's channel token through Vault", async () => {
-    await db.query(`select configure_line_channel($1, $2, $3, $4)`, [BARBER, "1234567890", "initial-test-token-long-enough", SHOP_USER]);
+    await db.query(`select configure_line_channel($1, $2, $3, $4)`, [BARBER, "1234567892", "initial-test-token-long-enough", SHOP_USER]);
     const first = await db.query<{ line_delivery_token: string }>(`select line_delivery_token($1)`, [BARBER]);
     expect(first.rows[0].line_delivery_token).toBe("initial-test-token-long-enough");
-    await db.query(`select configure_line_channel($1, $2, $3, $4)`, [BARBER, "1234567890", "replacement-test-token-long-enough", SHOP_USER]);
+    await db.query(`select configure_line_channel($1, $2, $3, $4)`, [BARBER, "1234567892", "replacement-test-token-long-enough", SHOP_USER]);
     const second = await db.query<{ line_delivery_token: string }>(`select line_delivery_token($1)`, [BARBER]);
     expect(second.rows[0].line_delivery_token).toBe("replacement-test-token-long-enough");
-    await db.query(`select configure_line_channel($1, $2, null, null)`, [BARBER, "1234567890"]);
+    await db.query(`select configure_line_channel($1, $2, null, null)`, [BARBER, "1234567892"]);
     const unchanged = await db.query<{ line_delivery_token: string }>(`select line_delivery_token($1)`, [BARBER]);
     expect(unchanged.rows[0].line_delivery_token).toBe("replacement-test-token-long-enough");
     await expect(db.query(`select configure_line_channel($1, $2, null, null)`, [BARBER, "9999999999"])).rejects.toMatchObject({ code: "22023" });
@@ -32,7 +32,7 @@ describe("LINE notification outbox", () => {
     await asUser(db, null, async () => {
       await expect(db.query(`select line_delivery_token($1)`, [BARBER])).rejects.toMatchObject({ code: "42501" });
       await expect(db.query(`select claim_line_notifications(1)`)).rejects.toMatchObject({ code: "42501" });
-      await expect(db.query(`select configure_line_channel($1, $2, $3, null)`, [BARBER, "1234567890", "unsafe-test-token-long-enough"])).rejects.toMatchObject({ code: "42501" });
+      await expect(db.query(`select configure_line_channel($1, $2, $3, null)`, [BARBER, "1234567892", "unsafe-test-token-long-enough"])).rejects.toMatchObject({ code: "42501" });
     });
   });
 
