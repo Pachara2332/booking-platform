@@ -28,6 +28,13 @@ beforeAll(async () => {
 });
 
 describe("per-shop LINE inbox", () => {
+  it("prevents one LINE OA channel from being assigned to multiple shops", async () => {
+    await db.query(`update shops set line_channel_id = '8765432100' where id = $1`, [SALON]);
+    await expect(db.query(`update shops set line_channel_id = '8765432100' where id = $1`, [BARBER])).rejects.toMatchObject({ code: "23505" });
+    await db.query(`update shops set line_channel_id = '8765432101' where id = $1`, [BARBER]);
+    await db.query(`update shops set line_channel_id = null where id = $1`, [FOOD]);
+  });
+
   it("stores and rotates the channel token and webhook secret in Vault", async () => {
     await db.query(`select configure_line_channel($1, $2, $3, $4, $5)`, [BARBER, "1234567890", "initial-token-long-enough-for-test", "channel-secret-initial", null]);
     const initial = await db.query<{ line_delivery_token: string }>(`select line_delivery_token($1)`, [BARBER]);

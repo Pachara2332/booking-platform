@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { Icon } from "@/components/icons";
@@ -26,6 +26,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
     activeStaffIds: (staff ?? []).map((member) => member.id),
     assignments: (assignments ?? []).map((assignment) => ({ serviceId: assignment.service_id, staffId: assignment.staff_id })),
   });
+  if (readiness.ready) redirect(`/dashboard/${slug}`);
   const required = [
     { label: "ใส่ที่อยู่หรือเบอร์ติดต่อร้าน", href: `/dashboard/${slug}/settings`, done: readiness.hasShopContact, detail: "ช่วยให้ลูกค้ารู้ว่าจะเดินทางมาร้านหรือติดต่อร้านได้อย่างไร" },
     { label: "ตั้งเวลาเปิดร้าน", href: `/dashboard/${slug}/hours`, done: readiness.hasOpeningHours, detail: "ตรวจวันและเวลาที่ร้านรับลูกค้าจริง" },
@@ -67,7 +68,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
             </Link>
           ))}
         </div>
-        <p className="text-sm leading-6 text-zinc-500">ระบบตั้งเวลาเริ่มต้นไว้ให้แล้ว อย่าลืมตรวจว่าเวลาตรงกับเวลาทำการจริงของร้าน</p>
+        <p className="text-sm leading-6 text-zinc-500">เลือกวันและเวลาที่ร้านรับลูกค้าจริงก่อนแชร์ลิงก์จอง เพื่อป้องกันลูกค้าจองนอกเวลาทำการ</p>
         <ShareBookingLink slug={slug} shopName={shop.name} ready={completedCount === required.length} />
       </section>
 
