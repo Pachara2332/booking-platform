@@ -42,6 +42,11 @@ describe("admin functions", () => {
     expect((await db.query(`select * from audit_log where shop_id = $1`, [id])).rows).toHaveLength(1);
   });
 
+  it("does not prefill opening hours for a new salon", async () => {
+    const r = await db.query<{ id: string }>(`select * from admin_create_shop('new-salon', 'salon', 'ร้านใหม่', $1, $2)`, [OWNER, ADMIN]);
+    expect((await db.query(`select * from opening_hours where shop_id = $1`, [r.rows[0].id])).rows).toHaveLength(0);
+  });
+
   it("rolls back everything when the slug is taken", async () => {
     const err = await sqlError(`select * from admin_create_shop('mali-hair', 'salon', 'ซ้ำ', $1, $2)`, [OWNER, ADMIN]);
     expect(err.code).toBe("23505");
