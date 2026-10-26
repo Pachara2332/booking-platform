@@ -1,27 +1,101 @@
+import Link from "next/link";
 import { getShopAccess } from "@/lib/auth";
 import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { redirect } from "next/navigation";
+import { addDays, localDate } from "@/lib/shop-public";
+import { zonedTime } from "@/lib/booking/availability";
+import { formatDate, formatTime } from "@/lib/format";
+
+const BOOKING_STATUS: Record<string, string> = {
+  pending_payment: "รอมัดจำ",
+  confirmed: "ยืนยันแล้ว",
+  arrived: "มาถึงแล้ว",
+};
 
 export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") redirect(`/dashboard/${slug}/kitchen`);
-  if (role === "owner") {
-    const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
-      supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),
-      supabase.from("services").select("id").eq("shop_id", shop.id).eq("active", true),
-      supabase.from("staff").select("id").eq("shop_id", shop.id).eq("active", true),
-      supabase.from("staff_services").select("service_id, staff_id").eq("shop_id", shop.id),
-    ]);
-    const readiness = getShopSetupReadiness({
-      openingDayCount: hours?.length ?? 0,
-      activeServiceIds: (services ?? []).map((service) => service.id),
-      activeStaffIds: (staff ?? []).map((member) => member.id),
-      assignments: (assignments ?? []).map((assignment) => ({ serviceId: assignment.service_id, staffId: assignment.staff_id })),
-    });
-    if (!readiness.ready) redirect(`/dashboard/${slug}/setup`);
-  }
-  redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
+  if (role !== "owner") redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
+  const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
+    supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),
+    supabase.from("services").select("id").eq("shop_id", shop.id).eq("active", true),
+    supabase.from("staff").select("id").eq("shop_id", shop.id).eq("active", true),
+    supabase.from("staff_services").select("service_id, staff_id").eq("shop_id", shop.id),
+  ]);
+  const readiness = getShopSetupReadiness({
+    hasShopContact: Boolean(shop.address?.trim() || shop.phone?.trim()),
+    openingDayCount: hours?.length ?? 0,
+    activeServiceIds: (services ?? []).map((service) => service.id),
+    activeStaffIds: (staff ?? []).map((member) => member.id),
+    assignments: (assignments ?? []).map((assignment) => ({ serviceId: assignment.service_id, staffId: assignment.staff_id })),
+  });
+  if (!readiness.ready) redirect(`/dashboard/${slug}/setup`);
+
+  const today = localDate(new Date(), shop.timezone);
+  const start = zonedTime(today, "00:00", shop.timezone).toISOString();
+  const end = zonedTime(addDays(today, 1), "00:00", shop.timezone).toISOString();
+  const now = new Date().toISOString();
+  const [countResult, upcomingResult] = await Promise.all([
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).gte("starts_at", start).lt("starts_at", end).neq("status", "cancelled"),
+    supabase.from("bookings").select("id, starts_at, ends_at, status, walkin_name, services(name), staff(name), customers(display_name)")
+      .eq("shop_id", shop.id).gte("starts_at", now).lt("starts_at", end).in("status", ["pending_payment", "confirmed", "arrived"]).order("starts_at").limit(4),
+  ]);
+  if (countResult.error) throw countResult.error;
+  if (upcomingResult.error) throw upcomingResult.error;
+  const upcoming = (upcomingResult.data ?? []) as {
+    id: string;
+    starts_at: string;
+    ends_at: string;
+    status: string;
+    walkin_name: string | null;
+    services: { name: string }[];
+    staff: { name: string }[];
+    customers: { display_name: string | null }[];
+  }[];
+  const base = `/dashboard/${slug}`;
+
+  return (
+    <div className="grid gap-5">
+      <header className="grid gap-1">
+        <p className="text-sm font-semibold text-brand">ภาพรวมร้าน</p>
+        <h1 className="text-2xl font-bold sm:text-3xl">สวัสดี, {shop.name}</h1>
+        <p className="text-base text-zinc-600">{formatDate(today, shop.timezone)} · งานที่ต้องดูวันนี้</p>
+      </header>
+
+      <section className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_2fr] sm:p-5" aria-label="นัดหมายวันนี้">
+        <div className="grid content-start gap-1 rounded-xl bg-zinc-50 p-4">
+          <p className="text-sm font-medium text-zinc-600">นัดวันนี้</p>
+          <p className="text-4xl font-bold">{countResult.count ?? 0}</p>
+          <Link href={`${base}/bookings?date=${today}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-brand underline">เปิดตารางวันนี้</Link>
+        </div>
+        <div className="grid content-start gap-3">
+          <h2 className="text-lg font-semibold">นัดถัดไป</h2>
+          {upcoming.length ? upcoming.map((booking) => (
+            <div key={booking.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 last:border-0 last:pb-0">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{formatTime(booking.starts_at, shop.timezone)} · {booking.customers[0]?.display_name ?? booking.walkin_name ?? "ลูกค้า"}</p>
+                <p className="text-sm text-zinc-600">{booking.services[0]?.name ?? "ไม่ระบุบริการ"} · {booking.staff[0]?.name ?? "ไม่ระบุช่าง"}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-zinc-100 px-3 py-1 text-sm">{BOOKING_STATUS[booking.status] ?? booking.status}</span>
+            </div>
+          )) : <p className="rounded-xl bg-zinc-50 p-4 text-zinc-600">วันนี้ยังไม่มีนัดที่กำลังจะมาถึง</p>}
+        </div>
+      </section>
+
+      <section className="grid gap-3" aria-label="ทางลัดจัดการร้าน">
+        <h2 className="text-lg font-semibold">งานที่ทำบ่อย</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <Link href={`${base}/bookings?date=${today}`} className="flex min-h-16 items-center rounded-2xl bg-brand px-4 font-semibold text-white shadow-sm">ตารางนัดวันนี้</Link>
+          <Link href={`${base}/bookings?date=${today}&walkin=1`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เพิ่ม walk-in</Link>
+          <Link href={`${base}/services`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการบริการ</Link>
+          <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการช่าง</Link>
+          <Link href={`${base}/hours`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลาเปิดร้าน</Link>
+          <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เปิดหน้าร้านลูกค้า</a>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export const instant = false;

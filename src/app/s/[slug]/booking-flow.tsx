@@ -8,7 +8,7 @@ import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { groupServicesByCategory } from "@/lib/service-categories";
-import { book, fetchSlots } from "./actions";
+import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
 type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
@@ -66,6 +66,7 @@ export function BookingFlow({
   const [date, setDate] = useState(dates.find((d) => d.open)?.date ?? dates[0]?.date);
   const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
   const [slotAttempt, setSlotAttempt] = useState(0);
+  const [nextSlotState, setNextSlotState] = useState<"idle" | "loading" | "unavailable" | "rate_limited" | "error">("idle");
   const [startsAt, setStartsAt] = useState<string | null>(null);
   const [contact, setContact] = useState({ name: "", phone: "", consent: false });
   const [customerRequest, setCustomerRequest] = useState("");
@@ -163,6 +164,21 @@ export function BookingFlow({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function findNextAvailableSlot() {
+    if (!serviceId || !staffId || !date) return;
+    setNextSlotState("loading");
+    findNextSlot(slug, serviceId, staffId, date).then((result) => {
+      if (result.status === "found") {
+        setDate(result.date);
+        setStartsAt(result.startsAt);
+        setNextSlotState("idle");
+        moveToStep(3);
+        return;
+      }
+      setNextSlotState(result.status);
+    }).catch(() => setNextSlotState("error"));
+  }
+
   if (booked?.status === "pending_payment" && service) {
     return (
       <section className="grid gap-3">
@@ -233,6 +249,7 @@ export function BookingFlow({
                       setCustomerRequest("");
                       setReferencePhotoPreview(null);
                       setPhotoError(undefined);
+                      setNextSlotState("idle");
                     }
                     setServiceId(s.id);
                     if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
@@ -315,13 +332,13 @@ export function BookingFlow({
       {step === 1 && (
         <div className="grid gap-3">
           {!!eligible.length && (
-            <Choice selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); }}>
+            <Choice selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); setNextSlotState("idle"); }}>
               <div className="font-semibold">ช่างคนไหนก็ได้</div>
               <div className="text-base text-zinc-500">ระบบเลือกช่างที่รับบริการและยังว่างให้</div>
             </Choice>
           )}
           {eligible.map((s) => (
-            <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); }}>
+            <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
               <div className="font-semibold">{s.name}</div>
               {s.title && <div className="text-base text-zinc-500">{s.title}</div>}
             </Choice>
@@ -332,6 +349,15 @@ export function BookingFlow({
 
       {step === 2 && (
         <div className="grid gap-4">
+          <div className="grid gap-2 rounded-2xl border border-[var(--brand)]/20 bg-white p-3">
+            <p className="text-base font-medium">ไม่อยากไล่เลือกวัน? ค้นหารอบว่างที่ใกล้ที่สุดตั้งแต่วันที่เลือก</p>
+            <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-semibold text-white disabled:opacity-60">
+              {nextSlotState === "loading" ? "กำลังค้นหารอบว่าง…" : "หารอบว่างถัดไป"}
+            </button>
+            {nextSlotState === "unavailable" && <p role="status" className="text-base text-zinc-600">ไม่พบรอบว่างตั้งแต่วันที่เลือก ลองเลือกวันเริ่มต้นอื่นหรือติดต่อร้าน</p>}
+            {nextSlotState === "rate_limited" && <p role="alert" className="text-base text-amber-800">ค้นหาถี่เกินไป กรุณารอสักครู่แล้วลองอีกครั้ง</p>}
+            {nextSlotState === "error" && <p role="alert" className="text-base text-red-700">ค้นหารอบว่างไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>}
+          </div>
           <div className="grid gap-4">
             {dateGroups.map((group) => (
               <section key={group.month} className="grid gap-2">
@@ -345,8 +371,8 @@ export function BookingFlow({
                       type="button"
                       aria-label={`${formatDate(d.date, timeZone)}${d.open ? " เปิดให้บริการ" : " ร้านปิด"}`}
                       aria-pressed={d.date === date}
-                      disabled={!d.open}
-                      onClick={() => { setDate(d.date); setStartsAt(null); }}
+                      disabled={!d.open || nextSlotState === "loading"}
+                      onClick={() => { setDate(d.date); setStartsAt(null); setNextSlotState("idle"); }}
                       className={`rounded-xl border-2 px-1.5 py-2 text-base font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 ${d.date === date ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"}`}
                     >
                       {Number(d.date.slice(-2))}
@@ -401,7 +427,7 @@ export function BookingFlow({
 
       <BottomBar>
         {step > 0 && (
-          <button type="button" className="rounded-xl border border-zinc-300 px-4 py-3 font-medium" onClick={() => moveToStep(step - 1)}>
+          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(step - 1)}>
             ย้อนกลับ
           </button>
         )}
@@ -420,7 +446,7 @@ export function BookingFlow({
         {step < 3 ? (
           <PrimaryButton
             disabled={(step === 0 && !serviceId) || (step === 1 && !staffId) || (step === 2 && !startsAt)}
-            onClick={() => { setMessage(undefined); moveToStep(step + 1); }}
+            onClick={() => { setMessage(undefined); if (step === 2) setNextSlotState("idle"); moveToStep(step + 1); }}
           >
             ถัดไป
           </PrimaryButton>
