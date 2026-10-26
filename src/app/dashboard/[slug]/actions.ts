@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
+import { slipProviderReady } from "@/lib/slip/provider";
 import {
   fieldErrors,
   liffSettingsSchema,
@@ -40,6 +41,9 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
   if (denied) return denied;
   const parsed = shopInfoSchema.safeParse(fields(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  if (parsed.data.depositsEnabled && !access.shop.deposits_enabled && !await slipProviderReady(access.shop.id)) {
+    return { message: "ตั้งค่า EasySlip และบัญชีรับเงินให้ผ่านก่อนเปิดรับมัดจำ" };
+  }
   const { error } = await access.supabase
     .from("shops")
     .update({
