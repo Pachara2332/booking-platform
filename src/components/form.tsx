@@ -22,8 +22,8 @@ export function Field({
     <label className="grid gap-1.5 text-base" htmlFor={name}>
       <span className="font-medium text-zinc-800">{label}</span>
       {children}
-      {hint && !error && <span className="text-sm text-zinc-500">{hint}</span>}
-      {error && <span className="text-sm font-medium text-red-600">{error}</span>}
+      {hint && !error && <span className="text-base text-zinc-600">{hint}</span>}
+      {error && <span className="text-base font-medium text-red-700">{error}</span>}
     </label>
   );
 }
@@ -65,7 +65,7 @@ export function SubmitButton({ children, className = "" }: { children: ReactNode
 export function FormMessage({ state }: { state: ActionState }) {
   if (!state.message) return null;
   return (
-    <p role="status" className={`rounded-lg px-3 py-2 text-sm font-medium ${state.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+    <p role="status" className={`rounded-lg px-3 py-2 text-base font-medium ${state.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
       {state.message}
     </p>
   );
