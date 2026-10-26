@@ -65,7 +65,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
             </Link>
           ))}
         </div>
-        <p className="text-sm leading-6 text-zinc-500">ระบบตั้งเวลาเริ่มต้นไว้ให้แล้ว อย่าลืมตรวจว่าเวลาตรงกับเวลาทำการจริงของร้าน</p>
+        <p className="text-sm leading-6 text-zinc-500">เลือกวันและเวลาที่ร้านรับลูกค้าจริงก่อนแชร์ลิงก์จอง เพื่อป้องกันลูกค้าจองนอกเวลาทำการ</p>
         <ShareBookingLink slug={slug} shopName={shop.name} ready={completedCount === required.length} />
       </section>
 
