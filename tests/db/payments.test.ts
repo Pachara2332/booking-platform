@@ -71,6 +71,7 @@ describe("deposit payments", () => {
     const p = await begin(b.id, null);
     const bad = await record(p.id, false, null, "amount_mismatch");
     expect(bad).toMatchObject({ status: "pending", reject_reason: "amount_mismatch", attempts: 1 });
+    expect((await db.query<{ slip_uploaded_at: string | null }>(`select slip_uploaded_at from payments where id = $1`, [p.id])).rows[0].slip_uploaded_at).not.toBeNull();
     const good = await record(p.id, true, "TX-GOOD-1");
     expect(good).toMatchObject({ status: "verified", attempts: 2 });
     const row = (await db.query<{ status: string; hold_expires_at: string | null }>(`select status, hold_expires_at from bookings where id = $1`, [b.id])).rows[0];

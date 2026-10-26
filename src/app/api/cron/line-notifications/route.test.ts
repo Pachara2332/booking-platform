@@ -5,11 +5,13 @@ const state = vi.hoisted(() => ({
   notifications: vi.fn(),
   replies: vi.fn(),
   photoCleanup: vi.fn(),
+  slipCleanup: vi.fn(),
   purge: vi.fn(),
 }));
 
 vi.mock("@/lib/booking/reference-photo-retention", () => ({ cleanupBookingReferencePhotos: state.photoCleanup }));
 vi.mock("@/lib/line/outbox", () => ({ processLineNotifications: state.notifications, processLineReplies: state.replies }));
+vi.mock("@/lib/payments/slip-retention", () => ({ cleanupExpiredSlips: state.slipCleanup }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.purge }) }));
 
 import { GET } from "./route";
@@ -22,7 +24,8 @@ describe("LINE worker cron", () => {
     state.notifications.mockResolvedValue({ sent: 2 });
     state.replies.mockResolvedValue({ sent: 1 });
     state.photoCleanup.mockResolvedValue({ deleted: 3 });
-    state.purge.mockResolvedValue({ data: 4, error: null });
+    state.slipCleanup.mockResolvedValue(2);
+    state.purge.mockImplementation(async (fn: string) => ({ data: fn === "purge_line_inbox_messages" ? 4 : 1, error: null }));
   });
 
   it("runs notification, reply, and retention jobs in the same scheduled request", async () => {
@@ -35,7 +38,9 @@ describe("LINE worker cron", () => {
       notifications: { sent: 2 },
       replies: { sent: 1 },
       cleanedPhotos: { deleted: 3 },
+      cleanedSlips: 2,
       purged: 4,
+      anonymized: 1,
     });
   });
 });
