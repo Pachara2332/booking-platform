@@ -33,11 +33,11 @@ export function ServiceItem({ slug, allStaff, service }: { slug: string; allStaf
         <div className="grid gap-3 border-t border-zinc-100 p-3 sm:p-5">
           <ServiceForm slug={slug} allStaff={allStaff} service={service} />
           <form action={action} onSubmit={(event) => {
-            if (!window.confirm(`ลบบริการ “${service.name}” หรือไม่?`)) event.preventDefault();
+            if (!window.confirm(`นำบริการ “${service.name}” ออกจากรายการจองหรือไม่? ถ้ามีนัดเก่า ระบบจะเก็บประวัติไว้และปิดรับจอง`)) event.preventDefault();
           }} className="flex flex-wrap items-center gap-3 rounded-xl border border-red-100 bg-red-50/50 p-3">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={service.id} />
-            <SubmitButton className="bg-red-700 hover:bg-red-800">ลบบริการ</SubmitButton>
+            <SubmitButton className="bg-red-700 hover:bg-red-800">นำบริการออก</SubmitButton>
             <FormMessage state={state} />
           </form>
         </div>
