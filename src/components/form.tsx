@@ -49,11 +49,13 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
   );
 }
 
-export function SubmitButton({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function SubmitButton({ children, className = "", name, value }: { children: ReactNode; className?: string; name?: string; value?: string }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
+      name={name}
+      value={value}
       disabled={pending}
       className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60 ${className}`}
     >
