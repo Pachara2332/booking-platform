@@ -1,9 +1,11 @@
 export function getShopSetupReadiness({
+  hasShopContact,
   openingDayCount,
   activeServiceIds,
   activeStaffIds,
   assignments,
 }: {
+  hasShopContact: boolean;
   openingDayCount: number;
   activeServiceIds: string[];
   activeStaffIds: string[];
@@ -23,11 +25,12 @@ export function getShopSetupReadiness({
   const servicesAssigned = hasActiveServices && unassignedServiceCount === 0;
 
   return {
+    hasShopContact,
     hasOpeningHours,
     hasActiveServices,
     hasActiveStaff,
     servicesAssigned,
-    ready: hasOpeningHours && hasActiveServices && hasActiveStaff && servicesAssigned,
+    ready: hasShopContact && hasOpeningHours && hasActiveServices && hasActiveStaff && servicesAssigned,
     unassignedServiceCount,
   };
 }

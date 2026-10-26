@@ -20,12 +20,14 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
     supabase.from("staff_services").select("service_id, staff_id").eq("shop_id", shop.id),
   ]);
   const readiness = getShopSetupReadiness({
+    hasShopContact: Boolean(shop.address?.trim() || shop.phone?.trim()),
     openingDayCount: hours?.length ?? 0,
     activeServiceIds: (services ?? []).map((service) => service.id),
     activeStaffIds: (staff ?? []).map((member) => member.id),
     assignments: (assignments ?? []).map((assignment) => ({ serviceId: assignment.service_id, staffId: assignment.staff_id })),
   });
   const required = [
+    { label: "ใส่ที่อยู่หรือเบอร์ติดต่อร้าน", href: `/dashboard/${slug}/settings`, done: readiness.hasShopContact, detail: "ช่วยให้ลูกค้ารู้ว่าจะเดินทางมาร้านหรือติดต่อร้านได้อย่างไร" },
     { label: "ตั้งเวลาเปิดร้าน", href: `/dashboard/${slug}/hours`, done: readiness.hasOpeningHours, detail: "ตรวจวันและเวลาที่ร้านรับลูกค้าจริง" },
     { label: "เพิ่มบริการที่รับจอง", href: `/dashboard/${slug}/services`, done: readiness.hasActiveServices, detail: "กำหนดชื่อ ราคา และระยะเวลาของแต่ละบริการ" },
     { label: "เพิ่มช่างที่รับงาน", href: `/dashboard/${slug}/staff`, done: readiness.hasActiveStaff, detail: "เพิ่มช่าง แล้วเลือกวันที่และเวลาทำงาน" },
