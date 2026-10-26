@@ -3,8 +3,9 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { bookableDates, getBookingCatalog, getFoodCatalog, getPublicShop, type PublicShop } from "@/lib/shop-public";
+import { bookableDates, getBookingCatalog, getFoodCatalog, getHours, getPublicShop, localDate, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
+import { getShopHoursDisplay } from "@/lib/shop-hours-display";
 import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
 
@@ -14,6 +15,12 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   if (!shop) notFound();
   const logoUrl = shop.logo_path ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
   const bannerUrl = shop.banner_path ? supabaseAdmin().storage.from("shop-banners").getPublicUrl(shop.banner_path).data.publicUrl : null;
+  const today = localDate(new Date(), shop.timezone);
+  let hoursDisplay = null;
+  if (shop.type !== "food") {
+    const { hours, closed } = await getHours(shop.id, today);
+    hoursDisplay = getShopHoursDisplay(hours, closed, today);
+  }
 
   return (
     <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
@@ -31,6 +38,18 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
       {(shop.address || shop.phone) && <section className="mb-4 grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-base shadow-sm">
         {shop.address && <div><p className="font-medium">ที่ตั้งร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer">{shop.address} · เปิดแผนที่</a></div>}
         {shop.phone && <div><p className="font-medium">ติดต่อร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone} · โทรหาร้าน</a></div>}
+      </section>}
+      {hoursDisplay && <section className="mb-4 rounded-2xl border border-zinc-200 bg-white p-4 text-base shadow-sm" aria-label="เวลาเปิดร้าน">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">เวลาเปิดร้าน</h2>
+          <span className="rounded-full bg-zinc-100 px-3 py-1 font-medium">{hoursDisplay.today}</span>
+        </div>
+        <details className="mt-3 border-t border-zinc-100 pt-3">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium text-[var(--brand)]">ดูเวลาเปิดทั้งสัปดาห์</summary>
+          <dl className="grid gap-2 pt-2">
+            {hoursDisplay.days.map((day) => <div key={day.weekday} className="flex justify-between gap-3"><dt>{day.name}</dt><dd className="text-right text-zinc-600">{day.label}</dd></div>)}
+          </dl>
+        </details>
       </section>}
       {shop.type === "food" ? <FoodSection shop={shop} /> : <BookingSection shop={shop} />}
     </main>
