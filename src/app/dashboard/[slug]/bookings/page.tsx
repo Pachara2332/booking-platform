@@ -70,6 +70,7 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       date={date}
       today={today}
       bookingDaysAhead={shop.booking_days_ahead}
+      initialWalkin={sp.walkin === "1"}
       opens={hours?.opens.slice(0, 5) ?? "09:00"}
       closes={hours?.closes.slice(0, 5) ?? "20:00"}
       staff={staff ?? []}
