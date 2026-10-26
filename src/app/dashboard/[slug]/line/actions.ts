@@ -38,6 +38,7 @@ export async function updateLineChannel(_: ActionState, formData: FormData): Pro
     p_channel_secret: parsed.data.channelSecret,
     p_notify_user_id: parsed.data.notifyUserId,
   });
+  if (error?.code === "23505") return { message: "LINE OA นี้เชื่อมกับร้านอื่นแล้ว กรุณาใช้ OA ของร้านนี้" };
   if (error) return { message: dbErrorMessage(error) };
   revalidatePath(`/dashboard/${access.shop.slug}/line`);
   return { ok: true, message: "บันทึกช่องทาง LINE แล้ว" };

@@ -11,7 +11,7 @@ export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/s
   if (shop.type === "food") notFound();
   if (!canManageShop(role)) return <OwnerOnly />;
   const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }] = await Promise.all([
-    supabase.from("services").select("id, name, description, duration_min, price_satang, deposit_satang, active").eq("shop_id", shop.id).order("sort").order("name"),
+    supabase.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang, active").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort"),
     supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
     supabase.from("services").select("id, accepts_reference_photo").eq("shop_id", shop.id),
