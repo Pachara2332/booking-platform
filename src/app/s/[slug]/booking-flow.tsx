@@ -6,6 +6,7 @@ import Image from "next/image";
 import { BottomBar, Chip, Choice, ContactFields, PrimaryButton } from "@/components/customer";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
+import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { book, fetchSlots } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
@@ -62,7 +63,8 @@ export function BookingFlow({
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
   const [date, setDate] = useState(dates.find((d) => d.open)?.date ?? dates[0]?.date);
-  const [slotState, setSlotState] = useState<{ key: string; slots: string[] } | null>(null);
+  const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
+  const [slotAttempt, setSlotAttempt] = useState(0);
   const [startsAt, setStartsAt] = useState<string | null>(null);
   const [contact, setContact] = useState({ name: "", phone: "", consent: false });
   const [customerRequest, setCustomerRequest] = useState("");
@@ -82,8 +84,11 @@ export function BookingFlow({
   const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
   const deposit = depositsEnabled && service ? service.deposit_satang : 0;
 
-  const slotKey = `${serviceId}|${staffId}|${date}`;
-  const slots = slotState?.key === slotKey ? slotState.slots : null;
+  const slotKey = `${serviceId}|${staffId}|${date}|${slotAttempt}`;
+  const slotView = slotState?.key === slotKey ? slotState : null;
+  const slots = slotView?.status === "ready" ? slotView.slots : null;
+  const slotFeedbackState = slotView?.status === "rate_limited" ? "rate_limited" : slotView?.status === "error" ? "error" : "loading";
+  const slotFeedback = date ? getSlotFeedback(slotFeedbackState, date, timeZone) : { message: "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้", canRetry: false };
   const dateGroups = Array.from(new Set(dates.map((d) => d.date.slice(0, 7))).values()).map((month) => {
     const monthDates = dates.filter((d) => d.date.startsWith(month));
     return {
@@ -97,11 +102,20 @@ export function BookingFlow({
   useEffect(() => {
     if (step !== 2 || !serviceId || !staffId || !date) return;
     let live = true;
-    fetchSlots(slug, serviceId, staffId, date).then((r) => live && setSlotState({ key: `${serviceId}|${staffId}|${date}`, slots: r }));
+    fetchSlots(slug, serviceId, staffId, date).then((result) => {
+      if (!live) return;
+      setSlotState({
+        key: slotKey,
+        status: result.status,
+        slots: result.status === "ready" ? result.slots : [],
+      });
+    }).catch(() => {
+      if (live) setSlotState({ key: slotKey, status: "error", slots: [] });
+    });
     return () => {
       live = false;
     };
-  }, [step, slug, serviceId, staffId, date]);
+  }, [step, slug, serviceId, staffId, date, slotKey]);
 
   useEffect(() => () => {
     if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
@@ -336,7 +350,10 @@ export function BookingFlow({
             ))}
           </div>
           {slots === null ? (
-            <p className="text-base text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+            <div className="grid gap-2" aria-live="polite">
+              <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-zinc-600">{slotFeedback.message}</p>
+              {slotFeedback.canRetry && <button type="button" className="min-h-11 justify-self-start rounded-xl border border-zinc-300 px-4 font-semibold" onClick={() => setSlotAttempt((attempt) => attempt + 1)}>ลองโหลดอีกครั้ง</button>}
+            </div>
           ) : slots.length ? (
             <div className="grid grid-cols-4 gap-2">
               {slots.map((s) => (
@@ -346,7 +363,7 @@ export function BookingFlow({
               ))}
             </div>
           ) : (
-            <p className="text-base text-zinc-500">วันนี้ไม่มีเวลาว่าง ลองเลือกวันอื่น</p>
+            <p role="status" className="text-base text-zinc-500">{date ? getSlotFeedback("empty", date, timeZone).message : "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้"}</p>
           )}
         </div>
       )}

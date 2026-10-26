@@ -27,23 +27,25 @@ async function shopOf(slug: string, kind: "booking" | "food") {
   return shop;
 }
 
-export async function fetchSlots(slug: string, serviceId: string, staffId: string, date: string, ignoreBookingId?: string): Promise<string[]> {
+export type SlotLookupResult = { status: "ready"; slots: string[] } | { status: "rate_limited" };
+
+export async function fetchSlots(slug: string, serviceId: string, staffId: string, date: string, ignoreBookingId?: string): Promise<SlotLookupResult> {
   const shop = await shopOf(slug, "booking");
-  if (!shop || !uuid.safeParse(serviceId).success || (staffId !== "any" && !uuid.safeParse(staffId).success) || !isoDate.safeParse(date).success) return [];
+  if (!shop || !uuid.safeParse(serviceId).success || (staffId !== "any" && !uuid.safeParse(staffId).success) || !isoDate.safeParse(date).success) return { status: "ready", slots: [] };
   const today = localDate(new Date(), shop.timezone);
-  if (date < today || date > addDays(today, shop.booking_days_ahead)) return [];
-  if (!(await allow("slots"))) return [];
+  if (date < today || date > addDays(today, shop.booking_days_ahead)) return { status: "ready", slots: [] };
+  if (!(await allow("slots"))) return { status: "rate_limited" };
   const ignore = ignoreBookingId && uuid.safeParse(ignoreBookingId).success ? ignoreBookingId : undefined;
   if (ignore) {
     const customer = await findCustomer(shop.id);
     const { data } = await supabaseAdmin().from("bookings").select("id").eq("id", ignore).eq("customer_id", customer?.id ?? "").maybeSingle();
-    if (!data) return [];
+    if (!data) return { status: "ready", slots: [] };
   }
-  if (staffId !== "any") return slotsFor(shop, serviceId, staffId, date, ignore);
+  if (staffId !== "any") return { status: "ready", slots: await slotsFor(shop, serviceId, staffId, date, ignore) };
   const { staff } = await getBookingCatalog(shop.id);
   const eligible = staff.filter((s) => s.serviceIds.includes(serviceId));
   const slots = await Promise.all(eligible.map((s) => slotsFor(shop, serviceId, s.id, date, ignore)));
-  return [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b));
+  return { status: "ready", slots: [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b)) };
 }
 
 export async function book(slug: string, formData: FormData): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
