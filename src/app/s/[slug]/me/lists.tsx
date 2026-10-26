@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Chip } from "@/components/customer";
+import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { cancelBooking, cancelOrder, fetchSlots, reschedule } from "../actions";
@@ -69,8 +70,13 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "move" | "cancel" | "pay">("view");
   const [date, setDate] = useState(nextDays(1)[0]);
-  const [slotState, setSlotState] = useState<{ date: string; slots: string[] } | null>(null);
-  const slots = slotState?.date === date ? slotState.slots : null;
+  const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
+  const [slotAttempt, setSlotAttempt] = useState(0);
+  const slotKey = `${date}|${slotAttempt}`;
+  const slotView = slotState?.key === slotKey ? slotState : null;
+  const slots = slotView?.status === "ready" ? slotView.slots : null;
+  const slotFeedbackState = slotView?.status === "rate_limited" ? "rate_limited" : slotView?.status === "error" ? "error" : "loading";
+  const slotFeedback = getSlotFeedback(slotFeedbackState, date, timeZone);
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
   const changeable = b.changeable;
@@ -78,11 +84,16 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
   useEffect(() => {
     if (mode !== "move") return;
     let live = true;
-    fetchSlots(slug, b.service_id, b.staff_id, date, b.id).then((r) => live && setSlotState({ date, slots: r }));
+    fetchSlots(slug, b.service_id, b.staff_id, date, b.id).then((result) => {
+      if (!live) return;
+      setSlotState({ key: slotKey, status: result.status, slots: result.status === "ready" ? result.slots : [] });
+    }).catch(() => {
+      if (live) setSlotState({ key: slotKey, status: "error", slots: [] });
+    });
     return () => {
       live = false;
     };
-  }, [mode, date, slug, b.service_id, b.staff_id, b.id]);
+  }, [mode, date, slug, b.service_id, b.staff_id, b.id, slotKey]);
 
   function run(fn: () => Promise<{ ok: boolean; message?: string }>) {
     setMessage(undefined);
@@ -122,7 +133,10 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
             ))}
           </div>
           {slots === null ? (
-            <p className="text-base text-zinc-500">กำลังโหลดเวลาว่าง…</p>
+            <div className="grid gap-2" aria-live="polite">
+              <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-zinc-600">{slotFeedback.message}</p>
+              {slotFeedback.canRetry && <button type="button" className="min-h-11 justify-self-start rounded-xl border border-zinc-300 px-4 font-semibold" onClick={() => setSlotAttempt((attempt) => attempt + 1)}>ลองโหลดอีกครั้ง</button>}
+            </div>
           ) : slots.length ? (
             <div className="grid grid-cols-4 gap-2">
               {slots.map((s) => (
@@ -132,7 +146,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
               ))}
             </div>
           ) : (
-            <p className="text-base text-zinc-500">ไม่มีเวลาว่างวันนี้</p>
+            <p role="status" className="text-base text-zinc-500">{getSlotFeedback("empty", date, timeZone).message}</p>
           )}
         </div>
       )}
