@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import Image from "next/image";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { removeShopBanner, removeShopLogo, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo } from "./actions";
+import { removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -67,7 +67,7 @@ export function ShopInfoForm({
           <input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={shop.phone ?? ""} className={inputClass} />
         </Field>
       </div>
-      <Field label="พร้อมเพย์สำหรับรับมัดจำ/ค่าอาหาร" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก">
+      <Field label="พร้อมเพย์สำหรับสร้าง QR ตามยอด (ไม่บังคับถ้าอัปโหลด QR รับเงิน)" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก · ถ้ามี QR ที่อัปโหลด ระบบจะใช้รูปนั้น">
         <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -109,13 +109,40 @@ export function ShopInfoForm({
       <div className="grid gap-1 rounded-xl bg-zinc-50 p-3">
         <Check
           name="depositsEnabled"
-          label={shop.type === "food" ? "เปิดให้ลูกค้าจ่ายก่อนผ่านพร้อมเพย์ (แนบสลิป ตรวจอัตโนมัติ)" : "เก็บมัดจำผ่านพร้อมเพย์ ตามยอดมัดจำที่ตั้งในแต่ละบริการ"}
+          label={shop.type === "food" ? "เปิดให้ลูกค้าจ่ายก่อนผ่าน QR ร้านและแนบสลิป" : "เก็บมัดจำและให้ลูกค้าชำระผ่าน QR ร้าน"}
           defaultChecked={shop.deposits_enabled}
         />
-        <p className="text-xs text-zinc-500">ต้องใส่พร้อมเพย์ด้านบนก่อน · ตั้งค่า EasySlip ในเมนูตรวจสลิปให้ผ่านก่อนเปิดรับมัดจำ · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน</p>
+        <p className="text-xs text-zinc-500">ตั้งค่าพร้อมเพย์หรืออัปโหลด QR รับเงินด้านบนก่อนเปิดใช้ · ร้านตรวจสลิปและยืนยันยอดเอง · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน</p>
       </div>
       <Footer state={state} />
     </form>
+  );
+}
+
+export function ShopPaymentQrForm({ slug, qrUrl }: { slug: string; qrUrl: string | null }) {
+  const [state, action] = useForm(uploadShopPaymentQr);
+  const [removeState, removeAction] = useForm(removeShopPaymentQr);
+  return (
+    <section className={card}>
+      <div>
+        <h2 className="font-semibold">QR รับเงินของร้าน</h2>
+        <p className="text-sm leading-6 text-zinc-600">อัปโหลด QR รับเงินแบบไม่ระบุยอดจากแอปธนาคาร ลูกค้าจะกรอกยอดตามรายการ · JPG, PNG หรือ WebP ไม่เกิน 1 MB</p>
+      </div>
+      {qrUrl && <Image src={qrUrl} alt="QR รับเงินของร้าน" width={280} height={280} unoptimized className="size-56 rounded-xl border border-zinc-200 bg-white object-contain p-2" />}
+      <form action={action} className="grid gap-3">
+        <input type="hidden" name="slug" value={slug} />
+        <Field label={qrUrl ? "เลือกรูป QR ใหม่เพื่อแทนที่" : "เลือกรูป QR จากธนาคาร"} name="paymentQr" error={state.errors?.paymentQr}>
+          <input id="paymentQr" name="paymentQr" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+        </Field>
+        <Footer state={state} label="บันทึก QR รับเงิน" />
+      </form>
+      {qrUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
+        <input type="hidden" name="slug" value={slug} />
+        <SubmitButton>เอา QR ออก</SubmitButton>
+        <FormMessage state={removeState} />
+      </form>}
+      <p className="text-xs text-zinc-500">รูป QR นี้จะแสดงให้ลูกค้าเห็นเพื่อโอนเงิน การอ่าน QR/OCR ไม่ยืนยันว่าเงินเข้าบัญชี ร้านต้องตรวจรายการในแอปธนาคารก่อนกดยืนยัน</p>
+    </section>
   );
 }
 

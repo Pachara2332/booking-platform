@@ -27,7 +27,6 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/menu`, label: "เมนู", icon: "utensils", group: settings },
           { href: `${base}/pickup`, label: "เวลารับ", icon: "pickup", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
-          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
         ]
       : [
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
@@ -39,7 +38,6 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/staff`, label: "ช่าง", icon: "users", group: settings },
           { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
-          { href: `${base}/slip-provider`, label: "ตรวจสลิป", icon: "wallet", group: settings },
         ];
   const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
 

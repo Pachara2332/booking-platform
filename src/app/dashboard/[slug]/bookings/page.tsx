@@ -53,15 +53,24 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
   const bookingIds = (bookings ?? []).map((booking) => booking.id);
   let requests: { id: string; customer_request: string }[] = [];
   let photoBookingIds: string[] = [];
+  let bookingPayments: { booking_id: string; purpose: string; status: string; paid_satang: number | null }[] = [];
   if (bookingIds.length) {
-    const [requestResult, photoResult] = await Promise.all([
+    const [requestResult, photoResult, paymentResult] = await Promise.all([
       supabase.from("bookings").select("id, customer_request").eq("shop_id", shop.id).in("id", bookingIds),
       supabase.from("booking_reference_photos").select("booking_id").eq("shop_id", shop.id).in("booking_id", bookingIds),
+      supabase.from("payments").select("booking_id, purpose, status, paid_satang").eq("shop_id", shop.id).in("booking_id", bookingIds),
     ]);
     requests = (requestResult.data ?? []) as { id: string; customer_request: string }[];
     photoBookingIds = (photoResult.data ?? []).map((photo) => photo.booking_id as string);
+    bookingPayments = (paymentResult.data ?? []) as typeof bookingPayments;
   }
   const requestsByBooking = new Map(requests.map((request) => [request.id, request.customer_request]));
+  const paidByBooking = new Map<string, number>();
+  const balancePaymentBookings = new Set<string>();
+  for (const payment of bookingPayments) {
+    if (payment.status === "verified") paidByBooking.set(payment.booking_id, (paidByBooking.get(payment.booking_id) ?? 0) + (payment.paid_satang ?? 0));
+    if (payment.purpose === "balance" && ["pending", "verified", "refund_pending"].includes(payment.status)) balancePaymentBookings.add(payment.booking_id);
+  }
 
   return (
     <Schedule
@@ -79,6 +88,9 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
       upcomingBookings={upcomingBookings}
       bookings={(bookings ?? []).map((booking) => ({
         ...booking,
+        paid_satang: paidByBooking.get(booking.id) ?? 0,
+        balance_satang: Math.max(booking.price_satang - (paidByBooking.get(booking.id) ?? 0), 0),
+        hasBalancePayment: balancePaymentBookings.has(booking.id),
         customer_request: requestsByBooking.get(booking.id) ?? "",
         hasReferencePhoto: photoBookingIds.includes(booking.id),
       })) as never}

@@ -1,9 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { serverEnv } from "@/lib/env";
-import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { SlipProvider } from "./index";
-import { readEasySlip, verifyEasySlipSettings } from "./easyslip";
 
 const mock: SlipProvider = {
   name: "mock",
@@ -20,29 +18,17 @@ const mock: SlipProvider = {
   },
 };
 
-const easyslip: SlipProvider = {
-  name: "easyslip",
-  async read(image, ctx) {
-    const result = await supabaseAdmin().rpc("slip_provider_settings", { p_shop: ctx.shopId });
-    const settings = result.data as { token?: unknown; bankNumber?: unknown } | null;
-    if (result.error || typeof settings?.token !== "string" || typeof settings.bankNumber !== "string") {
-      return { error: "provider_unavailable" };
-    }
-    return readEasySlip(image, ctx.fileName, settings.token, settings.bankNumber, ctx.receiverAccount);
-  },
-};
-
-export async function slipProviderReady(shopId: string) {
+export async function slipProviderReady() {
   try {
-    const provider = slipProvider();
-    if (provider.name === "mock") return true;
-    const result = await supabaseAdmin().rpc("slip_provider_settings", { p_shop: shopId });
-    const settings = result.data as { token?: unknown; bankNumber?: unknown } | null;
-    return !result.error && typeof settings?.token === "string" && typeof settings.bankNumber === "string"
-      && await verifyEasySlipSettings(settings.token, settings.bankNumber);
+    const mode = serverEnv().SLIP_PROVIDER;
+    return mode === "manual" || slipProvider().name === "mock";
   } catch {
     return false;
   }
+}
+
+export function slipProviderMode() {
+  return serverEnv().SLIP_PROVIDER;
 }
 
 export function slipProvider(): SlipProvider {
@@ -53,6 +39,6 @@ export function slipProvider(): SlipProvider {
     }
     return mock;
   }
-  if (SLIP_PROVIDER === "easyslip") return easyslip;
+  if (SLIP_PROVIDER === "manual") throw new Error("manual slip review does not use an automated provider");
   throw new Error(`unknown slip provider ${SLIP_PROVIDER}`);
 }

@@ -166,8 +166,8 @@ describe("payments", () => {
   it("rejects a reused slip transaction ref", async () => {
     const b = await book("2030-06-01T03:00:00Z", "2030-06-01T04:00:00Z", "pending_payment");
     const id = (b.rows[0] as { id: string }).id;
-    await db.query(`insert into payments (shop_id, booking_id, expected_satang, slip_trans_ref) values ($1, $2, 20000, 'TX-1')`, [SALON, id]);
-    const err = await sqlError(`insert into payments (shop_id, booking_id, expected_satang, slip_trans_ref) values ($1, $2, 20000, 'TX-1')`, [SALON, id]);
+    await db.query(`insert into payments (shop_id, booking_id, expected_satang, purpose, slip_trans_ref) values ($1, $2, 20000, 'deposit', 'TX-1')`, [SALON, id]);
+    const err = await sqlError(`insert into payments (shop_id, booking_id, expected_satang, purpose, slip_trans_ref) values ($1, $2, 20000, 'deposit', 'TX-1')`, [SALON, id]);
     expect(err.code).toBe("23505");
   });
 });

@@ -23,6 +23,7 @@ export async function setBookingStatus(slug: string, id: string, status: string)
   if (error) return { ok: false, message: error.code === "P0001" ? "เปลี่ยนเป็นสถานะนี้ไม่ได้" : dbErrorMessage(error) };
   if (!count) return { ok: false, message: "ไม่พบรายการ" };
   revalidatePath(`/dashboard/${slug}/bookings`);
+  if (s.data === "completed") revalidatePath(`/s/${slug}/me`);
   return { ok: true };
 }
 

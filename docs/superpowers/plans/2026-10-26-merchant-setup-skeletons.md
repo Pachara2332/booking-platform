@@ -22,7 +22,7 @@
 - Opening-hours skeleton must show seven weekday rows with two time fields.
 - Reduced-motion behavior must remain inherited from `SkeletonBlock`.
 
-Ruling: Extend loading coverage to the shop profile, LINE, team, slip-provider, and payment routes after finding they still showed the generic form placeholder — this aligns loading feedback with each merchant screen — if the layouts change later, their skeletons may need a matching update.
+Ruling: Extend loading coverage to the shop profile, LINE, team, and payment routes after finding they still showed the generic form placeholder — this aligns loading feedback with each merchant screen — if the layouts change later, their skeletons may need a matching update.
 
 ---
 
@@ -36,7 +36,6 @@ Ruling: Extend loading coverage to the shop profile, LINE, team, slip-provider, 
 - Create: `src/app/dashboard/[slug]/settings/loading.tsx`
 - Create: `src/app/dashboard/[slug]/line/loading.tsx`
 - Create: `src/app/dashboard/[slug]/team/loading.tsx`
-- Create: `src/app/dashboard/[slug]/slip-provider/loading.tsx`
 - Create: `src/app/dashboard/[slug]/payments/loading.tsx`
 - Modify: `docs/TESTING.md`
 

@@ -25,12 +25,20 @@ async function loadMine(shop: PublicShop, customerId: string) {
   }
   const { data } = await db
     .from("bookings")
-    .select("id, code, starts_at, ends_at, status, staff_id, service_id, services(name, duration_min), staff(name)")
+    .select("id, code, starts_at, ends_at, status, staff_id, service_id, price_satang, services(name, duration_min), staff(name)")
     .eq("customer_id", customerId)
-    .gte("ends_at", since)
+    .or(`ends_at.gte.${since},status.eq.completed`)
     .order("starts_at");
+  const { data: paymentRows } = await db.rpc("customer_booking_payments", { p_customer: customerId });
+  const balances = new Map(((paymentRows ?? []) as { booking_id: string; paid_satang: number; balance_satang: number; balance_payment_id: string | null; balance_review_requested_at: string | null; reported_paid_satang: number | null; reported_trans_ref: string | null }[]).map((row) => [row.booking_id, row]));
   const bookings = (data ?? []).map((b) => ({
     ...b,
+    paid_satang: balances.get(b.id)?.paid_satang ?? 0,
+    balance_satang: balances.get(b.id)?.balance_satang ?? 0,
+    balance_payment_id: balances.get(b.id)?.balance_payment_id ?? null,
+    balance_review_requested_at: balances.get(b.id)?.balance_review_requested_at ?? null,
+    reported_paid_satang: balances.get(b.id)?.reported_paid_satang ?? null,
+    reported_trans_ref: balances.get(b.id)?.reported_trans_ref ?? null,
     changeable: ["pending_payment", "confirmed"].includes(b.status) && new Date(b.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000,
   }));
   return { orders: [], bookings };

@@ -6,7 +6,7 @@ import { Chip } from "@/components/customer";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
-import { cancelBooking, cancelOrder, fetchSlots, reschedule } from "../actions";
+import { cancelBooking, cancelOrder, confirmServiceCompleted, fetchSlots, reschedule } from "../actions";
 import { PaymentPanel } from "../payment-panel";
 
 type Booking = {
@@ -17,8 +17,15 @@ type Booking = {
   status: string;
   staff_id: string;
   service_id: string;
+  price_satang: number;
   services: { name: string; duration_min: number };
   staff: { name: string };
+  paid_satang: number;
+  balance_satang: number;
+  balance_payment_id: string | null;
+  balance_review_requested_at: string | null;
+  reported_paid_satang: number | null;
+  reported_trans_ref: string | null;
   changeable: boolean;
 };
 
@@ -68,7 +75,7 @@ export function MyBookings({ slug, timeZone, bookings }: { slug: string; timeZon
 
 function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b: Booking }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"view" | "move" | "cancel" | "pay">("view");
+  const [mode, setMode] = useState<"view" | "move" | "cancel" | "pay" | "complete">("view");
   const [date, setDate] = useState(nextDays(1)[0]);
   const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
   const [slotAttempt, setSlotAttempt] = useState(0);
@@ -94,6 +101,12 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
       live = false;
     };
   }, [mode, date, slug, b.service_id, b.staff_id, b.id, slotKey]);
+
+  useEffect(() => {
+    if (b.status !== "completed" || !b.balance_review_requested_at) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [b.status, b.balance_review_requested_at, router]);
 
   function run(fn: () => Promise<{ ok: boolean; message?: string }>) {
     setMessage(undefined);
@@ -122,6 +135,44 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
       </div>
       <div className="font-mono text-sm text-zinc-500">รหัส {b.code}</div>
       {message && <p className="text-base text-red-600">{message}</p>}
+
+      {mode === "complete" && (
+        <div className="grid gap-3 rounded-xl bg-green-50 p-3 text-base">
+          <p>ยืนยันว่ารับบริการเสร็จแล้วหรือไม่? ระบบจะแสดงยอดคงเหลือให้ชำระถ้ามี</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pending} className="min-h-11 rounded-xl bg-green-700 px-4 font-semibold text-white disabled:opacity-50" onClick={() => run(() => confirmServiceCompleted(slug, b.id))}>
+              {pending ? "กำลังยืนยัน…" : "ยืนยันบริการเสร็จ"}
+            </button>
+            <button type="button" disabled={pending} className="min-h-11 rounded-xl border border-zinc-300 px-4 font-semibold" onClick={() => setMode("view")}>กลับ</button>
+          </div>
+        </div>
+      )}
+
+      {b.status === "completed" && (
+        <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
+          <div className="flex justify-between"><span>ค่าบริการ</span><span>{formatBaht(b.price_satang)}</span></div>
+          <div className="flex justify-between"><span>ชำระแล้ว</span><span>{formatBaht(b.paid_satang)}</span></div>
+          <div className="flex justify-between font-bold"><span>คงเหลือ</span><span>{formatBaht(b.balance_satang)}</span></div>
+          {b.balance_review_requested_at && <p role="status" className="text-amber-800">ส่งสลิปแล้ว · ร้านกำลังตรวจยอด{b.reported_paid_satang ? ` ${formatBaht(b.reported_paid_satang)}` : ""}</p>}
+        </div>
+      )}
+
+      {mode === "pay" && (
+        <div className="grid gap-2">
+          {b.status === "completed" && b.balance_satang === 0 && b.paid_satang >= b.price_satang ? (
+            <p role="status" className="rounded-xl bg-green-50 p-4 text-center font-semibold text-green-800">ชำระครบแล้ว</p>
+          ) : (
+            <PaymentPanel
+              slug={slug}
+              kind={b.status === "completed" ? "balance" : "booking"}
+              refId={b.id}
+              title={b.status === "completed" ? `ยอดคงเหลือ · ${b.services.name}` : `มัดจำ ${b.services.name}`}
+              onPaid={() => { setMode("view"); router.refresh(); }}
+            />
+          )}
+          <button type="button" className="min-h-11 text-base text-zinc-600 underline" onClick={() => setMode("view")}>กลับไปดูนัด</button>
+        </div>
+      )}
 
       {mode === "move" && (
         <div className="grid gap-3">
@@ -165,11 +216,23 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
         </div>
       )}
 
-      {mode === "pay" && <PaymentPanel slug={slug} kind="booking" refId={b.id} title={`มัดจำ ${b.services.name}`} onPaid={() => { setMode("view"); router.refresh(); }} />}
       {mode === "view" && b.status === "pending_payment" && (
         <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
           ชำระมัดจำเพื่อยืนยัน
         </button>
+      )}
+      {mode === "view" && b.status === "arrived" && (
+        <button type="button" className="min-h-12 rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("complete")}>
+          ยืนยันว่าตัด/รับบริการเสร็จแล้ว
+        </button>
+      )}
+      {mode === "view" && b.status === "completed" && b.balance_satang > 0 && (
+        <button type="button" className="min-h-12 rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
+          {b.balance_payment_id ? "ดู/ส่งสลิปยอดคงเหลือ" : "ชำระยอดคงเหลือ"}
+        </button>
+      )}
+      {mode === "view" && b.status === "completed" && b.balance_satang === 0 && b.paid_satang >= b.price_satang && (
+        <p role="status" className="rounded-xl bg-green-50 p-3 text-center font-semibold text-green-800">ชำระครบแล้ว</p>
       )}
 
       {mode === "view" && changeable && (

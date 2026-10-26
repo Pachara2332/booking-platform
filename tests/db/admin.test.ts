@@ -36,15 +36,26 @@ describe("admin functions", () => {
   it("creates a shop with defaults and an owner in one call", async () => {
     const r = await db.query<{ id: string; type: string }>(`select * from admin_create_shop('new-food', 'food', 'ร้านใหม่', $1, $2)`, [OWNER, ADMIN]);
     const id = r.rows[0].id;
-    expect((await db.query(`select * from opening_hours where shop_id = $1`, [id])).rows).toHaveLength(7);
+    const hours = await db.query<{ opens: string; closes: string }>(`select opens::text, closes::text from opening_hours where shop_id = $1 order by weekday`, [id]);
+    expect(hours.rows).toHaveLength(7);
+    expect(hours.rows.every((row) => row.opens.startsWith("10:30") && row.closes.startsWith("14:00"))).toBe(true);
     expect((await db.query(`select * from pickup_settings where shop_id = $1`, [id])).rows).toHaveLength(1);
     expect((await db.query(`select role from shop_members where shop_id = $1 and user_id = $2`, [id, OWNER])).rows).toEqual([{ role: "owner" }]);
     expect((await db.query(`select * from audit_log where shop_id = $1`, [id])).rows).toHaveLength(1);
   });
 
-  it("does not prefill opening hours for a new salon", async () => {
+  it("prefills recommended opening hours for a new salon", async () => {
     const r = await db.query<{ id: string }>(`select * from admin_create_shop('new-salon', 'salon', 'ร้านใหม่', $1, $2)`, [OWNER, ADMIN]);
-    expect((await db.query(`select * from opening_hours where shop_id = $1`, [r.rows[0].id])).rows).toHaveLength(0);
+    const hours = await db.query<{ weekday: number; opens: string; closes: string }>(`select weekday, opens::text, closes::text from opening_hours where shop_id = $1 order by weekday`, [r.rows[0].id]);
+    expect(hours.rows).toHaveLength(7);
+    expect(hours.rows.every((row) => row.opens.startsWith("10:00") && row.closes.startsWith("19:00"))).toBe(true);
+  });
+
+  it("prefills recommended opening hours for a new barber shop", async () => {
+    const r = await db.query<{ id: string }>(`select * from admin_create_shop('new-barber', 'barber', 'ร้านตัดผม', $1, $2)`, [OWNER, ADMIN]);
+    const hours = await db.query<{ opens: string; closes: string }>(`select opens::text, closes::text from opening_hours where shop_id = $1 order by weekday`, [r.rows[0].id]);
+    expect(hours.rows).toHaveLength(7);
+    expect(hours.rows.every((row) => row.opens.startsWith("10:00") && row.closes.startsWith("19:00"))).toBe(true);
   });
 
   it("rolls back everything when the slug is taken", async () => {

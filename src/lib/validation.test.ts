@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { createShopSchema, fieldErrors, liffSettingsSchema, loginSchema, openingHoursSchema, serviceSchema, shopInfoSchema } from "./validation";
+import { contactSchema, createShopSchema, fieldErrors, liffSettingsSchema, loginSchema, openingHoursSchema, serviceSchema, shopInfoSchema } from "./validation";
 
 describe("validation", () => {
+  it("requires exactly ten numeric digits for customer phone numbers", () => {
+    const base = { name: "ลูกค้า", consent: true };
+    expect(contactSchema.safeParse({ ...base, phone: "0990094187" }).success).toBe(true);
+    expect(contactSchema.safeParse({ ...base, phone: "099009418" }).success).toBe(false);
+    expect(contactSchema.safeParse({ ...base, phone: "09900941870" }).success).toBe(false);
+    expect(contactSchema.safeParse({ ...base, phone: "09900a4187" }).success).toBe(false);
+  });
+
   it("normalizes shop slug and owner email", () => {
     const r = createShopSchema.parse({ slug: " Mali-Hair ", type: "salon", name: "Mali", ownerEmail: " Owner@Example.com " });
     expect(r).toMatchObject({ slug: "mali-hair", ownerEmail: "owner@example.com" });
@@ -31,7 +39,7 @@ describe("validation", () => {
     expect(shopInfoSchema.parse({ ...base, promptpayId: "" }).promptpayId).toBeNull();
     expect(shopInfoSchema.safeParse({ ...base, promptpayId: "12345" }).success).toBe(false);
     expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", slotStepMin: "25" }).success).toBe(false);
-    expect(shopInfoSchema.safeParse({ ...base, promptpayId: "", depositsEnabled: "on" }).success).toBe(false);
+    expect(shopInfoSchema.parse({ ...base, promptpayId: "", depositsEnabled: "on" }).depositsEnabled).toBe(true);
     expect(shopInfoSchema.parse({ ...base, promptpayId: "0812345678", depositsEnabled: "on" }).depositsEnabled).toBe(true);
   });
 

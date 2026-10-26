@@ -19,6 +19,9 @@ type Booking = {
   walkin_name: string | null;
   price_satang: number;
   deposit_satang: number;
+  paid_satang: number;
+  balance_satang: number;
+  hasBalancePayment: boolean;
   staff_id: string;
   service_id: string;
   services: { name: string };
@@ -48,7 +51,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 const ACTIONS: Record<string, [string, string, string][]> = {
   confirmed: [["arrived", "ลูกค้ามาถึงแล้ว", "primary"], ["no_show", "ไม่มาตามนัด", "danger"], ["cancelled", "ยกเลิกนัด", "ghost"]],
-  arrived: [["completed", "เสร็จ · รับชำระแล้ว", "ok"], ["confirmed", "ย้อนสถานะ", "ghost"]],
+  arrived: [["completed", "บริการเสร็จ", "ok"], ["confirmed", "ย้อนสถานะ", "ghost"]],
   completed: [["arrived", "ย้อนสถานะ", "ghost"]],
   no_show: [["confirmed", "ย้อนสถานะ", "ghost"]],
   pending_payment: [["cancelled", "ยกเลิกนัด", "ghost"]],
@@ -186,13 +189,14 @@ export function Schedule({
             </p>
           )}
         </div>
-        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{STATUS_LABEL[current.status]}</span>
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{current.status === "completed" && current.balance_satang > 0 ? `ค้างชำระ ${formatBaht(current.balance_satang)}` : STATUS_LABEL[current.status]}</span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-zinc-500">บริการ</dt><dd className="text-right font-medium">{current.services.name}</dd>
         <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
         <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
         <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
+        {current.status === "completed" && <><dt className="text-zinc-500">ชำระแล้ว</dt><dd className="text-right font-medium">{formatBaht(current.paid_satang)}</dd><dt className="font-semibold">คงเหลือ</dt><dd className="text-right font-bold">{formatBaht(current.balance_satang)}</dd></>}
         <dt className="text-zinc-500">รหัส</dt><dd className="text-right font-mono">{current.code}</dd>
         <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
       </dl>
@@ -221,7 +225,7 @@ export function Schedule({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {(ACTIONS[current.status] ?? []).map(([s, label, kind]) => (
+        {(ACTIONS[current.status] ?? []).filter(([next]) => !(current.status === "completed" && next === "arrived" && current.hasBalancePayment)).map(([s, label, kind]) => (
           <button
             key={s}
             type="button"
@@ -372,7 +376,7 @@ export function Schedule({
                     <span className="block truncate font-semibold">{name}</span>
                     <span className="block truncate text-sm text-zinc-500">{b.services.name} · {staff.find((s) => s.id === b.staff_id)?.name}</span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium">{STATUS_LABEL[b.status] ?? b.status}</span>
+                  <span className="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium">{b.status === "completed" && b.balance_satang > 0 ? `ค้างชำระ ${formatBaht(b.balance_satang)}` : STATUS_LABEL[b.status] ?? b.status}</span>
                 </button>
                 {selectedBooking && <aside className="mt-2 rounded-2xl bg-white p-4 shadow-sm md:hidden">{bookingDetails}</aside>}
               </div>

@@ -51,7 +51,7 @@ export const shopInfoSchema = z.object({
   bookingDaysAhead: intIn(1, 180),
   maxActivePerCustomer: intIn(1, 50),
   depositsEnabled: checkbox,
-}).refine((d) => !d.depositsEnabled || d.promptpayId !== null, { message: "ต้องใส่พร้อมเพย์ก่อนเปิดรับชำระออนไลน์", path: ["promptpayId"] });
+});
 
 export const liffSettingsSchema = z.object({
   liffId: z.string().trim().regex(/^\d{8,20}-[A-Za-z0-9]{8,}$/, "LIFF ID ไม่ถูกต้อง"),
@@ -107,8 +107,7 @@ export const contactSchema = z.object({
   phone: z
     .string()
     .trim()
-    .transform((v) => v.replace(/[\s-]/g, ""))
-    .refine((v) => /^0\d{8,9}$/.test(v), "เบอร์โทรไม่ถูกต้อง"),
+    .refine((v) => /^\d{10}$/.test(v), "กรุณากรอกตัวเลข 10 หลัก"),
   consent: z.literal(true, { message: "กรุณายอมรับเงื่อนไขการใช้ข้อมูล" }),
 });
 

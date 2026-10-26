@@ -5,14 +5,19 @@ import { useState, useTransition } from "react";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { SLIP_REASON_TEXT } from "@/lib/slip";
-import { markRefunded, slipUrl } from "./actions";
+import { confirmSlipReview, markRefunded, rejectSlipReview, slipUrl } from "./actions";
 
 type Customer = { display_name: string | null; phone: string | null } | null;
 type Payment = {
   id: string;
+  purpose: "deposit" | "balance" | "order";
   status: string;
   expected_satang: number;
   paid_satang: number | null;
+  reported_paid_satang: number | null;
+  reported_trans_ref: string | null;
+  review_requested_at: string | null;
+  reviewed_at: string | null;
   attempts: number;
   reject_reason: string | null;
   created_at: string;
@@ -34,18 +39,19 @@ export function PaymentsTable({
   slug,
   timeZone,
   isOwner,
-  depositsEnabled,
+  paymentAvailable,
   payments,
 }: {
   slug: string;
   timeZone: string;
   isOwner: boolean;
-  depositsEnabled: boolean;
+  paymentAvailable: boolean;
   payments: Payment[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
   const refunds = payments.filter((p) => p.status === "refund_pending");
 
   function openSlip(id: string) {
@@ -64,10 +70,28 @@ export function PaymentsTable({
     });
   }
 
+  function confirm(id: string) {
+    const payment = payments.find((item) => item.id === id);
+    const amount = amounts[id] ?? (payment?.reported_paid_satang ? (payment.reported_paid_satang / 100).toFixed(2) : "");
+    start(async () => {
+      const r = await confirmSlipReview(slug, id, amount);
+      if (!r.ok) setMessage(r.message);
+      router.refresh();
+    });
+  }
+
+  function reject(id: string) {
+    start(async () => {
+      const r = await rejectSlipReview(slug, id);
+      if (!r.ok) setMessage(r.message);
+      router.refresh();
+    });
+  }
+
   return (
     <div className="grid gap-4">
-      {!depositsEnabled && (
-        <p className="rounded-2xl bg-white p-4 text-sm text-zinc-600 shadow-sm">ยังไม่ได้เปิดรับชำระออนไลน์ เปิดได้ที่หน้าข้อมูลร้าน</p>
+      {!paymentAvailable && (
+        <p className="rounded-2xl bg-white p-4 text-sm text-zinc-600 shadow-sm">ยังไม่ได้ตั้งค่า QR รับเงินสำหรับมัดจำหรือยอดคงเหลือ ตั้งค่าได้ที่หน้าข้อมูลร้าน</p>
       )}
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
       {refunds.length > 0 && (
@@ -79,13 +103,16 @@ export function PaymentsTable({
         {payments.map((p) => {
           const ref = p.bookings ?? p.orders;
           const who = ref?.customers;
-          const [label, cls] = STATUS[p.status] ?? [p.status, "bg-zinc-100"];
+          const [baseLabel, cls] = STATUS[p.status] ?? [p.status, "bg-zinc-100"];
+          const label = p.review_requested_at ? "รอตรวจสลิป" : baseLabel;
+          const purpose = p.purpose === "deposit" ? "มัดจำ" : p.purpose === "balance" ? "ยอดคงเหลือ" : "ค่าอาหาร";
           return (
             <div key={p.id} className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center">
               <div className="grid gap-0.5 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <b className="text-base">{formatBaht(p.paid_satang ?? p.expected_satang)}</b>
+                  <b className="text-base">{formatBaht(p.paid_satang ?? (p.review_requested_at ? p.reported_paid_satang : null) ?? p.expected_satang)}</b>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-800">{purpose}</span>
                   <span className="text-zinc-500">
                     {p.bookings ? `นัด ${p.bookings.code} · ${formatDate(p.bookings.starts_at, timeZone)} ${formatTime(p.bookings.starts_at, timeZone)}` : p.orders ? `ออเดอร์คิว ${p.orders.queue_no} · รับ ${formatTime(p.orders.pickup_at, timeZone)}` : ""}
                   </span>
@@ -103,9 +130,11 @@ export function PaymentsTable({
                   สร้าง {formatDate(p.created_at, timeZone)} {formatTime(p.created_at, timeZone)} · แนบสลิป {p.attempts} ครั้ง
                   {p.reject_reason && p.status === "pending" ? ` · ล่าสุด: ${SLIP_REASON_TEXT[p.reject_reason as keyof typeof SLIP_REASON_TEXT] ?? p.reject_reason}` : ""}
                   {p.slip_trans_ref ? ` · อ้างอิง ${p.slip_trans_ref}` : ""}
+                  {p.review_requested_at && p.reported_trans_ref ? ` · เลขอ้างอิงที่แจ้ง ${p.reported_trans_ref}` : ""}
+                  {p.reviewed_at && p.reject_reason === "merchant_rejected" ? " · ร้านขอให้ส่งสลิปใหม่" : ""}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {p.slip_path && (
                   <button type="button" disabled={pending} onClick={() => openSlip(p.id)} className="rounded-xl border border-zinc-300 px-3 py-2 text-sm font-medium">
                     ดูสลิป
@@ -115,6 +144,20 @@ export function PaymentsTable({
                   <button type="button" disabled={pending} onClick={() => refund(p.id)} className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white">
                     คืนเงินแล้ว
                   </button>
+                )}
+                {isOwner && p.review_requested_at && (
+                  <div className="grid w-full gap-2 sm:w-72">
+                    <label className="grid gap-1 text-xs font-semibold text-zinc-700">ยอดที่ตรวจในบัญชีแล้ว (บาท)
+                      <input
+                        inputMode="decimal"
+                        value={amounts[p.id] ?? (p.reported_paid_satang ? (p.reported_paid_satang / 100).toFixed(2) : "")}
+                        onChange={(event) => setAmounts({ ...amounts, [p.id]: event.target.value })}
+                        className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm"
+                      />
+                    </label>
+                    <button type="button" disabled={pending} onClick={() => confirm(p.id)} className="rounded-xl bg-green-700 px-3 py-2 text-sm font-semibold text-white">ยืนยันรับเงิน</button>
+                    <button type="button" disabled={pending} onClick={() => reject(p.id)} className="rounded-xl border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">ปฏิเสธและให้ส่งใหม่</button>
+                  </div>
                 )}
               </div>
             </div>

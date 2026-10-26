@@ -14,7 +14,7 @@ export function serverEnv() {
   return z
     .object({
       SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-      SLIP_PROVIDER: z.enum(["mock", "easyslip"]).default("mock"),
+      SLIP_PROVIDER: z.enum(["mock", "manual"]).default("manual"),
       CUSTOMER_SESSION_SECRET: z.string().min(32),
     })
     .parse(process.env);
