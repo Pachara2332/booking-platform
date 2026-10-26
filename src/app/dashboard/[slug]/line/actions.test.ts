@@ -1,0 +1,31 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ rpc: vi.fn() }));
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getShopAccess: async () => ({ role: "owner", shop: { id: "shop-1", slug: "sample-shop" } }) }));
+vi.mock("@/lib/shop-access", () => ({ canManageShop: () => true }));
+vi.mock("@/lib/line/channel-token", () => ({ verifyLineChannelToken: async () => true }));
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.rpc }) }));
+
+import { updateLineChannel } from "./actions";
+
+describe("LINE channel setup", () => {
+  beforeEach(() => {
+    state.rpc.mockReset().mockResolvedValue({ error: null });
+  });
+
+  it("explains when a LINE OA is already connected to another shop", async () => {
+    state.rpc.mockResolvedValue({ error: { code: "23505" } });
+    const formData = new FormData();
+    formData.set("slug", "sample-shop");
+    formData.set("channelId", "1234567890");
+    formData.set("token", "channel-access-token-long-enough");
+    formData.set("channelSecret", "channel-secret-long-enough");
+    formData.set("notifyUserId", "");
+
+    const result = await updateLineChannel({}, formData);
+
+    expect(result).toEqual({ message: "LINE OA นี้เชื่อมกับร้านอื่นแล้ว กรุณาใช้ OA ของร้านนี้" });
+  });
+});
