@@ -71,6 +71,7 @@ export function Schedule({
   date,
   today,
   bookingDaysAhead,
+  initialWalkin,
   opens,
   closes,
   staff,
@@ -84,6 +85,7 @@ export function Schedule({
   date: string;
   today: string;
   bookingDaysAhead: number;
+  initialWalkin: boolean;
   opens: string;
   closes: string;
   staff: { id: string; name: string }[];
@@ -100,7 +102,7 @@ export function Schedule({
   const [moveDate, setMoveDate] = useState(date);
   const [moveSlot, setMoveSlot] = useState("");
   const [moveSlotState, setMoveSlotState] = useState<{ key: string; slots: string[] } | null>(null);
-  const [walkin, setWalkin] = useState(false);
+  const [walkin, setWalkin] = useState(initialWalkin);
   const [message, setMessage] = useState<string>();
   const [referencePhotoUrl, setReferencePhotoUrl] = useState<{ bookingId: string; url: string }>();
   const [referencePhotoMessage, setReferencePhotoMessage] = useState<{ bookingId: string; message: string }>();
