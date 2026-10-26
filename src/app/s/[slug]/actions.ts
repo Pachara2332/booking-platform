@@ -6,7 +6,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { findCustomer, upsertCustomer } from "@/lib/customer";
 import { customerErrorMessage } from "@/lib/customer-errors";
-import { addDays, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
+import { addDays, bookableDates, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 import { bookSchema, fieldErrors, orderSchema, type FieldErrors } from "@/lib/validation";
 import { readReferencePhoto } from "@/lib/booking/reference-photo";
@@ -28,6 +28,15 @@ async function shopOf(slug: string, kind: "booking" | "food") {
 }
 
 export type SlotLookupResult = { status: "ready"; slots: string[] } | { status: "rate_limited" };
+export type NextSlotResult = { status: "found"; date: string; startsAt: string } | { status: "unavailable" } | { status: "rate_limited" };
+
+async function slotsForSelection(shop: NonNullable<Awaited<ReturnType<typeof getPublicShop>>>, serviceId: string, staffId: string, date: string, ignoreBookingId?: string) {
+  if (staffId !== "any") return slotsFor(shop, serviceId, staffId, date, ignoreBookingId);
+  const { staff } = await getBookingCatalog(shop.id);
+  const eligible = staff.filter((s) => s.serviceIds.includes(serviceId));
+  const slots = await Promise.all(eligible.map((s) => slotsFor(shop, serviceId, s.id, date, ignoreBookingId)));
+  return [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b));
+}
 
 export async function fetchSlots(slug: string, serviceId: string, staffId: string, date: string, ignoreBookingId?: string): Promise<SlotLookupResult> {
   const shop = await shopOf(slug, "booking");
@@ -41,11 +50,23 @@ export async function fetchSlots(slug: string, serviceId: string, staffId: strin
     const { data } = await supabaseAdmin().from("bookings").select("id").eq("id", ignore).eq("customer_id", customer?.id ?? "").maybeSingle();
     if (!data) return { status: "ready", slots: [] };
   }
-  if (staffId !== "any") return { status: "ready", slots: await slotsFor(shop, serviceId, staffId, date, ignore) };
-  const { staff } = await getBookingCatalog(shop.id);
-  const eligible = staff.filter((s) => s.serviceIds.includes(serviceId));
-  const slots = await Promise.all(eligible.map((s) => slotsFor(shop, serviceId, s.id, date, ignore)));
-  return { status: "ready", slots: [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b)) };
+  return { status: "ready", slots: await slotsForSelection(shop, serviceId, staffId, date, ignore) };
+}
+
+export async function findNextSlot(slug: string, serviceId: string, staffId: string, fromDate: string): Promise<NextSlotResult> {
+  const shop = await shopOf(slug, "booking");
+  const parsedDate = new Date(`${fromDate}T00:00:00Z`);
+  if (!shop || !uuid.safeParse(serviceId).success || (staffId !== "any" && !uuid.safeParse(staffId).success) || !isoDate.safeParse(fromDate).success || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== fromDate) return { status: "unavailable" };
+  const today = localDate(new Date(), shop.timezone);
+  if (fromDate < today || fromDate > addDays(today, shop.booking_days_ahead)) return { status: "unavailable" };
+  if (!(await allow("slots"))) return { status: "rate_limited" };
+  const dates = await bookableDates(shop);
+  for (const day of dates) {
+    if (!day.open || day.date < fromDate) continue;
+    const startsAt = (await slotsForSelection(shop, serviceId, staffId, day.date))[0];
+    if (startsAt) return { status: "found", date: day.date, startsAt };
+  }
+  return { status: "unavailable" };
 }
 
 export async function book(slug: string, formData: FormData): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
