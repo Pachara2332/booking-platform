@@ -75,6 +75,7 @@ export const staffSchema = z.object({
 export const serviceSchema = z
   .object({
     name: text(80),
+    category: z.preprocess((value) => value ?? "", optionalText(60)),
     description: optionalText(300),
     durationMin: intIn(5, 600),
     price: baht,

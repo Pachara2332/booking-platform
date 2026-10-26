@@ -18,6 +18,13 @@ describe("validation", () => {
     expect(serviceSchema.safeParse({ name: "", durationMin: "1", price: "-1", deposit: "0" }).success).toBe(false);
   });
 
+  it("normalizes optional service categories and limits their length", () => {
+    const base = { name: "ตัดผม", description: "", durationMin: "60", price: "250", deposit: "0" };
+    expect(serviceSchema.parse({ ...base, category: " ตัดผมชาย " }).category).toBe("ตัดผมชาย");
+    expect(serviceSchema.parse(base).category).toBeNull();
+    expect(serviceSchema.safeParse({ ...base, category: "x".repeat(61) }).success).toBe(false);
+  });
+
   it("validates promptpay ids", () => {
     const base = { name: "ร้าน", address: "", phone: "", cancelBeforeHours: "2", holdMinutes: "15", slotStepMin: "30", bookingLeadMin: "30", bookingDaysAhead: "30", maxActivePerCustomer: "3" };
     expect(shopInfoSchema.parse({ ...base, promptpayId: "081-234-5678" }).promptpayId).toBe("0812345678");

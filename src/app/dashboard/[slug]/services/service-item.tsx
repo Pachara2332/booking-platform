@@ -9,6 +9,7 @@ import { ServiceForm } from "../forms";
 type Service = {
   id: string;
   name: string;
+  category: string | null;
   description: string | null;
   duration_min: number;
   price_satang: number;
@@ -26,7 +27,7 @@ export function ServiceItem({ slug, allStaff, service }: { slug: string; allStaf
         <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <span className="min-w-0">
             <span className="block truncate text-lg font-semibold text-zinc-900">{service.name}</span>
-            <span className="block text-base text-zinc-600">{service.duration_min} นาที · ฿{(service.price_satang / 100).toLocaleString("th-TH")} · {service.active ? "เปิดรับจอง" : "ปิดรับจอง"}</span>
+            <span className="block text-base text-zinc-600">{service.category ? `${service.category} · ` : ""}{service.duration_min} นาที · ฿{(service.price_satang / 100).toLocaleString("th-TH")} · {service.active ? "เปิดรับจอง" : "ปิดรับจอง"}</span>
           </span>
           <span className="shrink-0 rounded-lg bg-zinc-100 px-3 py-2 text-sm font-semibold text-zinc-700">แก้ไข</span>
         </summary>

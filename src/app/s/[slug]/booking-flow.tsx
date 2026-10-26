@@ -7,10 +7,11 @@ import { BottomBar, Chip, Choice, ContactFields, PrimaryButton } from "@/compone
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
+import { groupServicesByCategory } from "@/lib/service-categories";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
-type Service = { id: string; name: string; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
+type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
@@ -80,6 +81,7 @@ export function BookingFlow({
   const [pending, start] = useTransition();
 
   const service = services.find((s) => s.id === serviceId);
+  const serviceGroups = groupServicesByCategory(services);
   const stylist = staff.find((s) => s.id === staffId);
   const bookedStylist = staff.find((s) => s.id === booked?.staffId);
   const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
@@ -235,29 +237,34 @@ export function BookingFlow({
 
       {step === 0 && (
         <div className="grid gap-3">
-          {services.map((s) => (
-            <Choice
-              key={s.id}
-              selected={s.id === serviceId}
-              onClick={() => {
-                if (serviceId !== s.id) {
-                  setCustomerRequest("");
-                  setReferencePhotoPreview(null);
-                  setPhotoError(undefined);
-                  setNextSlotState("idle");
-                }
-                setServiceId(s.id);
-                if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
-                setStartsAt(null);
-              }}
-              aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
-            >
-              <div className="font-semibold">{s.name}</div>
-              <div className="text-base text-zinc-500">
-                {s.description ? `${s.description} · ` : ""}
-                {s.duration_min} นาที
-              </div>
-            </Choice>
+          {serviceGroups.map((group) => (
+            <section key={group.category} className="grid gap-2" aria-label={group.category}>
+              <h2 className="text-lg font-semibold">{group.category}</h2>
+              {group.services.map((s) => (
+                <Choice
+                  key={s.id}
+                  selected={s.id === serviceId}
+                  onClick={() => {
+                    if (serviceId !== s.id) {
+                      setCustomerRequest("");
+                      setReferencePhotoPreview(null);
+                      setPhotoError(undefined);
+                      setNextSlotState("idle");
+                    }
+                    setServiceId(s.id);
+                    if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
+                    setStartsAt(null);
+                  }}
+                  aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
+                >
+                  <div className="font-semibold">{s.name}</div>
+                  <div className="text-base text-zinc-500">
+                    {s.description ? `${s.description} · ` : ""}
+                    {s.duration_min} นาที
+                  </div>
+                </Choice>
+              ))}
+            </section>
           ))}
           {!services.length && <p className="text-zinc-500">ร้านยังไม่เปิดรับจองออนไลน์</p>}
           {service && (

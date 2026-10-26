@@ -259,6 +259,7 @@ export function ServiceForm({
   service?: {
     id: string;
     name: string;
+    category: string | null;
     description: string | null;
     duration_min: number;
     price_satang: number;
@@ -276,6 +277,9 @@ export function ServiceForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="ชื่อบริการ" name="name" error={state.errors?.name}>
           <input name="name" defaultValue={service?.name} required className={inputClass} />
+        </Field>
+        <Field label="หมวดบริการ (ไม่บังคับ)" name="category" error={state.errors?.category} hint="เช่น ตัดผม ทำสี หรือทรีตเมนต์">
+          <input name="category" defaultValue={service?.category ?? ""} maxLength={60} className={inputClass} />
         </Field>
         <Field label="ระยะเวลา (นาที)" name="durationMin" error={state.errors?.durationMin}>
           <input name="durationMin" type="number" min={5} max={600} step={5} defaultValue={service?.duration_min ?? 60} className={inputClass} />
