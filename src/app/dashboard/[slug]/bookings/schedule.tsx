@@ -226,7 +226,7 @@ export function Schedule({
             key={s}
             type="button"
             disabled={pending}
-            className={`rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
+            className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
             onClick={() => act(() => setBookingStatus(slug, current.id, s), s === "cancelled" ? () => setSelected(null) : undefined)}
           >
             {label}
@@ -237,19 +237,19 @@ export function Schedule({
         <div className="grid gap-3 border-t border-zinc-200 pt-3">
           <h4 className="font-semibold">เลื่อนนัด</h4>
           <label className="grid gap-1 text-sm">ช่าง
-            <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
+            <select className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
               <option value="">เลือกช่าง</option>
               {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
           <label className="grid gap-1 text-sm">วันที่ใหม่
-            <input type="date" min={today} max={maxBookingDate} className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
+            <input type="date" min={today} max={maxBookingDate} className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
           </label>
           {moveSlots === null ? (
             <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
           ) : moveSlots.length ? (
             <label className="grid gap-1 text-sm">เวลาใหม่
-              <select className="w-full rounded-xl border border-zinc-300 px-3 py-2" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
+              <select className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
                 <option value="">เลือกเวลา</option>
                 {moveSlots.map((slot) => <option key={slot} value={slot}>{formatTime(slot, timeZone)}</option>)}
               </select>
@@ -260,7 +260,7 @@ export function Schedule({
           <button
             type="button"
             disabled={pending || !moveStaffId || !moveSlot}
-            className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="min-h-11 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             onClick={() => act(() => rescheduleBookingByShop(slug, current.id, moveStaffId, moveSlot), () => setMoveSlot(""))}
           >
             บันทึกการเลื่อนนัด
@@ -299,13 +299,13 @@ export function Schedule({
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`?date=${shift(-1)}`} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">‹</Link>
+        <Link href={`?date=${shift(-1)}`} aria-label="วันก่อนหน้า" className="grid size-11 place-items-center rounded-full bg-white text-lg shadow-sm">‹</Link>
         <span className="font-semibold">{date === today ? "วันนี้ · " : ""}{formatDate(date, timeZone)}</span>
-        <Link href={`?date=${shift(1)}`} className="rounded-full bg-white px-3 py-1.5 text-sm shadow-sm">›</Link>
-        {date !== today && <Link href="?" className="text-sm underline">กลับวันนี้</Link>}
+        <Link href={`?date=${shift(1)}`} aria-label="วันถัดไป" className="grid size-11 place-items-center rounded-full bg-white text-lg shadow-sm">›</Link>
+        {date !== today && <Link href="?" className="inline-flex min-h-11 items-center px-2 text-sm underline">กลับวันนี้</Link>}
         <span className="flex-1" />
         <span className="text-sm text-zinc-500">{bookings.length} นัด</span>
-        <button type="button" className="rounded-xl bg-zinc-900 px-3 py-1.5 text-sm font-semibold text-white" onClick={() => { setWalkin(true); setSelected(null); }}>
+        <button type="button" className="min-h-11 rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white" onClick={() => { setWalkin(true); setSelected(null); }}>
           + walk-in
         </button>
       </div>
@@ -457,7 +457,7 @@ function WalkinForm({
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const [time, setTime] = useState(formatTime(new Date(Math.ceil(now.getTime() / 900000) * 900000).toISOString(), timeZone));
   const [name, setName] = useState("");
-  const input = "w-full rounded-xl border border-zinc-300 px-3 py-2";
+  const input = "min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base";
   return (
     <form
       className="grid gap-3"
@@ -484,8 +484,8 @@ function WalkinForm({
         <input className={input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="flex gap-2">
-        <button disabled={pending || !staffId || !serviceId} className="rounded-xl bg-zinc-900 px-4 py-2 font-semibold text-white disabled:opacity-50">เพิ่มลงตาราง</button>
-        <button type="button" className="rounded-xl border border-zinc-300 px-4 py-2" onClick={onCancel}>ยกเลิก</button>
+        <button disabled={pending || !staffId || !serviceId} className="min-h-11 rounded-xl bg-zinc-900 px-4 font-semibold text-white disabled:opacity-50">เพิ่มลงตาราง</button>
+        <button type="button" className="min-h-11 rounded-xl border border-zinc-300 px-4" onClick={onCancel}>ยกเลิก</button>
       </div>
     </form>
   );
