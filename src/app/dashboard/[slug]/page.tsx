@@ -4,7 +4,9 @@ import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { redirect } from "next/navigation";
 import { addDays, localDate } from "@/lib/shop-public";
 import { zonedTime } from "@/lib/booking/availability";
+import { dashboardDateRange } from "@/lib/dashboard-period";
 import { formatDate, formatTime } from "@/lib/format";
+import { ShopMetrics } from "./metrics";
 
 const BOOKING_STATUS: Record<string, string> = {
   pending_payment: "รอมัดจำ",
@@ -14,6 +16,7 @@ const BOOKING_STATUS: Record<string, string> = {
 
 export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const { slug } = await props.params;
+  const search = await props.searchParams;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") redirect(`/dashboard/${slug}/kitchen`);
   if (role !== "owner") redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
@@ -33,6 +36,18 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   if (!readiness.ready) redirect(`/dashboard/${slug}/setup`);
 
   const today = localDate(new Date(), shop.timezone);
+  const requestedPeriod = search.period;
+  const period = requestedPeriod === "week" || requestedPeriod === "month" || requestedPeriod === "year" ? requestedPeriod : "day";
+  const range = dashboardDateRange(today, period);
+  const metricStart = zonedTime(range.start, "00:00", shop.timezone).toISOString();
+  const metricEnd = zonedTime(range.end, "00:00", shop.timezone).toISOString();
+  const { data: metrics, error: metricsError } = await supabase.rpc("shop_payment_metrics", { p_shop: shop.id, p_start: metricStart, p_end: metricEnd }).single<{
+    confirmed_satang: number;
+    pending_satang: number;
+    pending_count: number;
+    customer_count: number;
+  }>();
+  if (metricsError) throw metricsError;
   const start = zonedTime(today, "00:00", shop.timezone).toISOString();
   const end = zonedTime(addDays(today, 1), "00:00", shop.timezone).toISOString();
   const now = new Date().toISOString();
@@ -62,6 +77,15 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
         <h1 className="text-2xl font-bold sm:text-3xl">สวัสดี, {shop.name}</h1>
         <p className="text-base text-zinc-600">{formatDate(today, shop.timezone)} · งานที่ต้องดูวันนี้</p>
       </header>
+
+      <ShopMetrics
+        slug={slug}
+        period={period}
+        confirmedSatang={metrics?.confirmed_satang ?? 0}
+        pendingSatang={metrics?.pending_satang ?? 0}
+        pendingCount={metrics?.pending_count ?? 0}
+        customerCount={metrics?.customer_count ?? 0}
+      />
 
       <section className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_2fr] sm:p-5" aria-label="นัดหมายวันนี้">
         <div className="grid content-start gap-1 rounded-xl bg-zinc-50 p-4">

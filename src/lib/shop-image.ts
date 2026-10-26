@@ -1,4 +1,4 @@
-type ShopImageKind = "logo" | "banner";
+type ShopImageKind = "logo" | "banner" | "paymentQr";
 type ShopImageResult = { file?: File; error?: string };
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -9,7 +9,7 @@ export async function validateShopImage(value: FormDataEntryValue | null, kind: 
   if (!value.size) return {};
   if (!imageTypes.includes(value.type)) return { error: "ใช้ไฟล์ JPG, PNG หรือ WebP เท่านั้น" };
   if (value.size > (kind === "logo" ? 2_097_152 : 1_048_576)) {
-    return { error: kind === "logo" ? "รูปโลโก้ต้องมีขนาดไม่เกิน 2 MB" : "รูปปกต้องมีขนาดไม่เกิน 1 MB" };
+    return { error: kind === "logo" ? "รูปโลโก้ต้องมีขนาดไม่เกิน 2 MB" : kind === "paymentQr" ? "รูป QR รับเงินต้องมีขนาดไม่เกิน 1 MB" : "รูปปกต้องมีขนาดไม่เกิน 1 MB" };
   }
 
   const bytes = new Uint8Array(await value.slice(0, 12).arrayBuffer());

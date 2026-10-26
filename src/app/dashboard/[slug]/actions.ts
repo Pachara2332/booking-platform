@@ -6,7 +6,6 @@ import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
-import { slipProviderReady } from "@/lib/slip/provider";
 import {
   fieldErrors,
   liffSettingsSchema,
@@ -41,8 +40,8 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
   if (denied) return denied;
   const parsed = shopInfoSchema.safeParse(fields(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  if (parsed.data.depositsEnabled && !access.shop.deposits_enabled && !await slipProviderReady(access.shop.id)) {
-    return { message: "ตั้งค่า EasySlip และบัญชีรับเงินให้ผ่านก่อนเปิดรับมัดจำ" };
+  if (parsed.data.depositsEnabled && !parsed.data.promptpayId && !access.shop.payment_qr_path) {
+    return { errors: { promptpayId: "กรอกพร้อมเพย์หรืออัปโหลด QR รับเงินก่อนเปิดรับชำระ" } };
   }
   const { error } = await access.supabase
     .from("shops")
@@ -137,6 +136,43 @@ export async function removeShopBanner(_: ActionState, formData: FormData): Prom
   revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
   revalidatePath(`/s/${access.shop.slug}`);
   return { ok: true, message: removeError ? "ปิดการแสดงภาพปกแล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "ลบภาพปกร้านแล้ว" };
+}
+
+export async function uploadShopPaymentQr(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const checked = await validateShopImage(formData.get("paymentQr"), "paymentQr");
+  if (checked.error) return { errors: { paymentQr: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { paymentQr: "เลือกรูป QR รับเงินก่อน" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("shop-payment-qrs");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false });
+  if (uploadError) return { message: "อัปโหลด QR รับเงินไม่สำเร็จ" };
+  const { error } = await access.supabase.from("shops").update({ payment_qr_path: path }).eq("id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (access.shop.payment_qr_path) await storage.remove([access.shop.payment_qr_path]);
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: "อัปเดต QR รับเงินแล้ว" };
+}
+
+export async function removeShopPaymentQr(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  if (access.shop.deposits_enabled && !access.shop.promptpay_id) return { message: "เพิ่มพร้อมเพย์หรือปิดรับชำระก่อนเอา QR นี้ออก" };
+  const { error } = await access.supabase.from("shops").update({ payment_qr_path: null }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = access.shop.payment_qr_path
+    ? await access.supabase.storage.from("shop-payment-qrs").remove([access.shop.payment_qr_path])
+    : { error: null };
+  revalidatePath(`/dashboard/${access.shop.slug}`, "layout");
+  revalidatePath(`/s/${access.shop.slug}`);
+  return { ok: true, message: removeError ? "ปิดการแสดง QR แล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "เอา QR รับเงินออกแล้ว" };
 }
 
 export async function updateLiffSettings(_: ActionState, formData: FormData): Promise<ActionState> {

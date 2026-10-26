@@ -5,6 +5,8 @@ import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
 import { dbErrorMessage } from "@/lib/action";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { parseBahtToSatang } from "@/lib/money";
 
 const uuid = z.string().uuid();
 
@@ -29,6 +31,36 @@ export async function markRefunded(slug: string, paymentId: string): Promise<{ o
     .eq("status", "refund_pending");
   if (error) return { ok: false, message: dbErrorMessage(error) };
   if (!count) return { ok: false, message: "รายการนี้ไม่ได้อยู่ในสถานะรอคืนเงิน" };
+  revalidatePath(`/dashboard/${slug}/payments`);
+  return { ok: true };
+}
+
+export async function confirmSlipReview(slug: string, paymentId: string, amount: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { shop, role, user } = await getShopAccess(slug);
+  if (!canManageShop(role) || !uuid.safeParse(paymentId).success) return { ok: false, message: "ไม่มีสิทธิ์จัดการรายการนี้" };
+  const paidSatang = parseBahtToSatang(amount) ?? 0;
+  if (!paidSatang) return { ok: false, message: "กรอกยอดเงินที่ตรวจจากบัญชีแล้ว" };
+  const { error } = await supabaseAdmin().rpc("confirm_slip_review", {
+    p_shop: shop.id,
+    p_payment: paymentId,
+    p_actor: user.id,
+    p_paid_satang: paidSatang,
+  });
+  if (error) return { ok: false, message: dbErrorMessage(error) };
+  revalidatePath(`/dashboard/${slug}/payments`);
+  revalidatePath(`/dashboard/${slug}`);
+  return { ok: true };
+}
+
+export async function rejectSlipReview(slug: string, paymentId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { shop, role, user } = await getShopAccess(slug);
+  if (!canManageShop(role) || !uuid.safeParse(paymentId).success) return { ok: false, message: "ไม่มีสิทธิ์จัดการรายการนี้" };
+  const { error } = await supabaseAdmin().rpc("reject_slip_review", {
+    p_shop: shop.id,
+    p_payment: paymentId,
+    p_actor: user.id,
+  });
+  if (error) return { ok: false, message: dbErrorMessage(error) };
   revalidatePath(`/dashboard/${slug}/payments`);
   return { ok: true };
 }

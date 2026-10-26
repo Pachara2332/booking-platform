@@ -25,8 +25,8 @@ beforeAll(async () => {
     [SALON, customerId, staffId, serviceId],
   )).rows[0].id;
   await db.query(
-    `insert into payments (shop_id, booking_id, expected_satang, paid_satang, status, slip_path, provider_response)
-     values ($1, $2, 5000, 5000, 'verified', 'private/slip.jpg', '{"private":"provider-secret"}')`,
+    `insert into payments (shop_id, booking_id, expected_satang, paid_satang, purpose, status, slip_path, provider_response)
+     values ($1, $2, 5000, 5000, 'deposit', 'verified', 'private/slip.jpg', '{"private":"provider-secret"}')`,
     [SALON, bookingId],
   );
   await db.query(

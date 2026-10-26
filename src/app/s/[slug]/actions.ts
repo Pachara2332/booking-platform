@@ -189,6 +189,21 @@ export async function cancelBooking(slug: string, bookingId: string): Promise<Re
   return { ok: true, data: undefined };
 }
 
+export async function confirmServiceCompleted(slug: string, bookingId: string): Promise<Result> {
+  const shop = await shopOf(slug, "booking");
+  const customer = shop && (await findCustomer(shop.id));
+  if (!shop || !customer || !uuid.safeParse(bookingId).success) return { ok: false, message: "ไม่พบรายการนัด" };
+  if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED };
+  const { error } = await supabaseAdmin().rpc("customer_complete_booking", {
+    p_booking: bookingId,
+    p_customer: customer.id,
+  });
+  if (error) return { ok: false, message: customerErrorMessage(error) };
+  revalidatePath(`/s/${slug}/me`);
+  revalidatePath(`/dashboard/${slug}/bookings`);
+  return { ok: true, data: undefined };
+}
+
 export async function placeOrder(slug: string, input: unknown): Promise<Result<{ id: string; queueNo: number; status: string }>> {
   const shop = await shopOf(slug, "food");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
