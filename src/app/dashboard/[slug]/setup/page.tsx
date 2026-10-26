@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { Icon } from "@/components/icons";
@@ -25,6 +25,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
     activeStaffIds: (staff ?? []).map((member) => member.id),
     assignments: (assignments ?? []).map((assignment) => ({ serviceId: assignment.service_id, staffId: assignment.staff_id })),
   });
+  if (readiness.ready) redirect(`/dashboard/${slug}`);
   const required = [
     { label: "ตั้งเวลาเปิดร้าน", href: `/dashboard/${slug}/hours`, done: readiness.hasOpeningHours, detail: "ตรวจวันและเวลาที่ร้านรับลูกค้าจริง" },
     { label: "เพิ่มบริการที่รับจอง", href: `/dashboard/${slug}/services`, done: readiness.hasActiveServices, detail: "กำหนดชื่อ ราคา และระยะเวลาของแต่ละบริการ" },
