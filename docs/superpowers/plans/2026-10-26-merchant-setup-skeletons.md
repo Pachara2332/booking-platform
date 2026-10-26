@@ -22,6 +22,8 @@
 - Opening-hours skeleton must show seven weekday rows with two time fields.
 - Reduced-motion behavior must remain inherited from `SkeletonBlock`.
 
+Ruling: Extend loading coverage to the shop profile, LINE, team, slip-provider, and payment routes after finding they still showed the generic form placeholder — this aligns loading feedback with each merchant screen — if the layouts change later, their skeletons may need a matching update.
+
 ---
 
 ### Task 1: Add merchant setup route skeletons
@@ -31,8 +33,13 @@
 - Create: `src/app/dashboard/[slug]/services/loading.tsx`
 - Create: `src/app/dashboard/[slug]/staff/loading.tsx`
 - Create: `src/app/dashboard/[slug]/hours/loading.tsx`
+- Create: `src/app/dashboard/[slug]/settings/loading.tsx`
+- Create: `src/app/dashboard/[slug]/line/loading.tsx`
+- Create: `src/app/dashboard/[slug]/team/loading.tsx`
+- Create: `src/app/dashboard/[slug]/slip-provider/loading.tsx`
+- Create: `src/app/dashboard/[slug]/payments/loading.tsx`
 - Modify: `docs/TESTING.md`
 
 - [x] Match each loading state to the corresponding page structure using existing skeleton primitives.
-- [x] Add responsive manual checks for setup, services, staff, and hours skeletons.
+- [x] Add responsive manual checks for setup and all merchant settings, including payments.
 - [x] Run typecheck, lint, and tests; inspect diff and document browser verification status.
