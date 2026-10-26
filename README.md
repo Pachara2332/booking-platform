@@ -83,6 +83,8 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 ## หมายเหตุ
 
+ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน และ anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ชื่อผู้ควบคุมข้อมูลและอีเมลติดต่อจริงยังต้องกรอกก่อนเผยแพร่ Privacy Notice
+
 - `SLIP_PROVIDER=mock` ใช้ได้เฉพาะ dev — mock ให้ผ่านทุกสลิป (ชื่อไฟล์มีคำว่า `fail` = ยอดไม่ตรง, `wrong` = บัญชีผิด, `old` = สลิปเก่า, `blur` = อ่านไม่ได้, รูปเดิมซ้ำ = สลิปซ้ำ) ใน production ระบบจะไม่ยอมใช้ mock
 - `SLIP_PROVIDER=easyslip` ใช้ EasySlip v2 ตรวจสลิปจริง เจ้าของร้านตั้ง API key ของ branch ที่แยกเฉพาะร้านและเลขบัญชีรับเงินที่ผูกกับพร้อมเพย์ในหน้า `/dashboard/{slug}/slip-provider` โดย branch ต้องมีบัญชีเดียว ระบบเก็บ key ใน Supabase Vault และตรวจบัญชีที่ EasySlip จับคู่ให้ตรงกับบัญชีร้านก่อนยืนยันเงิน หาก EasySlip ขัดข้องจะไม่หักจำนวนครั้งที่ลูกค้าแนบสลิป
 - ควรใช้ Node.js 22 ขึ้นไป (`@supabase/supabase-js` เตือนว่าจะเลิกรองรับ Node 20)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleanupBookingReferencePhotos } from "@/lib/booking/reference-photo-retention";
 import { processLineNotifications, processLineReplies } from "@/lib/line/outbox";
+import { cleanupExpiredSlips } from "@/lib/payments/slip-retention";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export async function GET(request: NextRequest) {
@@ -9,14 +10,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
-    const [notifications, replies, cleanedPhotos] = await Promise.all([
+    const [notifications, replies, cleanedPhotos, cleanedSlips] = await Promise.all([
       processLineNotifications(),
       processLineReplies(),
       cleanupBookingReferencePhotos(),
+      cleanupExpiredSlips(),
     ]);
     const { data: purged, error } = await supabaseAdmin().rpc("purge_line_inbox_messages");
     if (error) throw new Error("unable to purge old LINE messages");
-    return NextResponse.json({ notifications, replies, cleanedPhotos, purged });
+    const { data: anonymized, error: anonymizeError } = await supabaseAdmin().rpc("anonymize_expired_customer_profiles");
+    if (anonymizeError) throw new Error("unable to anonymize expired customer profiles");
+    return NextResponse.json({ notifications, replies, cleanedPhotos, cleanedSlips, purged, anonymized });
   } catch {
     return NextResponse.json({ error: "worker_failed" }, { status: 503 });
   }

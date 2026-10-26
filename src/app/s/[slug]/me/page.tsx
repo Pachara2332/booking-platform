@@ -8,6 +8,7 @@ import { BRAND } from "@/lib/format";
 import { MyBookings, MyOrders } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
+import { DeleteCustomerAccount } from "./delete-account";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -37,6 +38,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
 
 export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const { slug } = await props.params;
+  const searchParams = await props.searchParams;
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
   const customer = await findCustomer(shop.id);
@@ -54,7 +56,8 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
         </Link>
       </header>
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
-      {customer && <CustomerDataExportLink slug={slug} />}
+      {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
+      {searchParams.deleted === "1" && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
     </main>
   );
