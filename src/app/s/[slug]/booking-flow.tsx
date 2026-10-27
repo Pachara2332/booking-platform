@@ -78,6 +78,7 @@ export function BookingFlow({
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [booked, setBooked] = useState<{ id: string; code: string; status: string; staffId: string }>();
+  const [shareMessage, setShareMessage] = useState("");
   const [pending, start] = useTransition();
 
   const service = services.find((s) => s.id === serviceId);
@@ -85,6 +86,8 @@ export function BookingFlow({
   const stylist = staff.find((s) => s.id === staffId);
   const bookedStylist = staff.find((s) => s.id === booked?.staffId);
   const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
+  const visibleStepIndexes = serviceId && eligible.length === 1 ? [0, 2, 3] : [0, 1, 2, 3];
+  const visibleStep = Math.max(visibleStepIndexes.indexOf(step), 0);
   const deposit = depositsEnabled && service ? service.deposit_satang : 0;
 
   const slotKey = `${serviceId}|${staffId}|${date}|${slotAttempt}`;
@@ -164,6 +167,33 @@ export function BookingFlow({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function shareBooking() {
+    if (!booked || !service || !startsAt) return;
+    setShareMessage("");
+    const summary = [
+      `นัดหมาย: ${service.name}`,
+      `ช่าง: ${bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}`,
+      `${formatDate(startsAt, timeZone)} เวลา ${formatTime(startsAt, timeZone)} น.`,
+      `รหัสการจอง ${booked.code}`,
+      `หน้าร้าน: ${window.location.origin}/s/${encodeURIComponent(slug)}`,
+    ].join("\n");
+    try {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "รายละเอียดการจอง", text: summary });
+          setShareMessage("แชร์รายละเอียดนัดแล้ว");
+          return;
+        } catch (error) {
+          if (error && typeof error === "object" && "name" in error && error.name === "AbortError") return;
+        }
+      }
+      await navigator.clipboard.writeText(summary);
+      setShareMessage("คัดลอกรายละเอียดนัดแล้ว");
+    } catch {
+      setShareMessage("แชร์ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    }
+  }
+
   function findNextAvailableSlot() {
     if (!serviceId || !staffId || !date) return;
     setNextSlotState("loading");
@@ -207,6 +237,10 @@ export function BookingFlow({
         </p>
         <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-base shadow-sm">รหัสการจอง {booked.code}</p>
         {deposit > 0 && <p className="text-base text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
+        <button type="button" onClick={shareBooking} className="min-h-12 rounded-xl border border-[var(--brand)] px-5 py-3 font-semibold text-[var(--brand)]">
+          แชร์หรือคัดลอกรายละเอียดนัด
+        </button>
+        <p aria-live="polite" className="text-sm text-zinc-600">{shareMessage}</p>
         <Link href={`/s/${slug}/me`} className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
           ดูนัดของฉัน / เลื่อน / ยกเลิก
         </Link>
@@ -216,18 +250,23 @@ export function BookingFlow({
 
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <p aria-live="polite" className="text-base font-medium text-zinc-700">
+        {visibleStep < visibleStepIndexes.length - 1
+          ? `ขั้นตอนที่ ${visibleStep + 1} จาก ${visibleStepIndexes.length} · เหลืออีก ${visibleStepIndexes.length - visibleStep - 1} ขั้นตอน`
+          : "ขั้นตอนสุดท้าย · ตรวจสอบข้อมูลก่อนยืนยัน"}
+      </p>
       <ol className="flex min-w-0 gap-2 text-sm font-medium text-zinc-500">
-        {STEPS.map((s, i) => (
-          <li key={s} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
-            <span className={`h-1 rounded-full ${i <= step ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
+        {visibleStepIndexes.map((stepIndex, i) => (
+          <li key={STEPS[stepIndex]} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === visibleStep ? "text-zinc-900" : ""}`}>
+            <span className={`h-1 rounded-full ${i <= visibleStep ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
             <button
               type="button"
-              disabled={i >= step}
-              aria-current={i === step ? "step" : undefined}
+              disabled={i >= visibleStep}
+              aria-current={stepIndex === step ? "step" : undefined}
               className="text-left disabled:cursor-default"
-              onClick={() => moveToStep(i)}
+              onClick={() => moveToStep(stepIndex)}
             >
-              {s}
+              {STEPS[stepIndex]}
             </button>
           </li>
         ))}
@@ -252,7 +291,9 @@ export function BookingFlow({
                       setNextSlotState("idle");
                     }
                     setServiceId(s.id);
-                    if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
+                    const eligibleStaff = staff.filter((x) => x.serviceIds.includes(s.id));
+                    if (eligibleStaff.length === 1) setStaffId(eligibleStaff[0].id);
+                    else setStaffId(null);
                     setStartsAt(null);
                   }}
                   aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
@@ -446,7 +487,7 @@ export function BookingFlow({
         {step < 3 ? (
           <PrimaryButton
             disabled={(step === 0 && !serviceId) || (step === 1 && !staffId) || (step === 2 && !startsAt)}
-            onClick={() => { setMessage(undefined); if (step === 2) setNextSlotState("idle"); moveToStep(step + 1); }}
+            onClick={() => { setMessage(undefined); if (step === 2) setNextSlotState("idle"); moveToStep(visibleStepIndexes[visibleStep + 1] ?? step + 1); }}
           >
             ถัดไป
           </PrimaryButton>

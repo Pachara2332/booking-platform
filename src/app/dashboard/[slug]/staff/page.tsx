@@ -3,23 +3,42 @@ import { getShopAccess } from "@/lib/auth";
 import { StaffForm } from "../forms";
 import { OwnerOnly } from "../owner-only";
 import { StaffHoursForm } from "./staff-hours-form";
+import { OwnerBarberProfile } from "./owner-barber-profile";
 import { canManageShop } from "@/lib/shop-access";
+import Link from "next/link";
 
 export default async function StaffPage(props: PageProps<"/dashboard/[slug]/staff">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") notFound();
   if (!canManageShop(role)) return <OwnerOnly />;
-  const [{ data }, { data: hours }, { data: shopHours }] = await Promise.all([
+  const [{ data }, { data: hours }, { data: shopHours }, { data: services }, { data: assignments }] = await Promise.all([
     supabase.from("staff").select("id, name, title, active, weekly_hours_enabled").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff_weekly_hours").select("staff_id, weekday, opens, closes").eq("shop_id", shop.id),
     supabase.from("opening_hours").select("weekday, opens, closes").eq("shop_id", shop.id),
+    supabase.from("services").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
+    supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
   ]);
+  const hasOwnerProfile = (data ?? []).some((staff) => staff.title === "เจ้าของร้าน · ช่าง");
+  const ownerProfile = (data ?? []).find((staff) => staff.title === "เจ้าของร้าน · ช่าง");
+  const ownerServiceIds = new Set((assignments ?? []).filter((assignment) => assignment.staff_id === ownerProfile?.id).map((assignment) => assignment.service_id));
   return (
     <div className="grid gap-4">
+      {!hasOwnerProfile && (services?.length ? (
+          <OwnerBarberProfile slug={slug} services={services} />
+      ) : (
+        <section className="grid gap-2 rounded-2xl border-2 border-brand/20 bg-white p-5 shadow-sm">
+          <h2 className="text-xl font-bold">เจ้าของรับงานเองด้วย?</h2>
+          <p className="text-base text-zinc-600">เพิ่มบริการก่อน แล้วจึงสร้างโปรไฟล์ช่างของคุณพร้อมเลือกบริการที่รับทำได้ในครั้งเดียว</p>
+          <Link href={`/dashboard/${slug}/services`} className="min-h-12 w-fit rounded-xl bg-brand px-5 py-3 font-semibold text-white">ไปเพิ่มบริการ</Link>
+        </section>
+      ))}
       {(data ?? []).map((s) => (
         <div key={s.id} className="grid gap-3">
-          <StaffForm slug={slug} staff={s} />
+          <StaffForm slug={slug} staff={s} ownerProfile={s.title === "เจ้าของร้าน · ช่าง"} />
+          {s.title === "เจ้าของร้าน · ช่าง" && services?.length ? (
+            <OwnerBarberProfile slug={slug} services={services} staffId={s.id} selectedServiceIds={[...ownerServiceIds]} />
+          ) : null}
           <details className="rounded-xl border border-zinc-200 bg-white shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 font-medium marker:hidden [&::-webkit-details-marker]:hidden">
               <span>ตารางเวร</span>

@@ -31,7 +31,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
     { label: "ใส่ที่อยู่หรือเบอร์ติดต่อร้าน", href: `/dashboard/${slug}/settings`, done: readiness.hasShopContact, detail: "ช่วยให้ลูกค้ารู้ว่าจะเดินทางมาร้านหรือติดต่อร้านได้อย่างไร" },
     { label: "ตรวจเวลาเปิดร้าน", href: `/dashboard/${slug}/hours`, done: readiness.hasOpeningHours, detail: "ระบบใส่เวลาเริ่มต้นให้แล้ว ปรับเฉพาะวันที่ร้านเปิดไม่ตรงกับเวลานี้" },
     { label: "เพิ่มบริการที่รับจอง", href: `/dashboard/${slug}/services`, done: readiness.hasActiveServices, detail: "กำหนดชื่อ ราคา และระยะเวลาของแต่ละบริการ" },
-    { label: "เพิ่มช่างที่รับงาน", href: `/dashboard/${slug}/staff`, done: readiness.hasActiveStaff, detail: "เพิ่มช่าง แล้วเลือกวันที่และเวลาทำงาน" },
+    { label: "เพิ่มช่างที่รับงาน", href: `/dashboard/${slug}/staff`, done: readiness.hasActiveStaff, detail: "เพิ่มทีมงาน หรือสร้างโปรไฟล์เจ้าของที่รับงานเองโดยไม่ต้องสร้างบัญชีเพิ่ม" },
     {
       label: "จับคู่บริการกับช่าง",
       href: `/dashboard/${slug}/services`,
@@ -40,6 +40,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
     },
   ];
   const completedCount = required.filter((item) => item.done).length;
+  const nextStep = required.find((item) => !item.done);
 
   return (
     <div className="grid gap-5">
@@ -68,6 +69,12 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
             </Link>
           ))}
         </div>
+        {nextStep && (
+          <Link href={nextStep.href} className="flex min-h-14 items-center justify-between gap-3 rounded-xl bg-brand px-4 py-3 font-semibold text-white">
+            <span>ทำต่อ: {nextStep.label}</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
         <p className="text-sm leading-6 text-zinc-500">เลือกวันและเวลาที่ร้านรับลูกค้าจริงก่อนแชร์ลิงก์จอง เพื่อป้องกันลูกค้าจองนอกเวลาทำการ</p>
         <ShareBookingLink slug={slug} shopName={shop.name} ready={completedCount === required.length} />
       </section>

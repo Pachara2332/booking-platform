@@ -14,7 +14,7 @@ vi.mock("@/lib/shop-image", () => ({ validateShopImage: vi.fn() }));
 vi.mock("@/lib/shop-access", () => ({ canManageShop: () => true }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { deleteService, removeShopPaymentQr, updateShopInfo, uploadShopPaymentQr } from "./actions";
+import { deleteService, removeShopPaymentQr, saveOwnerBarberServices, updateShopInfo, uploadShopPaymentQr } from "./actions";
 import { validateShopImage } from "@/lib/shop-image";
 
 function supabase() {
@@ -180,5 +180,25 @@ describe("deleteService", () => {
 
     expect(state.update).toHaveBeenCalledWith({ active: false });
     expect(result).toEqual({ ok: true, message: "นำบริการออกจากรายการจองแล้ว โดยเก็บประวัติการนัดเดิมไว้" });
+  });
+});
+
+describe("saveOwnerBarberServices", () => {
+  it("requires at least one service before creating an owner barber profile", async () => {
+    const from = vi.fn();
+    state.getShopAccess.mockResolvedValueOnce({
+      role: "owner",
+      shop: { id: "shop-1", slug: "sample-shop", type: "barber" },
+      supabase: { from },
+    });
+    const formData = new FormData();
+    formData.set("slug", "sample-shop");
+    formData.set("name", "เจ้าของร้าน");
+    formData.set("active", "true");
+
+    const result = await saveOwnerBarberServices({}, formData);
+
+    expect(result.message).toContain("อย่างน้อยหนึ่งรายการ");
+    expect(from).not.toHaveBeenCalled();
   });
 });
