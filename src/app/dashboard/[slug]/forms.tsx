@@ -256,7 +256,7 @@ export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "
   );
 }
 
-export function StaffForm({ slug, staff }: { slug: string; staff?: { id: string; name: string; title: string | null; active: boolean } }) {
+export function StaffForm({ slug, staff, ownerProfile = false }: { slug: string; staff?: { id: string; name: string; title: string | null; active: boolean }; ownerProfile?: boolean }) {
   const [state, action] = useForm(saveStaff);
   return (
     <form action={action} className={card}>
@@ -266,9 +266,17 @@ export function StaffForm({ slug, staff }: { slug: string; staff?: { id: string;
         <Field label="ชื่อช่าง" name="name" error={state.errors?.name}>
           <input name="name" defaultValue={staff?.name} required className={inputClass} />
         </Field>
-        <Field label="ความถนัด" name="title" error={state.errors?.title}>
-          <input name="title" defaultValue={staff?.title ?? ""} placeholder="เช่น ถนัดทำสี" className={inputClass} />
-        </Field>
+        {ownerProfile ? (
+          <div className="grid content-start gap-1">
+            <input type="hidden" name="title" value="เจ้าของร้าน · ช่าง" />
+            <span className="text-base font-medium text-zinc-800">บทบาท</span>
+            <p className="text-base text-zinc-600">เจ้าของร้าน · ช่าง</p>
+          </div>
+        ) : (
+          <Field label="ความถนัด" name="title" error={state.errors?.title}>
+            <input name="title" defaultValue={staff?.title ?? ""} placeholder="เช่น ถนัดทำสี" className={inputClass} />
+          </Field>
+        )}
       </div>
       <Check name="active" label="รับคิว" defaultChecked={staff?.active ?? true} />
       <Footer state={state} label={staff ? "บันทึก" : "เพิ่มช่าง"} />

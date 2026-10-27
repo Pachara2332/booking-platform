@@ -43,7 +43,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
 
   return (
     <div data-merchant-ui className="flex min-h-dvh w-full flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r border-zinc-200 bg-white p-4 lg:flex">
         <Link href={isPlatformAdmin ? "/admin" : "/dashboard"}><BrandMark /></Link>
         <div className="rounded-xl bg-zinc-50 p-3">
           <p className="truncate font-semibold">{shop.name}</p>
