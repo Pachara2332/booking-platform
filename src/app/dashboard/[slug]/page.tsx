@@ -91,6 +91,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
 
       <ShopMetrics
         slug={slug}
+        basePath={`/dashboard/${slug}`}
         period={period}
         confirmedSatang={metrics?.confirmed_satang ?? 0}
         pendingSatang={metrics?.pending_satang ?? 0}
