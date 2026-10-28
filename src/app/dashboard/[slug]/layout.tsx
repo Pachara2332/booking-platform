@@ -29,6 +29,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
         ]
       : [
+          ...(role === "owner" ? [{ href: base, label: "ภาพรวมร้าน", icon: "store" as const, group: daily }] : []),
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
           { href: `${base}/inbox`, label: "แชท LINE", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },

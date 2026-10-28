@@ -73,6 +73,7 @@ export function BookingFlow({
   const [referencePhoto, setReferencePhoto] = useState<File | null>(null);
   const [referencePhotoUrl, setReferencePhotoUrl] = useState<string>();
   const referencePhotoUrlRef = useRef<string | undefined>(undefined);
+  const referencePhotoInputRef = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState<string>();
   const [photoPending, setPhotoPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>();
@@ -129,6 +130,7 @@ export function BookingFlow({
 
   function setReferencePhotoPreview(file: File | null) {
     if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
+    if (!file && referencePhotoInputRef.current) referencePhotoInputRef.current.value = "";
     const url = file ? URL.createObjectURL(file) : undefined;
     referencePhotoUrlRef.current = url;
     setReferencePhotoUrl(url);
@@ -328,6 +330,7 @@ export function BookingFlow({
                   <label htmlFor="reference-photo" className="text-base font-semibold">แนบรูปทรงผมที่ชอบ (ไม่บังคับ)</label>
                   <input
                     id="reference-photo"
+                    ref={referencePhotoInputRef}
                     type="file"
                     accept="image/*"
                     disabled={photoPending}
@@ -448,10 +451,11 @@ export function BookingFlow({
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
+            <div className="flex justify-between"><span className="text-zinc-500">ราคาบริการ</span><b>{formatBaht(service.price_satang)}</b></div>
             {deposit > 0 && (
-              <div className="flex justify-between"><span className="text-zinc-500">มัดจำผ่านพร้อมเพย์</span><b>{formatBaht(deposit)}</b></div>
+              <div className="flex justify-between"><span className="text-zinc-500">มัดจำชำระออนไลน์</span><b>{formatBaht(deposit)}</b></div>
             )}
-            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "คงเหลือจ่ายที่ร้าน" : "ชำระที่ร้าน"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
+            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "ยอดคงเหลือหลังมัดจำ" : "ชำระหลังรับบริการ"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
           {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
             <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
@@ -468,7 +472,7 @@ export function BookingFlow({
 
       <BottomBar>
         {step > 0 && (
-          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(step - 1)}>
+          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(visibleStepIndexes[visibleStep - 1] ?? 0)}>
             ย้อนกลับ
           </button>
         )}
@@ -480,7 +484,7 @@ export function BookingFlow({
             <p className="text-[11px] leading-4 font-medium text-zinc-800">
               {deposit > 0
                 ? `รวม ${formatBaht(service.price_satang)} · มัดจำ ${formatBaht(deposit)} · เหลือ ${formatBaht(service.price_satang - deposit)}`
-                : `ชำระที่ร้าน ${formatBaht(service.price_satang)}`}
+                : `ชำระหลังรับบริการ ${formatBaht(service.price_satang)}`}
             </p>
           )}
         </div>
