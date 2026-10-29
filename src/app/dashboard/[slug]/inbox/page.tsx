@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { LineInbox } from "./view";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getLineProfile } from "@/lib/line/profile";
 
 export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/inbox">) {
   const { slug } = await props.params;
@@ -13,6 +15,16 @@ export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/
     .order("last_message_at", { ascending: false })
     .limit(100);
   const rows = conversations ?? [];
+  const { data: token } = rows.length ? await supabaseAdmin().rpc("line_delivery_token", { p_shop: shop.id }) : { data: null };
+  const profiles: Record<string, { displayName: string; pictureUrl: string | null }> = {};
+  if (typeof token === "string" && token) {
+    const signal = AbortSignal.timeout(3500);
+    for (let i = 0; i < rows.length && !signal.aborted; i += 10) {
+      const batch = rows.slice(i, i + 10);
+      const results = await Promise.all(batch.map((row) => getLineProfile(token, row.line_user_id, signal)));
+      batch.forEach((row, index) => { if (results[index]) profiles[row.line_user_id] = results[index]; });
+    }
+  }
   const userIds = rows.map((row) => row.line_user_id);
   const { data: customers } = userIds.length
     ? await supabase.from("customers").select("line_user_id, display_name").eq("shop_id", shop.id).in("line_user_id", userIds)
@@ -32,6 +44,7 @@ export default async function LineInboxPage(props: PageProps<"/dashboard/[slug]/
     shopId={shop.id}
     conversations={rows}
     customerNames={Object.fromEntries((customers ?? []).map((customer) => [customer.line_user_id, customer.display_name]))}
+    profiles={profiles}
     selected={selected}
     messages={(messages ?? []).slice().reverse()}
     canReply={replyAllowed === true}

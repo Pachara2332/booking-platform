@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
@@ -33,11 +34,12 @@ function timeLabel(value: string) {
   return new Intl.DateTimeFormat("th-TH", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 }
 
-export function LineInbox({ slug, shopId, conversations, customerNames, selected, messages, canReply }: {
+export function LineInbox({ slug, shopId, conversations, customerNames, profiles, selected, messages, canReply }: {
   slug: string;
   shopId: string;
   conversations: Conversation[];
   customerNames: Record<string, string | null>;
+  profiles: Record<string, { displayName: string; pictureUrl: string | null }>;
   selected: Conversation | null;
   messages: Message[];
   canReply: boolean;
@@ -53,7 +55,7 @@ export function LineInbox({ slug, shopId, conversations, customerNames, selected
     return () => { void client.removeChannel(channel); };
   }, [router, shopId]);
 
-  const name = selected ? customerNames[selected.line_user_id] || "ลูกค้า LINE" : "";
+  const name = selected ? profiles[selected.line_user_id]?.displayName || customerNames[selected.line_user_id] || "ลูกค้า LINE" : "";
   return <section className="grid gap-3">
     <header className="grid gap-1">
       <h1 className="text-2xl font-bold">แชท LINE</h1>
@@ -66,10 +68,11 @@ export function LineInbox({ slug, shopId, conversations, customerNames, selected
     ) : <div className="grid min-h-[65dvh] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm lg:grid-cols-[20rem_minmax(0,1fr)]">
       <aside className={`max-h-[65dvh] overflow-y-auto border-b border-zinc-200 lg:border-b-0 lg:border-r ${selected ? "hidden lg:block" : "block"}`} aria-label="รายการแชท">
         {conversations.map((conversation) => {
-          const label = customerNames[conversation.line_user_id] || "ลูกค้า LINE";
+          const label = profiles[conversation.line_user_id]?.displayName || customerNames[conversation.line_user_id] || "ลูกค้า LINE";
+          const picture = profiles[conversation.line_user_id]?.pictureUrl;
           const active = selected?.id === conversation.id;
           return <Link key={conversation.id} href={`/dashboard/${slug}/inbox?conversation=${conversation.id}`} aria-current={active ? "page" : undefined} className={`grid min-h-20 gap-1 border-b border-zinc-100 px-4 py-3 ${active ? "bg-brand-soft" : "hover:bg-zinc-50"}`}>
-            <span className="flex items-center justify-between gap-2"><span className="truncate text-base font-semibold text-zinc-900">{label}</span><time className="shrink-0 text-sm text-zinc-500">{timeLabel(conversation.last_message_at)}</time></span>
+            <span className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2">{picture ? <Image src={picture} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 rounded-full object-cover" /> : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-500">●</span>}<span className="truncate text-base font-semibold text-zinc-900">{label}</span></span><time className="shrink-0 text-sm text-zinc-500">{timeLabel(conversation.last_message_at)}</time></span>
             <span className="flex items-center justify-between gap-2"><span className="truncate text-base text-zinc-600">{conversation.last_message_preview || "เริ่มการสนทนา"}</span>{conversation.unread_count > 0 && <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand text-sm font-bold text-white">{conversation.unread_count > 9 ? "9+" : conversation.unread_count}</span>}</span>
           </Link>;
         })}
@@ -77,7 +80,7 @@ export function LineInbox({ slug, shopId, conversations, customerNames, selected
       <div className={`min-w-0 ${selected ? "grid" : "hidden lg:grid"} grid-rows-[auto_1fr_auto]`}>
         {selected ? <>
           <header className="flex min-h-16 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
-            <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><h2 className="truncate text-lg font-bold">{name}</h2><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้าเพิ่ม OA เป็นเพื่อนแล้ว" : canReply ? "ตอบกลับได้ภายใน 7 วันหลังลูกค้าทัก" : "ตอบไม่ได้ตอนนี้ · ให้ลูกค้าทัก OA ใหม่ หรือเพิ่ม/ปลดบล็อก OA ก่อน"}</p></div>
+            <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><div className="flex items-center gap-2">{profiles[selected.line_user_id]?.pictureUrl && <Image src={profiles[selected.line_user_id].pictureUrl!} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 rounded-full object-cover" />}<h2 className="truncate text-lg font-bold">{name}</h2></div><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้าเพิ่ม OA เป็นเพื่อนแล้ว" : canReply ? "ตอบกลับได้ภายใน 7 วันหลังลูกค้าทัก" : "ตอบไม่ได้ตอนนี้ · ให้ลูกค้าทัก OA ใหม่ หรือเพิ่ม/ปลดบล็อก OA ก่อน"}</p></div>
             {selected.unread_count > 0 && <form action={markLineConversationRead}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} /><button className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold text-zinc-700">อ่านแล้ว</button></form>}
           </header>
           <div className="grid content-start gap-3 overflow-y-auto p-4" aria-live="polite">
