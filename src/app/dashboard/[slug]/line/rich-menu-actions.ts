@@ -6,17 +6,10 @@ import { getShopAccess } from "@/lib/auth";
 import { type ActionState, dbErrorMessage } from "@/lib/action";
 import { canManageShop } from "@/lib/shop-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { validateRichMenuConfig, validateRichMenuPng, type RichMenuConfig } from "@/lib/line/rich-menu";
+import { richMenuConfig, validateRichMenuConfig, validateRichMenuPng, type RichMenuConfig } from "@/lib/line/rich-menu";
 import { createLineRichMenu, deleteLineRichMenu, findLineRichMenuByName, getDefaultLineRichMenuId, setDefaultLineRichMenu, uploadLineRichMenuImage } from "@/lib/line/rich-menu-api";
 
-const configSchema = z.object({ buttons: z.array(z.object({ label: z.string(), action: z.discriminatedUnion("type", [
-  z.object({ type: z.literal("booking") }),
-  z.object({ type: z.literal("appointments") }),
-  z.object({ type: z.literal("url"), url: z.string() }),
-]) })).length(6) });
-
-const fieldsSchema = z.object({ slug: z.string().min(1).max(80), config: z.string().max(20_000) });
-const operationSchema = fieldsSchema.extend({ image: z.string().max(1_400_000).optional(), confirmReplace: z.string().optional() });
+const operationSchema = z.object({ slug: z.string().min(1).max(80), image: z.string().max(1_400_000).optional(), confirmReplace: z.string().optional() });
 type RichMenuRow = {
   draft_config: RichMenuConfig;
   active_menu_id: string | null;
@@ -25,18 +18,6 @@ type RichMenuRow = {
   pending_operation_kind: "publish" | "restore" | null;
   pending_menu_id: string | null;
 };
-
-function parseConfig(value: string) {
-  let input: unknown;
-  try {
-    input = JSON.parse(value);
-  } catch {
-    throw new Error("ตั้งค่าปุ่มไม่ถูกต้อง");
-  }
-  const parsed = configSchema.safeParse(input);
-  if (!parsed.success) throw new Error("กรุณาตั้งค่าปุ่มให้ครบ 6 ปุ่ม");
-  return parsed.data;
-}
 
 function parsePng(value: string | undefined) {
   if (!value || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) throw new Error("กรุณารอภาพตัวอย่างโหลดให้เสร็จก่อนเผยแพร่");
@@ -48,7 +29,7 @@ function parsePng(value: string | undefined) {
 async function getOwner(slug: string) {
   const access = await getShopAccess(slug);
   if (access.shop.slug !== slug) throw new Error("ไม่พบร้านนี้");
-  if (!canManageShop(access.role) || access.role !== "owner") throw new Error("เฉพาะเจ้าของร้านเท่านั้นที่จัดการ Rich Menu ได้");
+  if (!canManageShop(access.role)) throw new Error("เฉพาะเจ้าของร้านหรือผู้ดูแลระบบเท่านั้นที่จัดการ Rich Menu ได้");
   return access;
 }
 
@@ -93,26 +74,8 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-export async function saveRichMenuDraft(formData: FormData): Promise<ActionState> {
-  const parsed = fieldsSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { message: "ข้อมูล Rich Menu ไม่ถูกต้อง" };
-  try {
-    const access = await getOwner(parsed.data.slug);
-    const config = parseConfig(parsed.data.config);
-    validateRichMenuConfig(config, access.shop.slug, process.env.APP_BASE_URL ?? "");
-    const { error } = await access.supabase.rpc("save_line_rich_menu_draft", { p_shop: access.shop.id, p_config: config });
-    if (error) return { message: dbErrorMessage(error) };
-    revalidatePath(`/dashboard/${access.shop.slug}/line`);
-    return { ok: true, message: "บันทึกร่าง Rich Menu แล้ว" };
-  } catch (error) {
-    return { message: operationError(error) };
-  }
-}
-
-export async function saveOrPublishRichMenu(_: ActionState, formData: FormData): Promise<ActionState> {
-  const mode = formData.get("mode");
-  if (mode === "publish") return publishRichMenu(formData);
-  return saveRichMenuDraft(formData);
+export async function publishRichMenuAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  return publishRichMenu(formData);
 }
 
 export async function publishRichMenu(formData: FormData): Promise<ActionState> {
@@ -130,8 +93,8 @@ export async function publishRichMenu(formData: FormData): Promise<ActionState> 
     releaseAccess = access;
     const appBaseUrl = process.env.APP_BASE_URL;
     if (!appBaseUrl) throw new Error("ยังไม่ได้ตั้งค่า APP_BASE_URL สำหรับระบบนี้");
-    const config = parseConfig(parsed.data.config);
-    validateRichMenuConfig(config, access.shop.slug, appBaseUrl);
+    const config = richMenuConfig(access.shop.type);
+    validateRichMenuConfig(config, access.shop, appBaseUrl);
     const image = parsePng(parsed.data.image);
     const row = await getRow(access);
     activeId = row?.active_menu_id ?? null;
@@ -141,7 +104,7 @@ export async function publishRichMenu(formData: FormData): Promise<ActionState> 
 
     if (row?.pending_operation_id) {
       if (row.pending_operation_kind !== "publish") return { message: "มีงานกู้คืน Rich Menu ค้างอยู่ กรุณาทำรายการกู้คืนให้เสร็จก่อน" };
-      if (canonicalJson(row.draft_config) !== canonicalJson(config)) return { message: "มีการเผยแพร่ค้างอยู่ กรุณาใช้ร่างเดิมเพื่อกู้คืนสถานะ" };
+      if (canonicalJson(row.draft_config) !== canonicalJson(config)) return { message: "มีการเผยแพร่เมนูแบบเดิมค้างอยู่ กรุณาติดต่อผู้ดูแลระบบ" };
       operationId = row.pending_operation_id;
       claimId = await claimOperation(access, operationId);
       if (!claimId) return { message: "มีคำขอจัดการ Rich Menu กำลังทำงานอยู่ กรุณารอสักครู่แล้วลองใหม่" };
@@ -164,13 +127,13 @@ export async function publishRichMenu(formData: FormData): Promise<ActionState> 
     }
 
     if (!createdId && row?.pending_operation_id && operationId) {
-      const menuName = validateRichMenuConfig(config, access.shop.slug, appBaseUrl, operationId).name;
+      const menuName = validateRichMenuConfig(config, access.shop, appBaseUrl, operationId).name;
       createdId = await findLineRichMenuByName(token, menuName);
     }
 
     if (!createdId) {
       if (!operationId) throw new Error("Rich Menu operation unavailable");
-      const lineMenu = validateRichMenuConfig(config, access.shop.slug, appBaseUrl, operationId);
+      const lineMenu = validateRichMenuConfig(config, access.shop, appBaseUrl, operationId);
       try {
         createdId = await createLineRichMenu(token, lineMenu);
       } catch {

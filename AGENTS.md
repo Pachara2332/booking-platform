@@ -14,6 +14,47 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Multi-shop SaaS (salon, barber, pre-order food) on Next.js 16 + Supabase. Read `docs/PLAN.md` (architecture, decisions, §10 pre-pilot list), `README.md` (setup, commands) and `docs/TESTING.md` (manual checklist) before changing anything.
 
+## Project map (read before any task, including questions)
+
+Three audiences, three entry points. Find which one a request touches before reading code.
+
+| Audience | Routes | Auth | Data access |
+|---|---|---|---|
+| Customer | `src/app/s/[slug]` (shop page, booking/order flow), `src/app/s/[slug]/me` (my bookings, phone OTP membership, data export, delete) | signed guest cookie or LINE LIFF (`src/lib/customer.ts`), optional phone OTP | server actions in `src/app/s/[slug]/actions.ts`, `pay-actions.ts` call `security definer` RPCs via `supabaseAdmin()` |
+| Shop back office | `src/app/dashboard/[slug]/*` | Supabase login, `getShopAccess(slug)` in `src/lib/auth.ts` | cookie-session client, RLS applies; owner-only checks via `canManageShop()` in `src/lib/shop-access.ts` |
+| Platform admin | `src/app/admin` (create shop, auth log) | `requireAdmin()` | `platform_admins` table; `is_member()` in SQL also lets platform admins act on any shop |
+
+Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolved separately. Shop types: `salon`, `barber`, `food` (`ShopType` in `src/lib/auth.ts`); food shops take pre-orders with queue numbers, salon/barber take timed bookings with staff.
+
+### `src/app`
+- `s/[slug]/page.tsx` customer shop page; `booking-flow.tsx` (salon/barber), `order-flow.tsx` (food), `payment-panel.tsx` (deposit, slip upload), `liff-gate.tsx` (LINE LIFF login).
+- `dashboard/[slug]/` one folder per back-office page. `page.tsx` owner overview. Salon/barber: `bookings` (schedule, walk-in), `staff` (stylists/barbers and their hours), `services`. Food: `kitchen` (live order screen), `menu`, `pickup` (pickup time slots). All types: `payments`, `settings` (shop info, logo, banner, payment QR, LIFF), `hours`, `team` (back-office accounts), `setup` (first-run checklist), `line` (LINE OA channel + Rich Menu), `inbox` (LINE chat). Shared: `layout.tsx` + `nav.tsx` (shell), `actions.ts` (shop settings, staff, hours), `ops-actions.ts` (booking/order status, walk-in, reschedule), `forms.tsx`.
+- `admin/` platform admin. `login/`, `account/password/` staff auth.
+- `api/customer/phone-otp` customer OTP send/verify; `api/customer/data-export` PDPA export.
+- `api/auth/send-sms` Supabase Send SMS hook to ThaiBulkSMS (Standard Webhooks signature).
+- `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session.
+- `api/cron/line-notifications` the one minute worker: LINE outbox, replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
+
+### `src/lib`
+- `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning).
+- `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`.
+- `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
+- `line/` channel token check, LIFF id token, outbox push, webhook signature, Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
+- `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
+- `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
+- `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`.
+
+### Database
+- `supabase/migrations/` append-only, timestamped; business rules live in SQL (`security definer` RPCs, triggers, `bookings_no_overlap` exclusion constraint, RLS on every tenant table keyed by `shop_id`).
+- `tests/db/*.test.ts` run migrations in PGlite (`tests/db/harness.ts` stubs `auth`/`storage`); every DB change gets a test here.
+- `supabase/seed.sql` sample shops; `scripts/create-admin.mjs`, `scripts/seed-demo.mjs`.
+
+### Where to change what
+- New customer-facing write: SQL RPC in a new migration + test in `tests/db`, then a server action in `src/app/s/[slug]` calling it with `supabaseAdmin()`.
+- New back-office write: server action in the page folder using `getShopAccess()` + `access.supabase` (RLS), role check with `canManageShop()` when owner-only.
+- External integrations (LINE, SMS, slips) keep secrets in env or Supabase Vault, never in code or logs; webhooks verify signatures first.
+- Docs: `README.md` (setup, env, operations), `docs/PLAN.md` (architecture, decisions, §10 pre-pilot list), `docs/TESTING.md` (manual checklist). Update them when behavior or setup changes.
+
 ## Hard rules
 - No code comments of any kind, no commented-out code. Reasons go in commit/PR text.
 - Match the surrounding file style; never run a formatter over whole files.

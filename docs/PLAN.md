@@ -148,7 +148,7 @@ M2a กับ M2b ทำคู่กันได้หลัง M1 เสร็�
 | เจ้าของร้าน/พนักงาน/ครัว | มีการจัดการทีมและแยกสิทธิ์ตาม role/ร้าน | สร้างบัญชีจริงและยืนยันว่าแต่ละ role เห็นเฉพาะหน้าที่ของตน |
 | LIFF และสมาชิกด้วยเบอร์ OTP | มีการตรวจ LINE ID token ฝั่ง server, OTP, consent และเชื่อมประวัติภายในร้าน | เปิด Phone/SMS provider ใน Supabase, ตั้ง rate limit และทดสอบ OTP กับเบอร์ที่ควบคุมได้ รวม guest/LINE ที่ยืนยันเบอร์เดียวกัน |
 | LINE OA, inbox, reply และ outbox | มี webhook แยก channel ต่อร้าน, inbox, reply queue, notification worker และ retention job | เชื่อม OA จริงของแต่ละร้าน, ตั้ง webhook/scheduler และทดสอบรับ-ตอบข้อความ, redelivery และกรณี LINE ขัดข้อง |
-| LINE Rich Menu | เจ้าของร้านตั้ง template หกปุ่มและกู้คืนเมนูก่อนหน้าผ่าน API ได้ | ตั้ง `APP_BASE_URL`, ทดสอบ publish/reconcile/restore กับ OA sandbox และตรวจการเปิดลิงก์ใน LINE iOS/Android |
+| LINE Rich Menu | เจ้าของร้านเผยแพร่เมนูสามปุ่มตามประเภทร้านและกู้คืนเมนูก่อนหน้าผ่าน API ได้ | ตั้ง `APP_BASE_URL`, ทดสอบ publish/reconcile/restore กับ OA sandbox และตรวจการเปิดลิงก์ใน LINE iOS/Android |
 | สิทธิ์ข้อมูลลูกค้าและ retention | มี customer data export, คำขอลบข้อมูลลูกค้า, ลบรูปอ้างอิงและสลิปตามนโยบาย, purge ข้อความ LINE เก่า และทำโปรไฟล์ที่ไม่มีการใช้งาน 2 ปีให้ไม่ระบุตัวตน | ตรวจคำขอลบ/cleanup กับร้านจริง และให้ผู้ทำบัญชียืนยันอายุเอกสารธุรกรรมของแต่ละร้าน |
 | Privacy policy และเงื่อนไขการใช้ | มีร่างระยะเวลาเก็บและขอบเขตผู้ควบคุมข้อมูลใน `docs/PRIVACY-RETENTION-DRAFT.md`; consent version ถูกเก็บ | เติมชื่อนิติบุคคล/เจ้าของและอีเมลติดต่อจริง พร้อมทำประกาศที่ตรงกับการใช้งานจริงก่อนเปิด pilot |
 | Monitoring, error tracking และ backup/restore | ยังไม่มีการตั้งค่าครบใน repo | เลือกบริการ/ช่องทางแจ้งเตือน ตั้ง backup schedule และซ้อม restore ก่อนรับข้อมูลร้านจริง |
