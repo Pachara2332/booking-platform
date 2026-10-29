@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
-export const PLATFORM_LOGO = "/brand/queue-desk.png";
+export const PLATFORM_LOGO = "/brand/queue-desk-mark.svg";
+export const PLATFORM_TOUCH_ICON = "/brand/queue-desk-touch.png";
 
 export function shopBrandMetadata(name: string, logoUrl: string | null): Metadata {
-  const icon = logoUrl || PLATFORM_LOGO;
-  return { title: `${name} | Queue Desk`, icons: { icon, apple: icon } };
+  return { title: `${name} | Queue Desk`, icons: { icon: logoUrl || PLATFORM_LOGO, apple: logoUrl || PLATFORM_TOUCH_ICON } };
 }
