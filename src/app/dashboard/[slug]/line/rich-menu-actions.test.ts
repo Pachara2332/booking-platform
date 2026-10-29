@@ -25,14 +25,15 @@ vi.mock("@/lib/line/rich-menu-api", () => ({
   deleteLineRichMenu: state.delete,
 }));
 
-import { publishRichMenu, restorePreviousRichMenu, saveRichMenuDraft } from "./rich-menu-actions";
+import { richMenuConfig } from "@/lib/line/rich-menu";
+import { publishRichMenu, restorePreviousRichMenu } from "./rich-menu-actions";
 
-const config = { buttons: Array.from({ length: 6 }, (_, index) => ({ label: `ปุ่ม${index + 1}`, action: { type: "booking" } })) };
+const config = richMenuConfig("salon");
 const OPERATION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const png = Buffer.alloc(24);
 png.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
 png.writeUInt32BE(2500, 16);
-png.writeUInt32BE(1686, 20);
+png.writeUInt32BE(843, 20);
 
 function form(fields: Record<string, string>) {
   const data = new FormData();
@@ -40,10 +41,10 @@ function form(fields: Record<string, string>) {
   return data;
 }
 
-const baseFields = () => ({ slug: "sample-shop", config: JSON.stringify(config), image: `data:image/png;base64,${png.toString("base64")}` });
+const baseFields = () => ({ slug: "sample-shop", image: `data:image/png;base64,${png.toString("base64")}` });
 const shopData = (row: Record<string, unknown> = { active_menu_id: null, previous_menu_id: null, pending_operation_id: null, pending_operation_kind: null, pending_menu_id: null }) => ({
   role: "owner",
-  shop: { id: "shop-1", slug: "sample-shop" },
+  shop: { id: "shop-1", slug: "sample-shop", type: "salon", phone: "021234567" },
   supabase: {
     rpc: state.rpc,
     from: () => ({
@@ -68,23 +69,25 @@ describe("LINE Rich Menu actions", () => {
     state.delete.mockReset().mockResolvedValue(undefined);
   });
 
-  it("requires the shop owner role to save a draft", async () => {
-    state.access.mockResolvedValue({ role: "staff", shop: { id: "shop-1", slug: "sample-shop" }, supabase: { rpc: state.rpc } });
-    const result = await saveRichMenuDraft(form(baseFields()));
+  it("requires the shop owner role to publish", async () => {
+    state.access.mockResolvedValue({ role: "staff", shop: { id: "shop-1", slug: "sample-shop", type: "salon", phone: null }, supabase: { rpc: state.rpc } });
+    const result = await publishRichMenu(form({ ...baseFields(), confirmReplace: "yes" }));
     expect(result.message).toContain("เจ้าของร้าน");
     expect(state.rpc).not.toHaveBeenCalled();
   });
 
-  it("allows a platform admin to save a shop draft", async () => {
+  it("allows a platform admin to publish the shop-type menu", async () => {
     state.access.mockResolvedValue({ ...shopData(), role: "platform_admin" });
-    const result = await saveRichMenuDraft(form(baseFields()));
+    state.rpc.mockImplementation(async (name: string) => ({ data: name === "begin_line_rich_menu_publish" ? OPERATION_ID : name === "claim_line_rich_menu_operation" ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" : null, error: null }));
+    const result = await publishRichMenu(form({ ...baseFields(), confirmReplace: "yes" }));
     expect(result.ok).toBe(true);
-    expect(state.rpc).toHaveBeenCalledWith("save_line_rich_menu_draft", expect.objectContaining({ p_shop: "shop-1" }));
+    expect(state.rpc).toHaveBeenCalledWith("begin_line_rich_menu_publish", { p_shop: "shop-1", p_config: config });
+    expect(state.create).toHaveBeenCalledWith("channel-token", expect.objectContaining({ size: { width: 2500, height: 843 } }));
   });
 
   it("does not write when the requested slug does not match the resolved shop", async () => {
-    state.access.mockResolvedValue({ role: "owner", shop: { id: "other-shop", slug: "other-shop" }, supabase: { rpc: state.rpc } });
-    const result = await saveRichMenuDraft(form(baseFields()));
+    state.access.mockResolvedValue({ role: "owner", shop: { id: "other-shop", slug: "other-shop", type: "salon", phone: null }, supabase: { rpc: state.rpc } });
+    const result = await publishRichMenu(form({ ...baseFields(), confirmReplace: "yes" }));
     expect(result.message).toContain("ร้านนี้");
     expect(state.rpc).not.toHaveBeenCalled();
   });
