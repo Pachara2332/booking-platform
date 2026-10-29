@@ -28,6 +28,20 @@ beforeAll(async () => {
 });
 
 describe("per-shop LINE inbox", () => {
+  it("claims only the requested shop reply once for immediate delivery", async () => {
+    let messageId = "";
+    await asUser(db, OWNER_SALON, async () => {
+      const result = await db.query<{ queue_line_reply: string }>(`select queue_line_reply($1, 'ข้อความทดสอบ')`, [conversation]);
+      messageId = result.rows[0].queue_line_reply;
+      await expect(db.query(`select * from claim_line_reply_now($1, $2)`, [SALON, messageId])).rejects.toMatchObject({ code: "42501" });
+    });
+    expect((await db.query(`select * from claim_line_reply_now($1, $2)`, [BARBER, messageId])).rows).toHaveLength(0);
+    const claimed = await db.query<{ id: string; lease_token: string }>(`select * from claim_line_reply_now($1, $2)`, [SALON, messageId]);
+    expect(claimed.rows).toHaveLength(1);
+    expect((await db.query(`select * from claim_line_reply_now($1, $2)`, [SALON, messageId])).rows).toHaveLength(0);
+    await db.query(`select finish_line_reply($1, $2, 'sent', null)`, [messageId, claimed.rows[0].lease_token]);
+    await db.query(`delete from line_messages where id = $1`, [messageId]);
+  });
   it("prevents one LINE OA channel from being assigned to multiple shops", async () => {
     await db.query(`update shops set line_channel_id = '8765432100' where id = $1`, [SALON]);
     await expect(db.query(`update shops set line_channel_id = '8765432100' where id = $1`, [BARBER])).rejects.toMatchObject({ code: "23505" });

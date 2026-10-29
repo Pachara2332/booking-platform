@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ rpc: vi.fn() }));
+const state = vi.hoisted(() => ({ rpc: vi.fn(), shopRpc: vi.fn(), deliver: vi.fn() }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getShopAccess: async () => ({ role: "owner", shop: { id: "shop-1", slug: "sample-shop" } }) }));
+vi.mock("@/lib/auth", () => ({ getShopAccess: async () => ({ role: "owner", shop: { id: "shop-1", slug: "sample-shop" }, supabase: { rpc: state.shopRpc, from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "conversation" } }) }) }) }) }) } }) }));
 vi.mock("@/lib/shop-access", () => ({ canManageShop: () => true }));
 vi.mock("@/lib/line/channel-token", () => ({ verifyLineChannelToken: async () => true }));
+vi.mock("@/lib/line/outbox", () => ({ deliverQueuedLineReply: state.deliver }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.rpc }) }));
 
-import { updateLineChannel } from "./actions";
+import { sendLineReply, updateLineChannel } from "./actions";
 
 describe("LINE channel setup", () => {
   beforeEach(() => {
@@ -27,5 +28,18 @@ describe("LINE channel setup", () => {
     const result = await updateLineChannel({}, formData);
 
     expect(result).toEqual({ message: "LINE OA นี้เชื่อมกับร้านอื่นแล้ว กรุณาใช้ OA ของร้านนี้" });
+  });
+});
+
+describe("LINE replies", () => {
+  it("attempts delivery immediately after safely queuing a reply", async () => {
+    state.shopRpc.mockResolvedValue({ data: "message-1", error: null });
+    state.deliver.mockResolvedValue("sent");
+    const form = new FormData();
+    form.set("slug", "sample-shop");
+    form.set("conversationId", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    form.set("body", "สวัสดี");
+    expect(await sendLineReply({}, form)).toEqual({ ok: true, message: "ส่งข้อความแล้ว" });
+    expect(state.deliver).toHaveBeenCalledWith("shop-1", "message-1");
   });
 });

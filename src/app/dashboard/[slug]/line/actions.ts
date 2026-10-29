@@ -8,6 +8,7 @@ import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { verifyLineChannelToken } from "@/lib/line/channel-token";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { fieldErrors } from "@/lib/validation";
+import { deliverQueuedLineReply } from "@/lib/line/outbox";
 
 const schema = z.object({
   slug: z.string().min(1),
@@ -49,13 +50,21 @@ export async function sendLineReply(_: ActionState, formData: FormData): Promise
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const access = await getShopAccess(parsed.data.slug);
   if (access.role === "kitchen") return { message: "ไม่มีสิทธิ์ตอบแชท LINE" };
-  const { error } = await access.supabase.rpc("queue_line_reply", {
+  const { data: conversation } = await access.supabase.from("line_conversations").select("id").eq("id", parsed.data.conversationId).eq("shop_id", access.shop.id).maybeSingle();
+  if (!conversation) return { message: "ไม่พบแชทของร้านนี้" };
+  const { data: messageId, error } = await access.supabase.rpc("queue_line_reply", {
     p_conversation: parsed.data.conversationId,
     p_body: parsed.data.body,
   });
   if (error) return { message: dbErrorMessage(error) };
+  let outcome: string | null = null;
+  if (typeof messageId === "string") {
+    try { outcome = await deliverQueuedLineReply(access.shop.id, messageId); } catch { outcome = null; }
+  }
   revalidatePath(`/dashboard/${access.shop.slug}/inbox`);
-  return { ok: true, message: "ส่งข้อความเข้าคิวแล้ว" };
+  if (outcome === "sent") return { ok: true, message: "ส่งข้อความแล้ว" };
+  if (outcome === "failed") return { message: "ส่งข้อความไม่สำเร็จ กรุณาตรวจสอบสถานะข้อความ" };
+  return { ok: true, message: "ส่งข้อความเข้าคิวแล้ว ระบบจะลองส่งอีกครั้ง" };
 }
 
 export async function markLineConversationRead(formData: FormData) {

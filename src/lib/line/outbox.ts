@@ -147,6 +147,13 @@ async function deliverLineReply(row: ReplyRow): Promise<Outcome> {
   return outcome;
 }
 
+export async function deliverQueuedLineReply(shopId: string, messageId: string) {
+  const { data, error } = await supabaseAdmin().rpc("claim_line_reply_now", { p_shop: shopId, p_id: messageId });
+  if (error) throw new Error("unable to claim LINE reply");
+  const row = ((data ?? []) as ReplyRow[])[0];
+  return row ? deliverLineReply(row) : null;
+}
+
 export async function processLineReplies() {
   const { data, error } = await supabaseAdmin().rpc("claim_line_replies", { p_limit: 20 });
   if (error) throw new Error("unable to claim LINE replies");
