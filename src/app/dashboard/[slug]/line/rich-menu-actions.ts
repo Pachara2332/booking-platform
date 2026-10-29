@@ -48,7 +48,7 @@ function parsePng(value: string | undefined) {
 async function getOwner(slug: string) {
   const access = await getShopAccess(slug);
   if (access.shop.slug !== slug) throw new Error("ไม่พบร้านนี้");
-  if (!canManageShop(access.role) || access.role !== "owner") throw new Error("เฉพาะเจ้าของร้านเท่านั้นที่จัดการ Rich Menu ได้");
+  if (!canManageShop(access.role)) throw new Error("เฉพาะเจ้าของร้านหรือผู้ดูแลระบบเท่านั้นที่จัดการ Rich Menu ได้");
   return access;
 }
 

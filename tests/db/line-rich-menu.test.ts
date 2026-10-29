@@ -5,6 +5,7 @@ import { asUser, BARBER, createDb, SALON } from "./harness";
 const OWNER_SALON = "abababab-0000-4000-8000-000000000001";
 const OWNER_BARBER = "abababab-0000-4000-8000-000000000002";
 const STAFF_SALON = "abababab-0000-4000-8000-000000000003";
+const PLATFORM_ADMIN = "abababab-0000-4000-8000-000000000004";
 const CONFIG = JSON.stringify({
   buttons: [
     { label: "จองคิว", action: { type: "booking" } },
@@ -21,7 +22,8 @@ let db: PGlite;
 beforeAll(async () => {
   db = await createDb();
   await db.exec(`
-    insert into auth.users (id) values ('${OWNER_SALON}'), ('${OWNER_BARBER}'), ('${STAFF_SALON}');
+    insert into auth.users (id) values ('${OWNER_SALON}'), ('${OWNER_BARBER}'), ('${STAFF_SALON}'), ('${PLATFORM_ADMIN}');
+    insert into platform_admins (user_id) values ('${PLATFORM_ADMIN}');
     insert into shop_members (shop_id, user_id, role) values
       ('${SALON}', '${OWNER_SALON}', 'owner'),
       ('${BARBER}', '${OWNER_BARBER}', 'owner'),
@@ -30,6 +32,13 @@ beforeAll(async () => {
 });
 
 describe("shop LINE Rich Menu state", () => {
+  it("allows a platform admin to manage a shop menu", async () => {
+    await asUser(db, PLATFORM_ADMIN, async () => {
+      await db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, CONFIG]);
+      const draft = await db.query(`select shop_id from line_rich_menu_configs where shop_id = $1`, [SALON]);
+      expect(draft.rows).toHaveLength(1);
+    });
+  });
   it("keeps draft and publishes then restores only app-managed menu IDs", async () => {
     await asUser(db, OWNER_SALON, async () => {
       await db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, CONFIG]);

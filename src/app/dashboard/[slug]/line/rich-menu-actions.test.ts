@@ -75,6 +75,13 @@ describe("LINE Rich Menu actions", () => {
     expect(state.rpc).not.toHaveBeenCalled();
   });
 
+  it("allows a platform admin to save a shop draft", async () => {
+    state.access.mockResolvedValue({ ...shopData(), role: "platform_admin" });
+    const result = await saveRichMenuDraft(form(baseFields()));
+    expect(result.ok).toBe(true);
+    expect(state.rpc).toHaveBeenCalledWith("save_line_rich_menu_draft", expect.objectContaining({ p_shop: "shop-1" }));
+  });
+
   it("does not write when the requested slug does not match the resolved shop", async () => {
     state.access.mockResolvedValue({ role: "owner", shop: { id: "other-shop", slug: "other-shop" }, supabase: { rpc: state.rpc } });
     const result = await saveRichMenuDraft(form(baseFields()));
