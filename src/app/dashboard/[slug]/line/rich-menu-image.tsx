@@ -1,18 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ShopType } from "@/lib/auth";
 import { RICH_MENU_HEIGHT, RICH_MENU_WIDTH } from "@/lib/line/rich-menu";
 
 export function RichMenuImage({ shopType }: { shopType: ShopType }) {
-  const imageRef = useRef<HTMLInputElement>(null);
+  const [dataUrl, setDataUrl] = useState("");
   const [missing, setMissing] = useState(false);
   const src = `/rich-menu/${shopType}.png`;
 
   useEffect(() => {
     let cancelled = false;
-    if (imageRef.current) imageRef.current.value = "";
     fetch(src)
       .then((response) => {
         if (!response.ok) throw new Error("missing");
@@ -24,8 +23,8 @@ export function RichMenuImage({ shopType }: { shopType: ShopType }) {
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(blob);
       }))
-      .then((dataUrl) => {
-        if (!cancelled && imageRef.current) imageRef.current.value = dataUrl;
+      .then((value) => {
+        if (!cancelled) setDataUrl(value);
       })
       .catch(() => {
         if (!cancelled) setMissing(true);
@@ -41,7 +40,7 @@ export function RichMenuImage({ shopType }: { shopType: ShopType }) {
       {missing
         ? <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-base text-red-800">ยังไม่มีภาพ Rich Menu สำหรับร้านประเภทนี้</p>
         : <Image src={src} alt="ตัวอย่าง Rich Menu ของร้าน" width={RICH_MENU_WIDTH} height={RICH_MENU_HEIGHT} unoptimized className="aspect-[2500/843] w-full rounded-xl border border-zinc-200 bg-zinc-100" />}
-      <input ref={imageRef} type="hidden" name="image" defaultValue="" />
+      <input type="hidden" name="image" value={dataUrl} />
     </div>
   );
 }
