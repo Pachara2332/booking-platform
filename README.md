@@ -23,6 +23,8 @@
 
 เชื่อม LINE OA ของร้าน: แต่ละร้านใช้ Messaging API channel และ OA ของตัวเอง ตั้งค่า channel ID, long-lived channel access token, channel secret และ LINE user ID สำหรับรับแจ้งร้านที่หน้า `/dashboard/{slug}/line` ระบบตรวจ token กับ LINE แล้วเก็บ token และ channel secret ใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด ตั้ง webhook URL ตามที่หน้าแสดงใน LINE Developers, เปิด Use webhook และ Webhook redelivery แล้วปิดข้อความตอบกลับอัตโนมัติใน LINE OA Manager ผู้รับต้องเพิ่มเพื่อนหรือเริ่มแชทกับ OA ก่อน
 
+เจ้าของร้านตั้ง Rich Menu หกปุ่มได้ในหน้า LINE เดียวกันหลังเชื่อม OA แล้ว ต้องตั้ง `APP_BASE_URL` เป็น URL คงที่ของสภาพแวดล้อมนั้น เช่นโดเมน UAT หรือ production ห้ามใช้ URL เฉพาะ deployment ปุ่มเลือกหน้าร้าน นัดหมายของฉัน หรือ URL ภายนอกแบบ HTTPS ได้ ภาพตัวอย่างสร้างจากชื่อร้านและสีธีม ระบบขอให้ยืนยันก่อนแทนที่เมนูเริ่มต้นของ OA และเก็บเมนูก่อนหน้าไว้ให้กู้คืน เมนูที่ทำใน LINE OA Manager นำเข้าหรือแก้จากระบบนี้ไม่ได้
+
 เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษรและข้อความแทนสื่อ 180 วัน แล้วลบเก่าอัตโนมัติ รูปและไฟล์เปิดดูจาก LINE OA Manager; เมื่อผู้ใช้ยกเลิกส่ง ข้อความจะถูกลบจาก inbox ด้วย worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry ลูกค้าที่ไม่ได้เพิ่ม OA เป็นเพื่อนตอบกลับได้ภายใน 7 วันหลังส่งข้อความล่าสุด; หลังจากนั้นให้ลูกค้าทัก OA ใหม่หรือเพิ่ม/ปลดบล็อก OA ก่อน ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
 
 ลูกค้าสมัครสมาชิกด้วย OTP ได้ที่ `/s/{slug}/me` โดยใช้เบอร์มือถือที่ normalize เป็น E.164 ระบบเชื่อมประวัติเฉพาะภายในร้านเดียว และจะไม่รวมจากเบอร์ที่ลูกค้ากรอกตอนจองอย่างเดียว ต้องตั้ง Supabase Phone Auth พร้อม SMS provider ก่อนใช้งานจริง ระบบจำกัดการขอ/ตรวจ OTP และบันทึก consent เวอร์ชันกับเวลาที่ยืนยัน
@@ -50,6 +52,8 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 - รันในเครื่อง (ต้องมี Docker): `npx supabase start` แล้ว `npx supabase db reset`
 - ขึ้น Supabase cloud (dev project): `npx supabase link --project-ref <ref>` แล้ว `npx supabase db push --linked`
+
+ก่อนใช้ LINE Rich Menu ใน UAT ให้ apply migration `20261027170000_line_rich_menu.sql` กับ Supabase dev/UAT และตั้ง `APP_BASE_URL` ใน Vercel Preview เป็น URL คงที่ของ UAT ก่อน; production ต้องทำ migration และตั้ง URL แยกเมื่อพร้อมเปิดใช้งาน
 
 ### ตั้งค่า Supabase Auth (ทำครั้งเดียวต่อ project)
 

@@ -23,7 +23,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
     supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),
     supabase.from("services").select("id").eq("shop_id", shop.id).eq("active", true),
-    supabase.from("staff").select("id").eq("shop_id", shop.id).eq("active", true),
+    supabase.from("staff").select("id, title").eq("shop_id", shop.id).eq("active", true),
     supabase.from("staff_services").select("service_id, staff_id").eq("shop_id", shop.id),
   ]);
   const readiness = getShopSetupReadiness({
@@ -51,12 +51,18 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const start = zonedTime(today, "00:00", shop.timezone).toISOString();
   const end = zonedTime(addDays(today, 1), "00:00", shop.timezone).toISOString();
   const now = new Date().toISOString();
-  const [countResult, upcomingResult] = await Promise.all([
+  const [todayCountResult, pendingPaymentResult, confirmedTodayResult, arrivedTodayResult, upcomingResult] = await Promise.all([
     supabase.from("bookings").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).gte("starts_at", start).lt("starts_at", end).neq("status", "cancelled"),
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).gte("starts_at", start).lt("starts_at", end).eq("status", "pending_payment"),
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).gte("starts_at", start).lt("starts_at", end).eq("status", "confirmed"),
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).gte("starts_at", start).lt("starts_at", end).eq("status", "arrived"),
     supabase.from("bookings").select("id, starts_at, ends_at, status, walkin_name, services(name), staff(name), customers(display_name)")
       .eq("shop_id", shop.id).gte("starts_at", now).lt("starts_at", end).in("status", ["pending_payment", "confirmed", "arrived"]).order("starts_at").limit(4),
   ]);
-  if (countResult.error) throw countResult.error;
+  if (todayCountResult.error) throw todayCountResult.error;
+  if (pendingPaymentResult.error) throw pendingPaymentResult.error;
+  if (confirmedTodayResult.error) throw confirmedTodayResult.error;
+  if (arrivedTodayResult.error) throw arrivedTodayResult.error;
   if (upcomingResult.error) throw upcomingResult.error;
   const upcoming = (upcomingResult.data ?? []) as {
     id: string;
@@ -68,6 +74,11 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
     staff: { name: string }[];
     customers: { display_name: string | null }[];
   }[];
+  const todayBookingCount = todayCountResult.count ?? 0;
+  const waitingPaymentCount = pendingPaymentResult.count ?? 0;
+  const confirmedTodayCount = confirmedTodayResult.count ?? 0;
+  const arrivedTodayCount = arrivedTodayResult.count ?? 0;
+  const ownerSoloMode = staff?.length === 1 && staff[0].title === "เจ้าของร้าน · ช่าง";
   const base = `/dashboard/${slug}`;
 
   return (
@@ -80,6 +91,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
 
       <ShopMetrics
         slug={slug}
+        basePath={`/dashboard/${slug}`}
         period={period}
         confirmedSatang={metrics?.confirmed_satang ?? 0}
         pendingSatang={metrics?.pending_satang ?? 0}
@@ -90,8 +102,9 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
       <section className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_2fr] sm:p-5" aria-label="นัดหมายวันนี้">
         <div className="grid content-start gap-1 rounded-xl bg-zinc-50 p-4">
           <p className="text-sm font-medium text-zinc-600">นัดวันนี้</p>
-          <p className="text-4xl font-bold">{countResult.count ?? 0}</p>
-          <Link href={`${base}/bookings?date=${today}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-brand underline">เปิดตารางวันนี้</Link>
+          <p className="text-4xl font-bold">{todayBookingCount}</p>
+          <p className="text-sm text-zinc-600">รอชำระ/ยืนยัน {waitingPaymentCount} · ยืนยันแล้ว {confirmedTodayCount} · มาถึงแล้ว {arrivedTodayCount}</p>
+          <Link href={`${base}/bookings?date=${today}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-brand underline">เปิดตารางวันนี้และดูนัดที่รอชำระ</Link>
         </div>
         <div className="grid content-start gap-3">
           <h2 className="text-lg font-semibold">นัดถัดไป</h2>
@@ -108,14 +121,23 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
       </section>
 
       <section className="grid gap-3" aria-label="ทางลัดจัดการร้าน">
-        <h2 className="text-lg font-semibold">งานที่ทำบ่อย</h2>
+        <div>
+          <h2 className="text-lg font-semibold">{ownerSoloMode ? "ร้านเจ้าของลงมือทำเอง" : "งานที่ทำบ่อย"}</h2>
+          {ownerSoloMode && <p className="text-sm text-zinc-600">ใช้บัญชีเดิมจัดคิว ปิดงาน และจัดการบริการได้ ตารางร้านเป็นเวลาเริ่มต้นของคุณ</p>}
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Link href={`${base}/bookings?date=${today}`} className="flex min-h-16 items-center rounded-2xl bg-brand px-4 font-semibold text-white shadow-sm">ตารางนัดวันนี้</Link>
           <Link href={`${base}/bookings?date=${today}&walkin=1`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เพิ่ม walk-in</Link>
-          <Link href={`${base}/services`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการบริการ</Link>
-          <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการช่าง</Link>
-          <Link href={`${base}/hours`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลาเปิดร้าน</Link>
-          <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เปิดหน้าร้านลูกค้า</a>
+          <Link href={`${base}/services`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">{ownerSoloMode ? "บริการและบริการที่ฉันรับทำ" : "จัดการบริการ"}</Link>
+          {ownerSoloMode ? (
+            <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลารับงานของฉัน</Link>
+          ) : (
+            <>
+              <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการช่าง</Link>
+              <Link href={`${base}/hours`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลาเปิดร้าน</Link>
+              <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เปิดหน้าร้านลูกค้า</a>
+            </>
+          )}
         </div>
       </section>
     </div>

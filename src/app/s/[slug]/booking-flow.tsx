@@ -73,11 +73,13 @@ export function BookingFlow({
   const [referencePhoto, setReferencePhoto] = useState<File | null>(null);
   const [referencePhotoUrl, setReferencePhotoUrl] = useState<string>();
   const referencePhotoUrlRef = useRef<string | undefined>(undefined);
+  const referencePhotoInputRef = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState<string>();
   const [photoPending, setPhotoPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [booked, setBooked] = useState<{ id: string; code: string; status: string; staffId: string }>();
+  const [shareMessage, setShareMessage] = useState("");
   const [pending, start] = useTransition();
 
   const service = services.find((s) => s.id === serviceId);
@@ -85,6 +87,8 @@ export function BookingFlow({
   const stylist = staff.find((s) => s.id === staffId);
   const bookedStylist = staff.find((s) => s.id === booked?.staffId);
   const eligible = staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
+  const visibleStepIndexes = serviceId && eligible.length === 1 ? [0, 2, 3] : [0, 1, 2, 3];
+  const visibleStep = Math.max(visibleStepIndexes.indexOf(step), 0);
   const deposit = depositsEnabled && service ? service.deposit_satang : 0;
 
   const slotKey = `${serviceId}|${staffId}|${date}|${slotAttempt}`;
@@ -126,6 +130,7 @@ export function BookingFlow({
 
   function setReferencePhotoPreview(file: File | null) {
     if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
+    if (!file && referencePhotoInputRef.current) referencePhotoInputRef.current.value = "";
     const url = file ? URL.createObjectURL(file) : undefined;
     referencePhotoUrlRef.current = url;
     setReferencePhotoUrl(url);
@@ -162,6 +167,33 @@ export function BookingFlow({
   function moveToStep(nextStep: number) {
     setStep(nextStep);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function shareBooking() {
+    if (!booked || !service || !startsAt) return;
+    setShareMessage("");
+    const summary = [
+      `นัดหมาย: ${service.name}`,
+      `ช่าง: ${bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}`,
+      `${formatDate(startsAt, timeZone)} เวลา ${formatTime(startsAt, timeZone)} น.`,
+      `รหัสการจอง ${booked.code}`,
+      `หน้าร้าน: ${window.location.origin}/s/${encodeURIComponent(slug)}`,
+    ].join("\n");
+    try {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "รายละเอียดการจอง", text: summary });
+          setShareMessage("แชร์รายละเอียดนัดแล้ว");
+          return;
+        } catch (error) {
+          if (error && typeof error === "object" && "name" in error && error.name === "AbortError") return;
+        }
+      }
+      await navigator.clipboard.writeText(summary);
+      setShareMessage("คัดลอกรายละเอียดนัดแล้ว");
+    } catch {
+      setShareMessage("แชร์ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    }
   }
 
   function findNextAvailableSlot() {
@@ -207,6 +239,10 @@ export function BookingFlow({
         </p>
         <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-base shadow-sm">รหัสการจอง {booked.code}</p>
         {deposit > 0 && <p className="text-base text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
+        <button type="button" onClick={shareBooking} className="min-h-12 rounded-xl border border-[var(--brand)] px-5 py-3 font-semibold text-[var(--brand)]">
+          แชร์หรือคัดลอกรายละเอียดนัด
+        </button>
+        <p aria-live="polite" className="text-sm text-zinc-600">{shareMessage}</p>
         <Link href={`/s/${slug}/me`} className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
           ดูนัดของฉัน / เลื่อน / ยกเลิก
         </Link>
@@ -216,18 +252,23 @@ export function BookingFlow({
 
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <p aria-live="polite" className="text-base font-medium text-zinc-700">
+        {visibleStep < visibleStepIndexes.length - 1
+          ? `ขั้นตอนที่ ${visibleStep + 1} จาก ${visibleStepIndexes.length} · เหลืออีก ${visibleStepIndexes.length - visibleStep - 1} ขั้นตอน`
+          : "ขั้นตอนสุดท้าย · ตรวจสอบข้อมูลก่อนยืนยัน"}
+      </p>
       <ol className="flex min-w-0 gap-2 text-sm font-medium text-zinc-500">
-        {STEPS.map((s, i) => (
-          <li key={s} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === step ? "text-zinc-900" : ""}`}>
-            <span className={`h-1 rounded-full ${i <= step ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
+        {visibleStepIndexes.map((stepIndex, i) => (
+          <li key={STEPS[stepIndex]} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === visibleStep ? "text-zinc-900" : ""}`}>
+            <span className={`h-1 rounded-full ${i <= visibleStep ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
             <button
               type="button"
-              disabled={i >= step}
-              aria-current={i === step ? "step" : undefined}
+              disabled={i >= visibleStep}
+              aria-current={stepIndex === step ? "step" : undefined}
               className="text-left disabled:cursor-default"
-              onClick={() => moveToStep(i)}
+              onClick={() => moveToStep(stepIndex)}
             >
-              {s}
+              {STEPS[stepIndex]}
             </button>
           </li>
         ))}
@@ -252,7 +293,9 @@ export function BookingFlow({
                       setNextSlotState("idle");
                     }
                     setServiceId(s.id);
-                    if (staffId && !staff.find((x) => x.id === staffId)?.serviceIds.includes(s.id)) setStaffId(null);
+                    const eligibleStaff = staff.filter((x) => x.serviceIds.includes(s.id));
+                    if (eligibleStaff.length === 1) setStaffId(eligibleStaff[0].id);
+                    else setStaffId(null);
                     setStartsAt(null);
                   }}
                   aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
@@ -287,6 +330,7 @@ export function BookingFlow({
                   <label htmlFor="reference-photo" className="text-base font-semibold">แนบรูปทรงผมที่ชอบ (ไม่บังคับ)</label>
                   <input
                     id="reference-photo"
+                    ref={referencePhotoInputRef}
                     type="file"
                     accept="image/*"
                     disabled={photoPending}
@@ -407,10 +451,11 @@ export function BookingFlow({
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
+            <div className="flex justify-between"><span className="text-zinc-500">ราคาบริการ</span><b>{formatBaht(service.price_satang)}</b></div>
             {deposit > 0 && (
-              <div className="flex justify-between"><span className="text-zinc-500">มัดจำผ่านพร้อมเพย์</span><b>{formatBaht(deposit)}</b></div>
+              <div className="flex justify-between"><span className="text-zinc-500">มัดจำชำระออนไลน์</span><b>{formatBaht(deposit)}</b></div>
             )}
-            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "คงเหลือจ่ายที่ร้าน" : "ชำระที่ร้าน"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
+            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "ยอดคงเหลือหลังมัดจำ" : "ชำระหลังรับบริการ"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
           {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
             <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
@@ -427,7 +472,7 @@ export function BookingFlow({
 
       <BottomBar>
         {step > 0 && (
-          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(step - 1)}>
+          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(visibleStepIndexes[visibleStep - 1] ?? 0)}>
             ย้อนกลับ
           </button>
         )}
@@ -439,14 +484,14 @@ export function BookingFlow({
             <p className="text-[11px] leading-4 font-medium text-zinc-800">
               {deposit > 0
                 ? `รวม ${formatBaht(service.price_satang)} · มัดจำ ${formatBaht(deposit)} · เหลือ ${formatBaht(service.price_satang - deposit)}`
-                : `ชำระที่ร้าน ${formatBaht(service.price_satang)}`}
+                : `ชำระหลังรับบริการ ${formatBaht(service.price_satang)}`}
             </p>
           )}
         </div>
         {step < 3 ? (
           <PrimaryButton
             disabled={(step === 0 && !serviceId) || (step === 1 && !staffId) || (step === 2 && !startsAt)}
-            onClick={() => { setMessage(undefined); if (step === 2) setNextSlotState("idle"); moveToStep(step + 1); }}
+            onClick={() => { setMessage(undefined); if (step === 2) setNextSlotState("idle"); moveToStep(visibleStepIndexes[visibleStep + 1] ?? step + 1); }}
           >
             ถัดไป
           </PrimaryButton>

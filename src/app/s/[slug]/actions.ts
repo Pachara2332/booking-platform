@@ -30,11 +30,10 @@ async function shopOf(slug: string, kind: "booking" | "food") {
 export type SlotLookupResult = { status: "ready"; slots: string[] } | { status: "rate_limited" };
 export type NextSlotResult = { status: "found"; date: string; startsAt: string } | { status: "unavailable" } | { status: "rate_limited" };
 
-async function slotsForSelection(shop: NonNullable<Awaited<ReturnType<typeof getPublicShop>>>, serviceId: string, staffId: string, date: string, ignoreBookingId?: string) {
+async function slotsForSelection(shop: NonNullable<Awaited<ReturnType<typeof getPublicShop>>>, serviceId: string, staffId: string, date: string, ignoreBookingId?: string, eligibleStaffIds?: string[]) {
   if (staffId !== "any") return slotsFor(shop, serviceId, staffId, date, ignoreBookingId);
-  const { staff } = await getBookingCatalog(shop.id);
-  const eligible = staff.filter((s) => s.serviceIds.includes(serviceId));
-  const slots = await Promise.all(eligible.map((s) => slotsFor(shop, serviceId, s.id, date, ignoreBookingId)));
+  const eligible = eligibleStaffIds ?? (await getBookingCatalog(shop.id)).staff.filter((s) => s.serviceIds.includes(serviceId)).map((s) => s.id);
+  const slots = await Promise.all(eligible.map((id) => slotsFor(shop, serviceId, id, date, ignoreBookingId)));
   return [...new Set(slots.flat())].sort((a, b) => Date.parse(a) - Date.parse(b));
 }
 
@@ -61,9 +60,14 @@ export async function findNextSlot(slug: string, serviceId: string, staffId: str
   if (fromDate < today || fromDate > addDays(today, shop.booking_days_ahead)) return { status: "unavailable" };
   if (!(await allow("slots"))) return { status: "rate_limited" };
   const dates = await bookableDates(shop);
+  let eligibleStaffIds: string[] | undefined;
   for (const day of dates) {
     if (!day.open || day.date < fromDate) continue;
-    const startsAt = (await slotsForSelection(shop, serviceId, staffId, day.date))[0];
+    if (staffId === "any" && !eligibleStaffIds) {
+      const { staff } = await getBookingCatalog(shop.id);
+      eligibleStaffIds = staff.filter((member) => member.serviceIds.includes(serviceId)).map((member) => member.id);
+    }
+    const startsAt = (await slotsForSelection(shop, serviceId, staffId, day.date, undefined, eligibleStaffIds))[0];
     if (startsAt) return { status: "found", date: day.date, startsAt };
   }
   return { status: "unavailable" };

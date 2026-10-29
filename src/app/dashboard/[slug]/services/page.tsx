@@ -4,24 +4,36 @@ import { ServiceForm } from "../forms";
 import { OwnerOnly } from "../owner-only";
 import { canManageShop } from "@/lib/shop-access";
 import { ServiceItem } from "./service-item";
+import { OwnerBarberProfile } from "../staff/owner-barber-profile";
 
 export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/services">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") notFound();
   if (!canManageShop(role)) return <OwnerOnly />;
-  const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }] = await Promise.all([
+  const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }, { data: ownerProfile }] = await Promise.all([
     supabase.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang, active").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort"),
     supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
     supabase.from("services").select("id, accepts_reference_photo").eq("shop_id", shop.id),
+    supabase.from("staff").select("id, title").eq("shop_id", shop.id).eq("title", "เจ้าของร้าน · ช่าง").maybeSingle(),
   ]);
   const referenceFlagsByService = new Map(((referenceFlags ?? []) as { id: string; accepts_reference_photo: boolean }[]).map((service) => [service.id, service.accepts_reference_photo]));
+  const activeServices = (services ?? []).filter((service) => service.active).map(({ id, name }) => ({ id, name }));
+  const ownerServiceIds = (links ?? []).filter((link) => link.staff_id === ownerProfile?.id).map((link) => link.service_id);
   return <div className="grid gap-4">
     <header className="grid gap-2">
       <h1 className="text-2xl font-bold">บริการ</h1>
       <p className="text-base text-zinc-600">จัดการรายการและราคาที่ลูกค้าเลือกจองได้เอง</p>
     </header>
+    {activeServices.length ? (
+      <OwnerBarberProfile slug={slug} services={activeServices} staffId={ownerProfile?.id} selectedServiceIds={ownerServiceIds} />
+    ) : (
+      <section className="grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="text-lg font-bold">เจ้าของร้านรับงานเอง</h2>
+        <p className="text-base text-zinc-600">เปิดบริการที่รับจองอย่างน้อยหนึ่งรายการก่อน แล้วจึงสร้างโปรไฟล์ช่างและเลือกบริการที่คุณรับทำได้</p>
+      </section>
+    )}
     <details className="group rounded-2xl border-2 border-brand/20 bg-white shadow-sm">
       <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <span><span className="block text-lg font-bold">เพิ่มบริการใหม่</span><span className="block text-base text-zinc-600">เริ่มรับจองบริการใหม่ได้ทันที</span></span>
@@ -35,7 +47,11 @@ export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/s
     <section className="grid gap-3">
       <h2 className="text-xl font-bold">บริการที่ตั้งไว้ <span className="text-base font-medium text-zinc-500">({(services ?? []).length})</span></h2>
       <p className="text-base text-zinc-600">เปิดรายการเพื่อแก้ไขหรือปิดรับจอง บริการที่มีนัดเก่าจะเก็บไว้ในประวัติและลบถาวรไม่ได้</p>
-      {(services ?? []).map((s) => <ServiceItem key={s.id} slug={slug} allStaff={staff ?? []} service={{ ...s, accepts_reference_photo: referenceFlagsByService.get(s.id) ?? false, staffIds: (links ?? []).filter((l) => l.service_id === s.id).map((l) => l.staff_id) }} />)}
+      {(services ?? []).map((s) => {
+        const staffIds = (links ?? []).filter((link) => link.service_id === s.id).map((link) => link.staff_id);
+        const staffNames = (staff ?? []).filter((member) => staffIds.includes(member.id)).map((member) => member.name);
+        return <ServiceItem key={s.id} slug={slug} allStaff={staff ?? []} service={{ ...s, accepts_reference_photo: referenceFlagsByService.get(s.id) ?? false, staffIds, staffNames }} />;
+      })}
       {!services?.length && <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-5 text-base text-zinc-600">ยังไม่มีบริการ เพิ่มรายการแรกได้จากปุ่มด้านบน</p>}
     </section>
   </div>;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { PLATFORM_LOGO, PLATFORM_TOUCH_ICON } from "@/lib/branding";
 import "./globals.css";
 
 const plexThai = IBM_Plex_Sans_Thai({
@@ -9,8 +10,9 @@ const plexThai = IBM_Plex_Sans_Thai({
 });
 
 export const metadata: Metadata = {
-  title: "Booking Platform",
+  title: "Queue Desk",
   description: "ระบบจองคิวและสั่งล่วงหน้าสำหรับร้านค้า",
+  icons: { icon: PLATFORM_LOGO, apple: PLATFORM_TOUCH_ICON },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

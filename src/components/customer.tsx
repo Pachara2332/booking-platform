@@ -87,7 +87,8 @@ export function ContactFields({
       </label>
       <label className="grid gap-1 text-base">
         <span className="font-medium">เบอร์โทร</span>
-        <input className={input} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
+        <input className={input} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors?.phone} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
+        <span className="text-sm text-zinc-500">กรอกตัวเลข 10 หลัก</span>
         {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
       </label>
       <label className="flex items-start gap-2 text-base">

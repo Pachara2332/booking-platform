@@ -1,7 +1,17 @@
 import { notFound } from "next/navigation";
 import { verifiedLineUserId } from "@/lib/customer";
 import { getPublicShop } from "@/lib/shop-public";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { shopBrandMetadata } from "@/lib/branding";
 import { LiffGate } from "./liff-gate";
+
+export async function generateMetadata({ params }: LayoutProps<"/s/[slug]">) {
+  const { slug } = await params;
+  const shop = await getPublicShop(slug);
+  if (!shop) return {};
+  const logoUrl = shop.logo_path ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
+  return shopBrandMetadata(shop.name, logoUrl);
+}
 
 export default async function ShopLayout({ children, params }: LayoutProps<"/s/[slug]">) {
   const { slug } = await params;

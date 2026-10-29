@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -50,7 +51,7 @@ export async function requireAdmin() {
   return ctx;
 }
 
-export async function getShopAccess(slug: string) {
+export const getShopAccess = cache(async (slug: string) => {
   const ctx = await requireUser();
   const { data: shop } = await ctx.supabase
     .from("shops")
@@ -65,4 +66,4 @@ export async function getShopAccess(slug: string) {
   const role: ShopAccessRole | null = resolveShopAccessRole(member?.role ?? null, isAdmin === true);
   if (!role) notFound();
   return { ...ctx, shop, role, isPlatformAdmin: isAdmin === true };
-}
+});

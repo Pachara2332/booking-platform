@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { connection } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { availableStarts, zonedTime, type Interval } from "@/lib/booking/availability";
@@ -26,7 +27,7 @@ export type PublicShop = {
 
 export type Hours = { weekday: number; opens: string; closes: string; is_24_hours: boolean };
 
-export async function getPublicShop(slug: string) {
+export const getPublicShop = cache(async (slug: string) => {
   await connection();
   const { data } = await supabaseAdmin()
     .from("shops")
@@ -35,7 +36,7 @@ export async function getPublicShop(slug: string) {
     .eq("active", true)
     .maybeSingle<PublicShop>();
   return data;
-}
+});
 
 export function localDate(at: Date, timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
@@ -51,18 +52,18 @@ export function addDays(date: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export async function getHours(shopId: string, fromDay = new Date().toISOString().slice(0, 10)) {
+export const getHours = cache(async (shopId: string, fromDay = new Date().toISOString().slice(0, 10)) => {
   const db = supabaseAdmin();
   const [{ data: hours }, { data: closures }] = await Promise.all([
     db.from("opening_hours").select("weekday, opens, closes, is_24_hours").eq("shop_id", shopId),
     db.from("shop_closures").select("day").eq("shop_id", shopId).gte("day", fromDay),
   ]);
   return { hours: (hours ?? []) as Hours[], closed: new Set((closures ?? []).map((c: { day: string }) => c.day)) };
-}
+});
 
 export async function bookableDates(shop: PublicShop) {
-  const { hours, closed } = await getHours(shop.id);
   const today = localDate(new Date(), shop.timezone);
+  const { hours, closed } = await getHours(shop.id, today);
   return Array.from({ length: shop.booking_days_ahead + 1 }, (_, i) => addDays(today, i)).map((date) => ({
     date,
     open: !closed.has(date) && hours.some((h) => h.weekday === weekdayOf(date)),
@@ -92,7 +93,7 @@ export async function slotsFor(shop: PublicShop, serviceId: string, staffId: str
   const [{ data: svc }, { data: link }, { hours, closed }, { data: staff }] = await Promise.all([
     db.from("services").select("duration_min").eq("id", serviceId).eq("shop_id", shop.id).eq("active", true).maybeSingle<{ duration_min: number }>(),
     db.from("staff_services").select("staff_id").eq("staff_id", staffId).eq("service_id", serviceId).eq("shop_id", shop.id).maybeSingle(),
-    getHours(shop.id),
+    getHours(shop.id, date),
     db.from("staff").select("weekly_hours_enabled").eq("id", staffId).eq("shop_id", shop.id).eq("active", true).maybeSingle<{ weekly_hours_enabled: boolean }>(),
   ]);
   const shopDay = hours.find((h) => h.weekday === weekdayOf(date));

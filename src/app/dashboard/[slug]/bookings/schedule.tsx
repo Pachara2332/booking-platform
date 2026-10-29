@@ -100,6 +100,7 @@ export function Schedule({
   const router = useRouter();
   const overviewDialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [scheduleStaffId, setScheduleStaffId] = useState("");
   const [overviewStaffId, setOverviewStaffId] = useState<string | null>(null);
   const [moveStaffId, setMoveStaffId] = useState("");
   const [moveDate, setMoveDate] = useState(date);
@@ -274,47 +275,54 @@ export function Schedule({
     </div>
   ) : <p className="text-sm text-zinc-500">แตะนัดในตารางเพื่อดูรายละเอียดและเปลี่ยนสถานะ</p>;
   const panel = walkin ? walkinForm : bookingDetails;
-  const orderedBookings = [...bookings].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  const visibleStaff = scheduleStaffId ? staff.filter((member) => member.id === scheduleStaffId) : staff;
+  const visibleBookings = scheduleStaffId ? bookings.filter((booking) => booking.staff_id === scheduleStaffId) : bookings;
+  const orderedBookings = [...visibleBookings].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
 
   return (
     <div className="grid gap-4">
-      <section className="grid gap-2" aria-label="ภาพรวมการนัดล่วงหน้าของช่าง">
-        <h2 className="font-semibold">ภาพรวมการนัดล่วงหน้า</h2>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {staff.map((member) => {
-            const count = upcomingBookings.filter((booking) => booking.staff_id === member.id).length;
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => setOverviewStaffId(member.id)}
-                className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">{member.name}</span>
-                  <span className="block text-sm text-zinc-500">{count} นัดที่กำลังจะมาถึง</span>
-                </span>
-                <span className="shrink-0 text-sm font-semibold underline">ดูภาพรวม</span>
-              </button>
-            );
-          })}
-          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
-        </div>
-      </section>
-
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`?date=${shift(-1)}`} aria-label="วันก่อนหน้า" className="grid size-11 place-items-center rounded-full bg-white text-lg shadow-sm">‹</Link>
         <span className="font-semibold">{date === today ? "วันนี้ · " : ""}{formatDate(date, timeZone)}</span>
         <Link href={`?date=${shift(1)}`} aria-label="วันถัดไป" className="grid size-11 place-items-center rounded-full bg-white text-lg shadow-sm">›</Link>
+        <label className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium">
+          เลือกวัน
+          <input type="date" aria-label="เลือกวันที่ดูตารางนัด" value={date} onChange={(event) => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) router.push(`?date=${encodeURIComponent(event.target.value)}`); }} className="min-h-11 min-w-0 bg-transparent" />
+        </label>
+        {staff.length > 1 && (
+          <label className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium">
+            ช่าง
+            <select aria-label="กรองตารางนัดตามช่าง" value={scheduleStaffId} onChange={(event) => { setScheduleStaffId(event.target.value); setSelected(null); }} className="min-h-11 min-w-0 bg-transparent">
+              <option value="">ทุกคน</option>
+              {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </select>
+          </label>
+        )}
         {date !== today && <Link href="?" className="inline-flex min-h-11 items-center px-2 text-sm underline">กลับวันนี้</Link>}
         <span className="flex-1" />
-        <span className="text-sm text-zinc-500">{bookings.length} นัด</span>
+        <span className="text-sm text-zinc-500">{visibleBookings.length} นัด</span>
         <button type="button" className="min-h-11 rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white" onClick={() => { setWalkin(true); setSelected(null); }}>
           + walk-in
         </button>
       </div>
 
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+
+      <details className="rounded-2xl border border-zinc-200 bg-white p-4">
+        <summary className="min-h-11 cursor-pointer font-semibold">ดูนัดล่วงหน้าแยกตามช่าง</summary>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {staff.map((member) => {
+            const count = upcomingBookings.filter((booking) => booking.staff_id === member.id).length;
+            return (
+              <button key={member.id} type="button" onClick={() => setOverviewStaffId(member.id)} className="flex min-h-16 items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 text-left">
+                <span className="min-w-0"><span className="block truncate font-semibold">{member.name}</span><span className="block text-sm text-zinc-500">{count} นัดที่กำลังจะมาถึง</span></span>
+                <span className="shrink-0 text-sm font-semibold underline">ดูภาพรวม</span>
+              </button>
+            );
+          })}
+          {!staff.length && <p className="text-sm text-zinc-500">ยังไม่มีช่าง กรุณาติดต่อเจ้าของร้านเพื่อตั้งค่าช่าง</p>}
+        </div>
+      </details>
 
       <dialog
         ref={overviewDialog}
@@ -356,8 +364,8 @@ export function Schedule({
       <section className="grid gap-4 md:grid-cols-[minmax(0,1fr)_300px] xl:hidden" aria-label="นัดตามเวลา">
         <div className="grid content-start gap-2">
           {walkin && <aside className="rounded-2xl bg-white p-4 shadow-sm md:hidden">{walkinForm}</aside>}
-          {!bookings.length && !walkin && (
-            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">วันนี้ยังไม่มีนัด</p>
+          {!visibleBookings.length && !walkin && (
+            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">{scheduleStaffId ? "ไม่มีนัดของช่างที่เลือกในวันที่เลือก" : date === today ? "วันนี้ยังไม่มีนัด" : "วันที่เลือกยังไม่มีนัด"}</p>
           )}
           {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
           {orderedBookings.map((b) => {
@@ -390,10 +398,10 @@ export function Schedule({
         <div className="overflow-x-auto rounded-2xl bg-white p-3 shadow-sm">
           <div
             className="grid min-w-[480px] gap-x-1"
-            style={{ gridTemplateColumns: `44px repeat(${Math.max(staff.length, 1)}, minmax(0,1fr))`, gridTemplateRows: `auto repeat(${rows}, 14px)` }}
+            style={{ gridTemplateColumns: `44px repeat(${Math.max(visibleStaff.length, 1)}, minmax(0,1fr))`, gridTemplateRows: `auto repeat(${rows}, 14px)` }}
           >
             <div />
-            {staff.map((s) => (
+            {visibleStaff.map((s) => (
               <div key={s.id} className="pb-2 text-center text-sm font-semibold">{s.name}</div>
             ))}
             {Array.from({ length: rows / 4 }, (_, i) => (
@@ -402,12 +410,12 @@ export function Schedule({
               </div>
             ))}
             {Array.from({ length: rows / 4 }, (_, i) =>
-              staff.map((s, c) => (
+              visibleStaff.map((s, c) => (
                 <div key={`${i}-${s.id}`} className="border-t border-zinc-100" style={{ gridColumn: c + 2, gridRow: `${i * 4 + 2} / span 4` }} />
               )),
             )}
-            {bookings.map((b) => {
-              const col = staff.findIndex((s) => s.id === b.staff_id);
+            {visibleBookings.map((b) => {
+              const col = visibleStaff.findIndex((s) => s.id === b.staff_id);
               if (col < 0) return null;
               const from = Math.max(localMin(b.starts_at), startMin);
               const to = Math.min(localMin(b.ends_at) || 24 * 60, endMin);
