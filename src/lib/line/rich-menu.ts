@@ -5,6 +5,7 @@ const buttonSchema = z.object({
   label: z.string().trim().min(1).max(20),
   action: z.discriminatedUnion("type", [
     z.object({ type: z.literal("booking") }),
+    z.object({ type: z.literal("browse") }),
     z.object({ type: z.literal("contact") }),
   ]),
 });
@@ -23,11 +24,12 @@ export const RICH_MENU_WIDTH = 2500;
 export const RICH_MENU_HEIGHT = 843;
 
 export function richMenuConfig(type: ShopType): RichMenuConfig {
-  const [book, browse, contact] = LABELS[type];
+  const [first, second, contact] = LABELS[type];
+  const secondAction = type === "food" ? "booking" : "browse";
   return {
     buttons: [
-      { label: book, action: { type: "booking" } },
-      { label: browse, action: { type: "booking" } },
+      { label: first, action: { type: "booking" } },
+      { label: second, action: { type: secondAction } },
       { label: contact, action: { type: "contact" } },
     ],
   };
@@ -43,14 +45,14 @@ export function validateRichMenuConfig(input: unknown, shop: { slug: string; pho
   }
   const config = configSchema.parse(input);
   const shopUrl = new URL(`/s/${shop.slug}`, base).toString();
-  const phone = shop.phone?.replace(/[^\d+]/g, "") ?? "";
   const areas = config.buttons.map((button, index) => {
     const x = Math.round(index * RICH_MENU_WIDTH / 3);
     const width = Math.round((index + 1) * RICH_MENU_WIDTH / 3) - x;
-    const uri = button.action.type === "contact" && /^\+?\d{6,15}$/.test(phone) ? `tel:${phone}` : shopUrl;
     return {
       bounds: { x, y: 0, width, height: RICH_MENU_HEIGHT },
-      action: { type: "uri" as const, label: button.label, uri },
+      action: button.action.type === "booking"
+        ? { type: "uri" as const, label: button.label, uri: shopUrl }
+        : { type: "message" as const, label: button.label, text: button.action.type === "contact" ? "ติดต่อร้าน" : "ดูบริการ" },
     };
   });
   return {

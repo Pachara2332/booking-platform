@@ -32,7 +32,7 @@ export function RichMenuForm({ slug, shopType, phone, activeMenuId, previousMenu
       <form action={action} className="grid gap-5">
         <input type="hidden" name="slug" value={slug} />
         <RichMenuImage shopType={shopType} />
-        <p className="text-base text-zinc-600">{labels[0]} และ {labels[1]} เปิดหน้าร้าน · {labels[2]} {phone ? `โทรหาร้านที่ ${phone}` : "เปิดหน้าร้าน (ยังไม่ได้ตั้งเบอร์โทรร้าน)"}</p>
+        <p className="text-base text-zinc-600">ปุ่มจองเปิดหน้าร้าน · ปุ่มบริการและติดต่อส่งการ์ดข้อมูลในแชท{phone ? ` · เบอร์ร้าน ${phone}` : " · ยังไม่ได้ตั้งเบอร์โทรร้าน"}</p>
         <label className="flex items-start gap-3 rounded-xl border border-zinc-200 p-4 text-base">
           <input type="checkbox" name="confirmReplace" value="yes" className="mt-1 size-5 accent-brand" />
           <span>ยืนยันเผยแพร่และแทนที่ Rich Menu เริ่มต้นของ LINE OA ร้านนี้</span>

@@ -29,6 +29,15 @@ beforeAll(async () => {
 });
 
 describe("shop LINE Rich Menu state", () => {
+  it("accepts the service card action in a shop draft", async () => {
+    const config = JSON.parse(CONFIG);
+    config.buttons[1].action = { type: "browse" };
+    await asUser(db, OWNER_SALON, async () => {
+      await db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, JSON.stringify(config)]);
+      const draft = await db.query<{ draft_config: unknown }>(`select draft_config from line_rich_menu_configs where shop_id = $1`, [SALON]);
+      expect(draft.rows[0].draft_config).toEqual(config);
+    });
+  });
   it("allows a platform admin to manage a shop menu", async () => {
     await asUser(db, PLATFORM_ADMIN, async () => {
       await db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, CONFIG]);
