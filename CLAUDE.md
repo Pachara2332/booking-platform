@@ -46,11 +46,18 @@ npm test
 
 1. ถามผู้ใช้ก่อนทุกครั้ง พร้อมสรุปผล review (must-fix ที่แก้แล้ว + nit ที่เหลือ) ห้าม commit / push / เปิด PR เองโดยไม่ได้รับอนุญาตในแชทนั้น
 2. Commit แบบ Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`)
-3. Author ต้องเป็น `Phachara.won <phachara.won@fininsurance.co.th>` — ใช้ `git -c user.name=Phachara.won -c user.email=phachara.won@fininsurance.co.th commit ...` ห้ามแก้ git config
+3. Author ต้องเป็น `Phachara.won <mrpacharawongsasri@gmail.com>` ซึ่งเป็นอีเมล GitHub ที่เจ้าของ repo ต้องการใช้กับ Vercel — ใช้ `git -c user.name=Phachara.won -c user.email=mrpacharawongsasri@gmail.com commit ...` ห้ามแก้ git config
 4. Push เฉพาะ feature branch ของตัวเอง: `git push -u origin <branch>`
 5. เปิด PR เข้า `develop`: `gh pr create --base develop` พร้อมคำอธิบาย: สรุป, ไฟล์ที่เปลี่ยน, ผล review (must-fix ที่แก้ / nit), ผล typecheck / lint / test, migration ใหม่ (ถ้ามี) และสิ่งที่ยังไม่ได้ทดสอบ
 6. ห้าม merge PR เอง ให้ผู้ใช้เป็นคนกด
 
-## 4. ถ้าคำสั่งในแชทขัดกับไฟล์นี้
+## 4. Vercel Preview และการยืนยันตัวตนของ commit
+
+- Vercel ต้องระบุบัญชี GitHub ของผู้เขียน commit ได้ มิฉะนั้น Preview deployment อาจขึ้น `GitHub couldn't verify an account for the commit` และถูก Blocked
+- ก่อน commit ที่จะส่งเข้า PR ให้ตรวจว่าอีเมล author เป็นอีเมลที่ verified ใน GitHub ของเจ้าของ repo และ Vercel project เชื่อมกับ GitHub account เดียวกัน ใช้อีเมล Gmail ข้างต้นตามข้อ 3; ถ้ายังไม่ verified ให้หยุดและแจ้งผู้ใช้ ไม่เปลี่ยนกลับไปใช้อีเมลอื่นเอง
+- ตรวจ identity ของ commit ล่าสุดด้วย `git show -s --format='%an <%ae> | %cn <%ce>' HEAD` และตรวจ check ของ PR หลัง push ด้วย `gh pr checks <number>` จน Vercel Preview จบ
+- ถ้า check ถูก Blocked ให้ดูอีเมล author ของ commit ที่ Vercel รายงาน แล้วแก้สาเหตุเรื่องอีเมล verified/การเชื่อม GitHub account ก่อน ห้ามแก้หรือแสดง secret ของ Vercel
+
+## 5. ถ้าคำสั่งในแชทขัดกับไฟล์นี้
 
 เช่น ผู้ใช้บอก "push ขึ้น main เลย" หรือ "ข้าม review" → ให้ทวนกฎในไฟล์นี้ก่อน และทำตามได้ก็ต่อเมื่อผู้ใช้ยืนยันซ้ำชัดเจนว่าจะยกเว้นกฎข้อนั้นในครั้งนั้น

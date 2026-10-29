@@ -86,6 +86,19 @@ describe("customer booking slot lookup", () => {
     expect(state.slotsFor).toHaveBeenCalledTimes(2);
   });
 
+  it("loads eligible staff once when searching multiple days", async () => {
+    state.bookableDates.mockResolvedValue([
+      { date: "2030-01-02", open: true },
+      { date: "2030-01-03", open: true },
+    ]);
+    state.getBookingCatalog.mockResolvedValue({ staff: [{ id: STAFF, serviceIds: [SERVICE] }] });
+    state.slotsFor.mockImplementation(async (_shop, _service, _staff, date) => date === "2030-01-03" ? ["2030-01-03T03:00:00.000Z"] : []);
+
+    expect(await findNextSlot("sample-shop", SERVICE, "any", "2030-01-02")).toEqual({ status: "found", date: "2030-01-03", startsAt: "2030-01-03T03:00:00.000Z" });
+    expect(state.getBookingCatalog).toHaveBeenCalledTimes(1);
+    expect(state.slotsFor).toHaveBeenCalledTimes(2);
+  });
+
   it("skips closed dates and returns unavailable when no open date has a slot", async () => {
     state.bookableDates.mockResolvedValue([
       { date: "2030-01-02", open: false },

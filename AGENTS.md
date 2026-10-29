@@ -17,7 +17,7 @@ Multi-shop SaaS (salon, barber, pre-order food) on Next.js 16 + Supabase. Read `
 ## Hard rules
 - No code comments of any kind, no commented-out code. Reasons go in commit/PR text.
 - Match the surrounding file style; never run a formatter over whole files.
-- Never `git commit`, `git push`, or open PRs without the user's explicit OK, and only via a feature branch + PR into `develop` after a self-review with zero must-fix (see `CLAUDE.md`). Git author must be `Phachara.won <phachara.won@fininsurance.co.th>` (use `git -c user.name=... -c user.email=...`, never edit git config).
+- Never `git commit`, `git push`, or open PRs without the user's explicit OK, and only via a feature branch + PR into `develop` after a self-review with zero must-fix (see `CLAUDE.md`). For this repo, Git author must be `Phachara.won <mrpacharawongsasri@gmail.com>` so Vercel can attribute Preview commits to the owner's GitHub account; use `git -c user.name=... -c user.email=...`, never edit git config. Confirm the email is verified in GitHub and check Vercel Preview status after pushing; see `CLAUDE.md`.
 - Never start `npm run dev`/`next dev` or other long-running processes; the user runs their own server on :3000.
 - Never run `next build` while the user's dev server is running (shared `.next` corrupts its assets). Verify with `npm run typecheck`, `npx eslint`, `npm test`; build only when the user has stopped the server.
 - Never connect to the real Supabase database (not even read-only). Give the user SQL or scripts to run.
