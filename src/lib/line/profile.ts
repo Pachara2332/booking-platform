@@ -17,7 +17,7 @@ export async function getLineProfile(token: string, userId: string, signal = Abo
     if (typeof body.pictureUrl === "string") {
       try {
         const url = new URL(body.pictureUrl);
-        if (url.protocol === "https:" && url.hostname === "profile.line-scdn.net") pictureUrl = url.toString();
+        if (url.protocol === "https:" && ["profile.line-scdn.net", "obs.line-apps.com"].includes(url.hostname) && !url.username && !url.password && !url.port) pictureUrl = url.toString();
       } catch {
         pictureUrl = null;
       }

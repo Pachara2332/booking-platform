@@ -70,9 +70,12 @@ export async function sendLineReply(_: ActionState, formData: FormData): Promise
 export async function markLineConversationRead(formData: FormData) {
   const slug = z.string().min(1).safeParse(formData.get("slug"));
   const conversationId = z.string().uuid().safeParse(formData.get("conversationId"));
-  if (!slug.success || !conversationId.success) return;
+  const lastMessageAt = z.string().datetime({ offset: true }).safeParse(formData.get("lastMessageAt"));
+  if (!slug.success || !conversationId.success || !lastMessageAt.success) return;
   const access = await getShopAccess(slug.data);
   if (access.role === "kitchen") return;
-  await access.supabase.rpc("mark_line_conversation_read", { p_conversation: conversationId.data });
+  const { data: conversation } = await access.supabase.from("line_conversations").select("id").eq("id", conversationId.data).eq("shop_id", access.shop.id).maybeSingle();
+  if (!conversation) return;
+  await access.supabase.rpc("mark_line_conversation_read_if_current", { p_conversation: conversationId.data, p_last_message_at: lastMessageAt.data });
   revalidatePath(`/dashboard/${access.shop.slug}/inbox`);
 }
