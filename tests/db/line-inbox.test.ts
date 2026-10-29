@@ -28,6 +28,22 @@ beforeAll(async () => {
 });
 
 describe("per-shop LINE inbox", () => {
+  it("does not mark newer messages read using a stale conversation snapshot", async () => {
+    const user = "U12345678901234567890123456789012";
+    await db.query(`select process_line_webhook_event($1, $2, 'snapshot-first', 'message', 'first', 'snapshot-message-first', $3)`, [SALON, user, Date.now()]);
+    const first = await db.query<{ id: string; last_message_at: string }>(`select id, last_message_at from line_conversations where shop_id = $1 and line_user_id = $2`, [SALON, user]);
+    await db.query(`update line_conversations set last_message_at = last_message_at + interval '1 second' where id = $1`, [first.rows[0].id]);
+    await asUser(db, OWNER_SALON, async () => {
+      await db.query(`select mark_line_conversation_read_if_current($1, $2)`, [first.rows[0].id, first.rows[0].last_message_at]);
+      const unread = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [first.rows[0].id]);
+      expect(unread.rows[0].unread_count).toBe(1);
+      const current = await db.query<{ last_message_at: string }>(`select last_message_at from line_conversations where id = $1`, [first.rows[0].id]);
+      await db.query(`select mark_line_conversation_read_if_current($1, $2)`, [first.rows[0].id, current.rows[0].last_message_at]);
+      const read = await db.query<{ unread_count: number }>(`select unread_count from line_conversations where id = $1`, [first.rows[0].id]);
+      expect(read.rows[0].unread_count).toBe(0);
+    });
+    await db.query(`delete from line_conversations where id = $1`, [first.rows[0].id]);
+  });
   it("claims only the requested shop reply once for immediate delivery", async () => {
     let messageId = "";
     await asUser(db, OWNER_SALON, async () => {

@@ -55,6 +55,15 @@ export function LineInbox({ slug, shopId, conversations, customerNames, profiles
     return () => { void client.removeChannel(channel); };
   }, [router, shopId]);
 
+  useEffect(() => {
+    if (!selected?.id || !selected.unread_count) return;
+    const data = new FormData();
+    data.set("slug", slug);
+    data.set("conversationId", selected.id);
+    data.set("lastMessageAt", selected.last_message_at);
+    void markLineConversationRead(data);
+  }, [slug, selected?.id, selected?.unread_count, selected?.last_message_at]);
+
   const name = selected ? profiles[selected.line_user_id]?.displayName || customerNames[selected.line_user_id] || "ลูกค้า LINE" : "";
   return <section className="grid gap-3">
     <header className="grid gap-1">
@@ -81,7 +90,7 @@ export function LineInbox({ slug, shopId, conversations, customerNames, profiles
         {selected ? <>
           <header className="flex min-h-16 items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
             <div className="min-w-0"><Link href={`/dashboard/${slug}/inbox`} className="mb-1 inline-flex min-h-9 items-center text-base font-semibold text-brand lg:hidden">← กลับไปแชท</Link><div className="flex items-center gap-2">{profiles[selected.line_user_id]?.pictureUrl && <Image src={profiles[selected.line_user_id].pictureUrl!} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 rounded-full object-cover" />}<h2 className="truncate text-lg font-bold">{name}</h2></div><p className="text-sm text-zinc-500">{selected.is_following ? "ลูกค้าเพิ่ม OA เป็นเพื่อนแล้ว" : canReply ? "ตอบกลับได้ภายใน 7 วันหลังลูกค้าทัก" : "ตอบไม่ได้ตอนนี้ · ให้ลูกค้าทัก OA ใหม่ หรือเพิ่ม/ปลดบล็อก OA ก่อน"}</p></div>
-            {selected.unread_count > 0 && <form action={markLineConversationRead}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} /><button className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold text-zinc-700">อ่านแล้ว</button></form>}
+            {selected.unread_count > 0 && <form action={markLineConversationRead}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} /><input type="hidden" name="lastMessageAt" value={selected.last_message_at} /><button className="min-h-11 shrink-0 rounded-xl border border-zinc-300 px-3 text-sm font-semibold text-zinc-700">อ่านแล้ว</button></form>}
           </header>
           <div className="grid content-start gap-3 overflow-y-auto p-4" aria-live="polite">
             {messages.map((message) => <div key={message.id} className={`grid max-w-[88%] gap-1 ${message.direction === "outbound" ? "ml-auto justify-items-end" : "mr-auto justify-items-start"}`}>

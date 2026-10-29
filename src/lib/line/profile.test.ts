@@ -21,6 +21,16 @@ describe("LINE profile", () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
+  it("accepts the Messaging API profile image host used by LINE", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ displayName: "ลูกค้า", pictureUrl: "https://obs.line-apps.com/profile/image" }) }));
+    expect(await getLineProfile("token", `U${"a".repeat(32)}`)).toEqual({ displayName: "ลูกค้า", pictureUrl: "https://obs.line-apps.com/profile/image" });
+  });
+
+  it("rejects an untrusted host resembling a LINE domain", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ displayName: "ลูกค้า", pictureUrl: "https://obs.line-apps.com.example.com/image" }) }));
+    expect(await getLineProfile("token", `U${"a".repeat(32)}`)).toEqual({ displayName: "ลูกค้า", pictureUrl: null });
+  });
+
   it("falls back when LINE is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     expect(await getLineProfile("token", `U${"a".repeat(32)}`)).toBeNull();
