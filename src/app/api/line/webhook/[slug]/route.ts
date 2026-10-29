@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyLineWebhookSignature } from "@/lib/line/webhook-signature";
+import { LineReplyError, replyShopCard } from "@/lib/line/shop-card-reply";
 
 type Event = {
   type?: unknown;
   webhookEventId?: unknown;
   timestamp?: unknown;
+  replyToken?: unknown;
+  deliveryContext?: { isRedelivery?: unknown };
   source?: { userId?: unknown };
   message?: { id?: unknown; type?: unknown; text?: unknown };
   unsend?: { messageId?: unknown };
@@ -104,6 +107,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       p_event_timestamp: event.timestamp,
     });
     if (error) return NextResponse.json({ error: "event_processing_failed" }, { status: 503 });
+    if (event.type === "message" && typeof event.replyToken === "string" && event.replyToken.length > 0 && event.replyToken.length <= 256 && (message === "ดูบริการ" || message === "ติดต่อร้าน")) {
+      try {
+        await replyShopCard(shop.id, event.replyToken, message === "ดูบริการ" ? "services" : "contact");
+      } catch (replyError) {
+        if (event.deliveryContext?.isRedelivery === true && replyError instanceof LineReplyError && replyError.status === 400) continue;
+        return NextResponse.json({ error: "card_reply_failed" }, { status: 503 });
+      }
+    }
   }
   return NextResponse.json({ ok: true });
 }

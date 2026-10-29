@@ -36,6 +36,25 @@ function fields(formData: FormData) {
   return Object.fromEntries(formData) as Record<string, FormDataEntryValue>;
 }
 
+export async function updateShopLocation(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const parsed = z.object({
+    contactName: z.string().trim().max(100).transform((value) => value || null),
+    latitude: z.string().trim(),
+    longitude: z.string().trim(),
+  }).safeParse(fields(formData));
+  if (!parsed.success) return { message: "ข้อมูลตำแหน่งร้านไม่ถูกต้อง" };
+  const { latitude, longitude, contactName } = parsed.data;
+  const lat = latitude === "" ? null : Number(latitude);
+  const lng = longitude === "" ? null : Number(longitude);
+  if ((lat === null) !== (lng === null) || (lat !== null && (!Number.isFinite(lat) || lat < -90 || lat > 90)) || (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180))) return { message: "กรุณาเลือกตำแหน่งร้านบนแผนที่" };
+  const { error } = await access.supabase.from("shops").update({ contact_name: contactName, latitude: lat, longitude: lng }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/s/${access.shop.slug}`);
+  return done(access.shop.slug, "บันทึกตำแหน่งร้านแล้ว");
+}
+
 export async function updateShopInfo(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;

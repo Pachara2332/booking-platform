@@ -32,14 +32,14 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `admin/` platform admin. `login/`, `account/password/` staff auth.
 - `api/customer/phone-otp` customer OTP send/verify; `api/customer/data-export` PDPA export.
 - `api/auth/send-sms` Supabase Send SMS hook to ThaiBulkSMS (Standard Webhooks signature).
-- `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session.
+- `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session; `api/line/shop-logo/[slug]` LINE-compatible shop logo.
 - `api/cron/line-notifications` the one minute worker: LINE outbox, replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
 
 ### `src/lib`
 - `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning).
 - `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`.
 - `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
-- `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
+- `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), shop information cards (`shop-cards.ts`, `shop-card-reply.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
 - `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
 - `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
 - `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`.
