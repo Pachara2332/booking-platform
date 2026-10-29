@@ -94,8 +94,9 @@ export function LineInbox({ slug, shopId, conversations, customerNames, profiles
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="conversationId" value={selected.id} />
             {canReply ? <>
               <Field label="ข้อความตอบกลับ" name="body" error={state.errors?.body}>
-                <textarea id="body" name="body" rows={2} maxLength={5000} placeholder="พิมพ์ข้อความถึงลูกค้า" className={inputClass} />
+                <textarea id="body" name="body" rows={2} maxLength={5000} placeholder="พิมพ์ข้อความถึงลูกค้า" className={inputClass} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
               </Field>
+              <p className="text-sm text-zinc-500">กด Enter เพื่อส่ง · Shift + Enter เพื่อขึ้นบรรทัดใหม่</p>
               <div className="flex flex-wrap items-center gap-3"><SubmitButton>ส่งข้อความ</SubmitButton><FormMessage state={state} /></div>
             </> : <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">ลูกค้าบล็อกหรือนำ OA ออกจากเพื่อน จึงส่งข้อความไม่ได้</p>}
           </form>
