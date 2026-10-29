@@ -10,10 +10,7 @@ const CONFIG = JSON.stringify({
   buttons: [
     { label: "จองคิว", action: { type: "booking" } },
     { label: "ดูบริการ", action: { type: "booking" } },
-    { label: "ดูนัดของฉัน", action: { type: "appointments" } },
-    { label: "ติดต่อร้าน", action: { type: "booking" } },
-    { label: "เมนูร้าน", action: { type: "booking" } },
-    { label: "เว็บไซต์", action: { type: "url", url: "https://example.com" } },
+    { label: "ติดต่อร้าน", action: { type: "contact" } },
   ],
 });
 
@@ -94,19 +91,19 @@ describe("shop LINE Rich Menu state", () => {
     });
   });
 
-  it("rejects unsupported actions, invalid HTTPS destinations, and empty labels in direct RPC calls", async () => {
+  it("rejects unsupported actions, wrong button counts, and empty labels in direct RPC calls", async () => {
     await asUser(db, OWNER_SALON, async () => {
-      const unsupportedAction = JSON.parse(CONFIG);
-      unsupportedAction.buttons[0].action = { type: "contact" };
-      const unsafeUrl = JSON.parse(CONFIG);
-      unsafeUrl.buttons[0].action = { type: "url", url: "http://example.com" };
-      const credentialUrl = JSON.parse(CONFIG);
-      credentialUrl.buttons[0].action = { type: "url", url: "https://user:pass@example.com" };
+      const urlAction = JSON.parse(CONFIG);
+      urlAction.buttons[0].action = { type: "url", url: "https://example.com" };
+      const appointmentsAction = JSON.parse(CONFIG);
+      appointmentsAction.buttons[0].action = { type: "appointments" };
+      const sixButtons = JSON.parse(CONFIG);
+      sixButtons.buttons = [...sixButtons.buttons, ...sixButtons.buttons];
       const emptyLabel = JSON.parse(CONFIG);
       emptyLabel.buttons[0].label = "   ";
-      await expect(db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, JSON.stringify(unsupportedAction)])).rejects.toMatchObject({ code: "22023" });
-      await expect(db.query(`select begin_line_rich_menu_publish($1, $2::jsonb)`, [SALON, JSON.stringify(unsafeUrl)])).rejects.toMatchObject({ code: "22023" });
-      await expect(db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, JSON.stringify(credentialUrl)])).rejects.toMatchObject({ code: "22023" });
+      await expect(db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, JSON.stringify(urlAction)])).rejects.toMatchObject({ code: "22023" });
+      await expect(db.query(`select begin_line_rich_menu_publish($1, $2::jsonb)`, [SALON, JSON.stringify(appointmentsAction)])).rejects.toMatchObject({ code: "22023" });
+      await expect(db.query(`select begin_line_rich_menu_publish($1, $2::jsonb)`, [SALON, JSON.stringify(sixButtons)])).rejects.toMatchObject({ code: "22023" });
       await expect(db.query(`select save_line_rich_menu_draft($1, $2::jsonb)`, [SALON, JSON.stringify(emptyLabel)])).rejects.toMatchObject({ code: "22023" });
     });
   });
