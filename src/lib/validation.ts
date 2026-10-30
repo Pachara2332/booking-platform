@@ -127,7 +127,6 @@ export const bookSchema = contactSchema.extend({
 
 export const orderSchema = contactSchema.extend({
   pickupAt: z.string().datetime({ offset: true }),
-  payMethod: z.enum(["shop", "prepaid"]).default("shop"),
   notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
   items: z
     .array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(50) }))

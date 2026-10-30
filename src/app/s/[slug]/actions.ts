@@ -215,7 +215,7 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
   if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
   if (!(await allow("order"))) return { ok: false, message: RATE_LIMITED };
   const d = parsed.data;
-  if (d.payMethod === "prepaid" && !shop.deposits_enabled) return { ok: false, message: "ร้านนี้ยังไม่เปิดรับชำระออนไลน์" };
+  if (!shop.deposits_enabled) return { ok: false, message: "ร้านยังไม่ได้ตั้งค่ารับชำระเงินออนไลน์ จึงยังรับออเดอร์ผ่านระบบนี้ไม่ได้" };
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
@@ -223,7 +223,7 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
       p_shop: shop.id,
       p_customer: customerId,
       p_pickup_at: d.pickupAt,
-      p_pay_method: d.payMethod,
+      p_pay_method: "prepaid",
       p_notes: d.notes,
       p_items: d.items.map((i) => ({ menu_item_id: i.menuItemId, qty: i.qty })),
     })
