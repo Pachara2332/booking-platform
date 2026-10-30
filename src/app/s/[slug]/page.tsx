@@ -63,7 +63,7 @@ async function BookingSection({ shop }: { shop: PublicShop }) {
 
 async function FoodSection({ shop }: { shop: PublicShop }) {
   const { menu, slots } = await getFoodCatalog(shop);
-  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} prepayEnabled={shop.deposits_enabled} />;
+  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} />;
 }
 
 export const instant = false;

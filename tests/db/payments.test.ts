@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { asUser, bangkokAt, createDb, FOOD, FOOD_DAYS, SALON } from "./harness";
 
 const OWNER = "dddddddd-0000-4000-8000-000000000001";
+const FOOD_OWNER = "dddddddd-0000-4000-8000-000000000009";
 let db: PGlite;
 let customer: string;
 let other: string;
@@ -60,7 +61,10 @@ beforeAll(async () => {
   staff = await one(`select id as v from staff where shop_id = $1 and sort = 1`, [SALON]);
   color = await one(`select id as v from services where shop_id = $1 and sort = 2`, [SALON]);
   item = await one(`select id as v from menu_items where shop_id = $1 and sort = 1`, [FOOD]);
-  await db.exec(`insert into auth.users (id) values ('${OWNER}'); insert into shop_members values ('${SALON}', '${OWNER}', 'owner', now());`);
+  await db.exec(`
+    insert into auth.users (id) values ('${OWNER}'), ('${FOOD_OWNER}');
+    insert into shop_members values ('${SALON}', '${OWNER}', 'owner', now()), ('${FOOD}', '${FOOD_OWNER}', 'owner', now());
+  `);
 });
 
 describe("deposit payments", () => {
@@ -356,6 +360,21 @@ describe("deposit payments", () => {
 });
 
 describe("prepaid orders", () => {
+  it("keeps a food order out of the kitchen until the owner reviews its slip", async () => {
+    const o = (await db.query<{ id: string; status: string; total_satang: number }>(
+      `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`,
+      [FOOD, foodCustomer, bangkokAt(4, "11:30", FOOD_DAYS), JSON.stringify([{ menu_item_id: item, qty: 2 }])],
+    )).rows[0];
+    const p = await begin(null, o.id, foodCustomer);
+    await db.query(`select * from record_slip_submission($1, $2, $3, $4, $5)`, [
+      p.id, foodCustomer, o.total_satang, "TX-FOOD-MANUAL-1", `${FOOD}/${p.id}/review.jpg`,
+    ]);
+    expect((await db.query<{ status: string }>(`select status from orders where id = $1`, [o.id])).rows[0].status).toBe("pending_payment");
+
+    await db.query(`select * from confirm_slip_review($1, $2, $3, $4)`, [FOOD, p.id, FOOD_OWNER, o.total_satang]);
+    expect((await db.query<{ status: string }>(`select status from orders where id = $1`, [o.id])).rows[0].status).toBe("wait");
+  });
+
   it("moves a prepaid order to the kitchen once paid", async () => {
     const o = (await db.query<{ id: string; status: string; total_satang: number }>(
       `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`,

@@ -136,26 +136,36 @@ describe("orders", () => {
   let item: string;
 
   beforeAll(async () => {
+    await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
     foodCustomer = (await db.query<{ v: string }>(`select upsert_customer($1, 'guest:a', 'ลูกค้า A', null, 'v1') as v`, [FOOD])).rows[0].v;
     item = (await db.query<{ id: string }>(`select id from menu_items where shop_id = $1 and sort = 1`, [FOOD])).rows[0].id;
   });
 
   async function order() {
-    return (await db.query<{ id: string }>(`select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`, [
+    return (await db.query<{ id: string }>(`select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`, [
       FOOD, foodCustomer, bangkokAt(10, "12:00", FOOD_DAYS), JSON.stringify([{ menu_item_id: item, qty: 1 }]),
     ])).rows[0].id;
   }
 
-  it("customer cancels only while waiting", async () => {
+  async function paidOrder() {
     const id = await order();
+    const payment = (await db.query<{ id: string; expected_satang: number }>(`select * from begin_payment($1, null, $2)`, [foodCustomer, id])).rows[0];
+    await db.query(`select * from record_slip_result($1, true, $2, $3, 'mock', '{}'::jsonb, null, $4)`, [
+      payment.id, `TX-ORDER-${id}`, payment.expected_satang, `${FOOD}/${payment.id}.jpg`,
+    ]);
+    return id;
+  }
+
+  it("customer cancels only while waiting", async () => {
+    const id = await paidOrder();
     await db.query(`select * from cancel_order($1, $2)`, [id, foodCustomer]);
-    const id2 = await order();
+    const id2 = await paidOrder();
     await db.query(`update orders set status = 'cooking' where id = $1`, [id2]);
     expect((await sqlError(`select * from cancel_order($1, $2)`, [id2, foodCustomer])).code).toBe("P0007");
   });
 
   it("kitchen moves orders through the flow but cannot edit totals", async () => {
-    const id = await order();
+    const id = await paidOrder();
     await asUser(db, KITCHEN, async () => {
       await db.query(`update orders set status = 'cooking' where id = $1`, [id]);
       await db.query(`update orders set status = 'ready' where id = $1`, [id]);

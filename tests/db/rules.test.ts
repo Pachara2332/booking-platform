@@ -21,11 +21,12 @@ async function code(sql: string, params: unknown[] = []) {
 const book = (starts: string, cust = customer) =>
   code(`select * from create_booking($1, $2, $3, $4, $5)`, [SALON, cust, cut, staff, starts]);
 const order = (pickup: string) =>
-  code(`select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, JSON.stringify([{ menu_item_id: item, qty: 1 }])]);
+  code(`select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, JSON.stringify([{ menu_item_id: item, qty: 1 }])]);
 
 beforeAll(async () => {
   db = await createDb();
   const one = async (sql: string, params: unknown[] = []) => (await db.query<{ v: string }>(sql, params)).rows[0].v;
+  await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
   customer = await one(`select upsert_customer($1, 'guest:r', 'R', null, 'v1') as v`, [SALON]);
   foodCustomer = await one(`select upsert_customer($1, 'guest:r', 'R', null, 'v1') as v`, [FOOD]);
   staff = await one(`select id as v from staff where shop_id = $1 and sort = 1`, [SALON]);
