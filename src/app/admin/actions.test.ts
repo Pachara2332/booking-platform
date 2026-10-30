@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 
 const state = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
@@ -38,6 +39,12 @@ function form(logo?: File, banner?: File) {
   return data;
 }
 
+async function imageFile(format: "jpeg" | "webp", name: string) {
+  const image = sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } });
+  const bytes = format === "jpeg" ? await image.jpeg().toBuffer() : await image.webp().toBuffer();
+  return new File([bytes], name, { type: `image/${format}` });
+}
+
 describe("createShop branding uploads", () => {
   beforeEach(() => {
     state.requireAdmin.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
@@ -57,8 +64,8 @@ describe("createShop branding uploads", () => {
 
   it("keeps shop creation and owner credentials when an optional image upload fails", async () => {
     state.upload.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: new Error("storage unavailable") });
-    const logo = new File([new Uint8Array([0xff, 0xd8, 0xff])], "logo.jpg", { type: "image/jpeg" });
-    const banner = new File([new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])], "banner.webp", { type: "image/webp" });
+    const logo = await imageFile("jpeg", "logo.jpg");
+    const banner = await imageFile("webp", "banner.webp");
 
     const result = await createShop({}, form(logo, banner));
 
@@ -80,8 +87,8 @@ describe("createShop branding uploads", () => {
 
   it("saves both shop-scoped asset paths after every upload succeeds", async () => {
     state.rpc.mockResolvedValue({ data: [{ id: "shop-1" }], error: null });
-    const logo = new File([new Uint8Array([0xff, 0xd8, 0xff])], "logo.jpg", { type: "image/jpeg" });
-    const banner = new File([new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])], "banner.webp", { type: "image/webp" });
+    const logo = await imageFile("jpeg", "logo.jpg");
+    const banner = await imageFile("webp", "banner.webp");
 
     const result = await createShop({}, form(logo, banner));
 

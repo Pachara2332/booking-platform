@@ -53,6 +53,7 @@ export async function POST(request: NextRequest) {
   if (!body) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  if (!/^\d{10}$/.test(parsed.data.phone)) return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
   const phone = normalizeCustomerPhone(parsed.data.phone);
   if (!phone) return NextResponse.json({ error: "invalid_phone" }, { status: 400 });
   const shop = await getPublicShop(parsed.data.slug);

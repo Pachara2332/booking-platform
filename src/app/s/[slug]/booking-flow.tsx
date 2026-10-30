@@ -338,6 +338,12 @@ export function BookingFlow({
                       const input = event.currentTarget;
                       const file = input.files?.[0];
                       if (!file) return;
+                      setErrors((current) => {
+                        if (!current?.referencePhoto) return current;
+                        const next = { ...current };
+                        delete next.referencePhoto;
+                        return Object.keys(next).length ? next : undefined;
+                      });
                       setPhotoPending(true);
                       setPhotoError(undefined);
                       try {
@@ -354,6 +360,7 @@ export function BookingFlow({
                   />
                   {photoPending && <p role="status" className="text-base text-zinc-600">กำลังเตรียมรูป…</p>}
                   {photoError && <p role="alert" className="text-base text-red-700">{photoError}</p>}
+                  {errors?.referencePhoto && <p role="alert" className="text-base text-red-700">{errors.referencePhoto}</p>}
                   {referencePhoto && referencePhotoUrl && (
                     <div className="flex items-center gap-3">
                       <Image unoptimized src={referencePhotoUrl} alt="ตัวอย่างทรงผมที่แนบ" width={80} height={80} className="size-20 rounded-xl border border-zinc-200 object-cover" />

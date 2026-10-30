@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { bahtToSatang } from "./money";
+import { parseBahtToSatang } from "./money";
 
 const text = (max: number) => z.string().trim().min(1, "กรุณากรอก").max(max, `ยาวไม่เกิน ${max} ตัวอักษร`);
 const optionalText = (max: number) =>
@@ -11,12 +11,20 @@ const optionalText = (max: number) =>
 const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
 const intIn = (min: number, max: number) =>
   z.coerce.number({ message: "ต้องเป็นตัวเลข" }).int("ต้องเป็นจำนวนเต็ม").min(min, `ต่ำสุด ${min}`).max(max, `สูงสุด ${max}`);
-const baht = z.coerce
-  .number({ message: "ต้องเป็นตัวเลข" })
-  .min(0, "ต้องไม่ติดลบ")
-  .max(1_000_000, "สูงเกินไป")
-  .transform(bahtToSatang);
+const baht = z
+  .string()
+  .trim()
+  .refine((value) => {
+    const satang = parseBahtToSatang(value);
+    return satang !== null && satang <= 100_000_000;
+  }, "กรอกจำนวนเงินไม่เกิน 2 ตำแหน่งทศนิยมและไม่เกิน 1,000,000 บาท")
+  .transform((value) => parseBahtToSatang(value)!);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "รูปแบบเวลาไม่ถูกต้อง");
+
+function isValidThaiId(value: string) {
+  const sum = [...value.slice(0, 12)].reduce((total, digit, index) => total + Number(digit) * (13 - index), 0);
+  return (11 - sum % 11) % 10 === Number(value[12]);
+}
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
@@ -42,7 +50,7 @@ export const shopInfoSchema = z.object({
     .string()
     .trim()
     .transform((v) => v.replace(/[\s-]/g, ""))
-    .refine((v) => v === "" || /^(\d{10}|\d{13})$/.test(v), "พร้อมเพย์ต้องเป็นเบอร์ 10 หลัก หรือเลขบัตร/ภาษี 13 หลัก")
+    .refine((v) => v === "" || /^0[689]\d{8}$/.test(v) || (/^\d{13}$/.test(v) && isValidThaiId(v)), "พร้อมเพย์ต้องเป็นเบอร์มือถือไทย 10 หลัก หรือเลขบัตร/ภาษี 13 หลักที่ถูกต้อง")
     .transform((v) => (v === "" ? null : v)),
   cancelBeforeHours: intIn(0, 168),
   holdMinutes: intIn(5, 120),

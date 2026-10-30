@@ -93,7 +93,7 @@ export async function book(slug: string, formData: FormData): Promise<Result<{ i
   const submittedPhoto = submittedPhotos[0];
   if (submittedPhoto !== undefined && !(submittedPhoto instanceof File)) return { ok: false, message: "ไฟล์รูปไม่ถูกต้อง" };
   const photo = submittedPhoto instanceof File ? await readReferencePhoto(submittedPhoto) : null;
-  if (photo && !photo.ok) return { ok: false, message: "รองรับรูป JPG ขนาดไม่เกิน 2 MB เท่านั้น", errors: { referencePhoto: "เลือกรูป JPG ที่มีขนาดไม่เกิน 2 MB" } };
+  if (photo && !photo.ok) return { ok: false, message: "รองรับรูป JPG ที่เปิดอ่านได้ ขนาดไม่เกิน 2 MB และไม่เกิน 24 ล้านพิกเซล", errors: { referencePhoto: "เลือกรูป JPG ที่เปิดอ่านได้ ขนาดไม่เกิน 2 MB และไม่เกิน 6,000 × 6,000 พิกเซล" } };
   const db = supabaseAdmin();
   const { data: referenceService, error: referenceFeatureError } = await db
     .from("services")
