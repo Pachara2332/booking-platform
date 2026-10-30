@@ -5,7 +5,7 @@ import { LoginForm } from "./login-form";
 const POINTS: [IconName, string][] = [
   ["calendar", "ตารางนัดแยกตามช่าง เห็นคิวว่างทันที"],
   ["chef", "หน้าจอครัวอัปเดตออเดอร์เอง"],
-  ["wallet", "รับมัดจำผ่านพร้อมเพย์ ตรวจสลิปอัตโนมัติ"],
+  ["wallet", "รับมัดจำผ่านพร้อมเพย์ ร้านตรวจสลิปและยืนยันยอดเอง"],
 ];
 
 export default async function LoginPage(props: PageProps<"/login">) {
