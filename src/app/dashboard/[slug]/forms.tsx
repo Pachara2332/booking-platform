@@ -53,6 +53,7 @@ export function ShopInfoForm({
   };
 }) {
   const [state, action] = useForm(updateShopInfo);
+  const [promptpayId, setPromptpayId] = useState(() => shop.promptpay_id?.replace(/\D/g, "").slice(0, 13) ?? "");
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
@@ -67,8 +68,8 @@ export function ShopInfoForm({
           <input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={shop.phone ?? ""} className={inputClass} />
         </Field>
       </div>
-      <Field label="พร้อมเพย์สำหรับสร้าง QR ตามยอด (ไม่บังคับถ้าอัปโหลด QR รับเงิน)" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก · ถ้ามี QR ที่อัปโหลด ระบบจะใช้รูปนั้น">
-        <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
+      <Field label="พร้อมเพย์สำหรับสร้าง QR ตามยอด (ไม่บังคับถ้าอัปโหลด QR รับเงิน)" name="promptpayId" error={state.errors?.promptpayId} hint={`กรอกตัวเลขเท่านั้น · ${promptpayId.length}/13 · เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขภาษี 13 หลักที่ถูกต้อง`}>
+        <input id="promptpayId" name="promptpayId" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={13} value={promptpayId} aria-invalid={!!state.errors?.promptpayId} onChange={(event) => setPromptpayId(event.target.value.replace(/\D/g, "").slice(0, 13))} className={inputClass} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={shop.type === "food" ? "ยกเลิกออเดอร์ได้ก่อนเวลารับ (ชม.)" : "เลื่อน/ยกเลิกนัดได้ก่อนเวลานัด (ชม.)"} name="cancelBeforeHours" error={state.errors?.cancelBeforeHours}>

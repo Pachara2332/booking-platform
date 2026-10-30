@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
+import sharp from "sharp";
 import { readReferencePhoto } from "./reference-photo";
+
+async function jpegFile(name: string) {
+  const bytes = await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } }).jpeg().toBuffer();
+  return new File([bytes], name, { type: "image/jpeg" });
+}
 
 describe("readReferencePhoto", () => {
   it("accepts a small JPEG with a JPEG signature", async () => {
-    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "style.jpg", { type: "image/jpeg" });
+    const file = await jpegFile("style.jpg");
     const result = await readReferencePhoto(file);
     expect(result).toMatchObject({ ok: true });
   });

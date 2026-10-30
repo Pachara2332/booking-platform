@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
+import sharp from "sharp";
 import { validateShopImage } from "./shop-image";
 
+async function imageFile(format: "jpeg" | "png" | "webp", name: string) {
+  const image = sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } });
+  const bytes = format === "jpeg" ? await image.jpeg().toBuffer() : format === "png" ? await image.png().toBuffer() : await image.webp().toBuffer();
+  return new File([bytes], name, { type: `image/${format}` });
+}
+
 describe("validateShopImage", () => {
-  it("accepts supported image signatures within each asset size limit", async () => {
-    const logo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0x00])], "logo.jpg", { type: "image/jpeg" });
-    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "logo.png", { type: "image/png" });
-    const banner = new File([new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])], "banner.webp", { type: "image/webp" });
-    const paymentQr = new File([new Uint8Array([0xff, 0xd8, 0xff, 0x00])], "payment.jpg", { type: "image/jpeg" });
+  it("accepts fully decodable supported images within each asset size limit", async () => {
+    const logo = await imageFile("jpeg", "logo.jpg");
+    const png = await imageFile("png", "logo.png");
+    const banner = await imageFile("webp", "banner.webp");
+    const paymentQr = await imageFile("jpeg", "payment.jpg");
     expect(await validateShopImage(logo, "logo")).toEqual({ file: logo });
     expect(await validateShopImage(png, "logo")).toEqual({ file: png });
     expect(await validateShopImage(banner, "banner")).toEqual({ file: banner });
