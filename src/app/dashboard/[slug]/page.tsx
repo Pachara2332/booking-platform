@@ -6,6 +6,7 @@ import { addDays, localDate } from "@/lib/shop-public";
 import { zonedTime } from "@/lib/booking/availability";
 import { dashboardDateRange } from "@/lib/dashboard-period";
 import { formatDate, formatTime } from "@/lib/format";
+import { canManageShop } from "@/lib/shop-access";
 import { ShopMetrics } from "./metrics";
 
 const BOOKING_STATUS: Record<string, string> = {
@@ -19,7 +20,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const search = await props.searchParams;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") redirect(`/dashboard/${slug}/kitchen`);
-  if (role !== "owner") redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
+  if (!canManageShop(role)) redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
   const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
     supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),
     supabase.from("services").select("id").eq("shop_id", shop.id).eq("active", true),

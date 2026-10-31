@@ -5,16 +5,18 @@ import { asUser, createDb, FOOD, SALON } from "./harness";
 const OWNER = "aaaaaaaa-0000-4000-8000-000000000011";
 const STAFF = "aaaaaaaa-0000-4000-8000-000000000012";
 const FOREIGN_OWNER = "aaaaaaaa-0000-4000-8000-000000000013";
+const PLATFORM_ADMIN = "aaaaaaaa-0000-4000-8000-000000000014";
 let db: PGlite;
 
 beforeAll(async () => {
   db = await createDb();
   await db.exec(`
-    insert into auth.users (id) values ('${OWNER}'), ('${STAFF}'), ('${FOREIGN_OWNER}');
+    insert into auth.users (id) values ('${OWNER}'), ('${STAFF}'), ('${FOREIGN_OWNER}'), ('${PLATFORM_ADMIN}');
     insert into shop_members (shop_id, user_id, role) values
       ('${SALON}', '${OWNER}', 'owner'),
       ('${SALON}', '${STAFF}', 'staff'),
       ('${FOOD}', '${FOREIGN_OWNER}', 'owner');
+    insert into platform_admins (user_id) values ('${PLATFORM_ADMIN}');
   `);
 });
 
@@ -22,6 +24,7 @@ beforeEach(async () => {
   await db.query(`update shops set address = null, phone = null, logo_path = null, banner_path = null where id = $1`, [SALON]);
   await db.query(`delete from storage.objects where bucket_id = 'shop-logos'`);
   await db.query(`delete from storage.objects where bucket_id = 'shop-banners'`);
+  await db.query(`delete from storage.objects where bucket_id = 'shop-payment-qrs'`);
 });
 
 describe("shop branding", () => {
@@ -81,5 +84,18 @@ describe("shop branding", () => {
     await expect(asUser(db, FOREIGN_OWNER, async () => {
       await db.query(`insert into storage.objects (bucket_id, name) values ('shop-banners', $1)`, [`${SALON}/foreign.webp`]);
     })).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("lets a platform admin manage brand and payment QR files for any shop", async () => {
+    await asUser(db, PLATFORM_ADMIN, async () => {
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-logos', $1)`, [`${FOOD}/logo.webp`]);
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-banners', $1)`, [`${FOOD}/banner.webp`]);
+      await db.query(`insert into storage.objects (bucket_id, name) values ('shop-payment-qrs', $1)`, [`${FOOD}/payment-qr.png`]);
+      await db.query(`update storage.objects set name = $2 where bucket_id = 'shop-logos' and name = $1`, [`${FOOD}/logo.webp`, `${FOOD}/new-logo.webp`]);
+      await db.query(`update storage.objects set name = $2 where bucket_id = 'shop-banners' and name = $1`, [`${FOOD}/banner.webp`, `${FOOD}/new-banner.webp`]);
+      await db.query(`delete from storage.objects where bucket_id = 'shop-logos' and name = $1`, [`${FOOD}/new-logo.webp`]);
+      await db.query(`delete from storage.objects where bucket_id = 'shop-banners' and name = $1`, [`${FOOD}/new-banner.webp`]);
+      await db.query(`delete from storage.objects where bucket_id = 'shop-payment-qrs' and name = $1`, [`${FOOD}/payment-qr.png`]);
+    });
   });
 });
