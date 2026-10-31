@@ -1,13 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import QRCode from "qrcode";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { findCustomer } from "@/lib/customer";
 import { customerErrorMessage } from "@/lib/customer-errors";
 import { getPublicShop } from "@/lib/shop-public";
-import { promptPayPayload } from "@/lib/promptpay";
+import { promptPayQrSvg } from "@/lib/promptpay";
 import { parseBahtToSatang } from "@/lib/money";
 import { checkSlip, SLIP_REASON_TEXT, type SlipReason } from "@/lib/slip";
 import { slipProvider, slipProviderMode, slipProviderReady } from "@/lib/slip/provider";
@@ -18,6 +17,7 @@ export type PaymentInfo = {
   amountSatang: number;
   qrSvg: string | null;
   qrImageUrl: string | null;
+  logoUrl: string | null;
   holdExpiresAt: string | null;
   account: string | null;
   reviewPending: boolean;
@@ -67,9 +67,12 @@ export async function startPayment(slug: string, kind: "booking" | "order" | "ba
     .single<{ hold_expires_at: string | null }>();
   const qrSvg = ctx.shop.payment_qr_path || !ctx.promptpay
     ? null
-    : await QRCode.toString(promptPayPayload(ctx.promptpay, payment.expected_satang), { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    : await promptPayQrSvg(ctx.promptpay, payment.expected_satang);
   const qrImageUrl = ctx.shop.payment_qr_path
     ? supabaseAdmin().storage.from("shop-payment-qrs").getPublicUrl(ctx.shop.payment_qr_path).data.publicUrl
+    : null;
+  const logoUrl = qrSvg && ctx.shop.logo_path
+    ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(ctx.shop.logo_path).data.publicUrl
     : null;
   return {
     ok: true,
@@ -78,6 +81,7 @@ export async function startPayment(slug: string, kind: "booking" | "order" | "ba
       amountSatang: payment.expected_satang,
       qrSvg,
       qrImageUrl,
+      logoUrl,
       holdExpiresAt: ref?.hold_expires_at ?? null,
       account: ctx.promptpay ? maskAccount(ctx.promptpay) : null,
       reviewPending: Boolean(payment.review_requested_at),
