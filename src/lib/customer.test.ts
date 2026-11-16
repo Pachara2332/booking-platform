@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   shop: { liff_channel_id: null as string | null },
-  customer: { id: "customer-1", display_name: "May", phone: null },
+  customer: { id: "customer-1", display_name: "May", phone: null as string | null, phone_verified_at: null as string | null },
   alias: null as { customer_id: string } | null,
   cookieValues: new Map<string, string>(),
   filters: [] as Array<[string, string, unknown]>,
@@ -27,7 +27,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { findCustomer } from "./customer";
+import { CONSENT_VERSION, findCustomer, rememberContactCookie, savedContactFor } from "./customer";
 
 describe("customer identity", () => {
   beforeEach(() => {
@@ -37,6 +37,8 @@ describe("customer identity", () => {
     state.filters.length = 0;
     state.verify.mockReset();
     state.rpc.mockReset();
+    state.customer.phone = null;
+    state.customer.phone_verified_at = null;
   });
 
   it("allows browser guest access while LINE is not connected", async () => {
@@ -79,5 +81,44 @@ describe("customer identity", () => {
     expect(await findCustomer("shop-1")).toEqual(state.customer);
     expect(state.filters).toContainEqual(["customers", "line_user_id", "guest:11111111-1111-4111-8111-111111111111"]);
     expect(state.verify).not.toHaveBeenCalled();
+  });
+
+  it("names the per-shop opt-in cookie for remembered contact details", () => {
+    expect(rememberContactCookie("shop-1")).toBe("remember_contact_shop-1");
+  });
+
+  it("does not offer saved contact details without the customer's opt-in", async () => {
+    state.cookieValues.set("guest", "token");
+    state.customer.phone = "0990094187";
+    expect(await savedContactFor("shop-1")).toBeNull();
+  });
+
+  it("does not offer saved contact details when no phone is on file", async () => {
+    state.cookieValues.set("guest", "token");
+    state.cookieValues.set("remember_contact_shop-1", "1");
+    expect(await savedContactFor("shop-1")).toBeNull();
+  });
+
+  it("offers a masked phone and never the full number", async () => {
+    state.cookieValues.set("guest", "token");
+    state.cookieValues.set("remember_contact_shop-1", "1");
+    state.customer.phone = "0990094187";
+    const saved = await savedContactFor("shop-1");
+    expect(saved).toEqual({ name: "May", phoneMasked: "••• ••• 4187", phoneVerified: false, canForget: true });
+    expect(JSON.stringify(saved)).not.toContain("099009");
+  });
+
+  it("does not offer to forget a LINE identity", async () => {
+    state.shop.liff_channel_id = "channel-1";
+    state.verify.mockResolvedValue({ userId: "U1234" });
+    state.cookieValues.set("line_shop-1", "id-token");
+    state.cookieValues.set("remember_contact_shop-1", "1");
+    state.customer.phone = "0990094187";
+    state.customer.phone_verified_at = "2026-11-01T00:00:00Z";
+    expect(await savedContactFor("shop-1")).toMatchObject({ phoneVerified: true, canForget: false });
+  });
+
+  it("records consent against the notice that mentions remembered details", () => {
+    expect(CONSENT_VERSION).toBe("2026-11-17");
   });
 });

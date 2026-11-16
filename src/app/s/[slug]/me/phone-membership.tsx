@@ -3,14 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { inputClass } from "@/components/form";
-import { normalizeCustomerPhone, phoneOtpResendSeconds } from "@/lib/phone";
+import { maskedPhone, normalizeCustomerPhone, phoneOtpResendSeconds } from "@/lib/phone";
 
 const OTP_RESEND_WAIT_SECONDS = 60;
-
-function maskedPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return `••• ••• ${digits.slice(-4)}`;
-}
 
 export function PhoneMembership({ slug, phone, verified }: { slug: string; phone: string | null; verified: boolean }) {
   const router = useRouter();

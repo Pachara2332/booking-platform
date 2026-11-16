@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { savedContactFor } from "@/lib/customer";
 import { bookableDates, getBookingCatalog, getFoodCatalog, getHours, getPublicShop, localDate, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
 import { getShopHoursDisplay } from "@/lib/shop-hours-display";
@@ -57,13 +58,13 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
 }
 
 async function BookingSection({ shop }: { shop: PublicShop }) {
-  const [{ services, staff }, dates] = await Promise.all([getBookingCatalog(shop.id), bookableDates(shop)]);
-  return <BookingFlow slug={shop.slug} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} depositsEnabled={shop.deposits_enabled} />;
+  const [{ services, staff }, dates, saved] = await Promise.all([getBookingCatalog(shop.id), bookableDates(shop), savedContactFor(shop.id)]);
+  return <BookingFlow slug={shop.slug} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} depositsEnabled={shop.deposits_enabled} saved={saved} />;
 }
 
 async function FoodSection({ shop }: { shop: PublicShop }) {
-  const { menu, slots } = await getFoodCatalog(shop);
-  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} />;
+  const [{ menu, slots }, saved] = await Promise.all([getFoodCatalog(shop), savedContactFor(shop.id)]);
+  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} saved={saved} />;
 }
 
 export const instant = false;

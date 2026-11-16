@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { flushSync, useFormStatus } from "react-dom";
 import type { ActionState } from "@/lib/action";
 import { Icon } from "./icons";
 
@@ -33,9 +33,17 @@ export const inputClass =
 
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">) {
   const [show, setShow] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const form = input.current?.form;
+    if (!form) return;
+    const hide = () => flushSync(() => setShow(false));
+    form.addEventListener("submit", hide);
+    return () => form.removeEventListener("submit", hide);
+  }, []);
   return (
     <div className="relative">
-      <input {...props} type={show ? "text" : "password"} className={`${inputClass} pr-12`} />
+      <input {...props} ref={input} type={show ? "text" : "password"} className={`${inputClass} pr-12`} />
       <button
         type="button"
         onClick={() => setShow((v) => !v)}

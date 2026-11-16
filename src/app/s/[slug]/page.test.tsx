@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const state = vi.hoisted(() => ({ shop: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({ shop: {} as Record<string, unknown>, saved: null as Record<string, unknown> | null, flowProps: [] as Record<string, unknown>[] }));
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => createElement("img", { alt }) }));
@@ -21,8 +21,9 @@ vi.mock("@/lib/shop-public", () => ({
 vi.mock("@/lib/shop-hours-display", () => ({
   getShopHoursDisplay: () => ({ today: "วันนี้เปิด 10:00–20:00 น.", days: [{ weekday: 1, name: "จันทร์", label: "10:00–20:00 น." }] }),
 }));
-vi.mock("./booking-flow", () => ({ BookingFlow: () => createElement("p", null, "FLOW") }));
-vi.mock("./order-flow", () => ({ OrderFlow: () => createElement("p", null, "FLOW") }));
+vi.mock("@/lib/customer", () => ({ savedContactFor: async () => state.saved }));
+vi.mock("./booking-flow", () => ({ BookingFlow: (props: Record<string, unknown>) => (state.flowProps.push(props), createElement("p", null, "FLOW")) }));
+vi.mock("./order-flow", () => ({ OrderFlow: (props: Record<string, unknown>) => (state.flowProps.push(props), createElement("p", null, "FLOW")) }));
 
 import ShopPage from "./page";
 
@@ -33,6 +34,8 @@ const render = async () => {
 
 describe("customer shop header", () => {
   beforeEach(() => {
+    state.saved = null;
+    state.flowProps = [];
     state.shop = { id: "s1", slug: "mali", type: "salon", name: "มะลิ ซาลอน", timezone: "Asia/Bangkok", address: "ลาดพร้าว 71", phone: "02-123-4567", logo_path: null, banner_path: null };
   });
 
@@ -57,5 +60,23 @@ describe("customer shop header", () => {
     const out = await render();
     expect(out).not.toContain("โทรหาร้าน");
     expect(out).not.toContain("แผนที่");
+  });
+
+  it("hands the booking flow only the masked saved contact", async () => {
+    state.saved = { name: "May", phoneMasked: "••• ••• 4187", phoneVerified: false, canForget: true };
+    await render();
+    expect(state.flowProps.at(-1)?.saved).toEqual(state.saved);
+  });
+
+  it("hands the order flow the saved contact for food shops", async () => {
+    state.shop = { ...state.shop, type: "food" };
+    state.saved = { name: "May", phoneMasked: "••• ••• 4187", phoneVerified: true, canForget: false };
+    await render();
+    expect(state.flowProps.at(-1)?.saved).toEqual(state.saved);
+  });
+
+  it("passes no saved contact when the customer has not opted in", async () => {
+    await render();
+    expect(state.flowProps.at(-1)?.saved).toBeNull();
   });
 });

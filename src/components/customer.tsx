@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import type { SavedContact } from "@/lib/customer";
 
 export function Choice({
   selected,
@@ -68,32 +69,75 @@ export function PrimaryButton({ children, disabled, onClick, type = "button" }: 
   );
 }
 
+export type ContactValues = { name: string; phone: string; consent: boolean; remember: boolean; useSaved: boolean };
+
+export function emptyContact(saved: SavedContact | null): ContactValues {
+  return { name: saved?.name ?? "", phone: "", consent: false, remember: Boolean(saved), useSaved: Boolean(saved) };
+}
+
 export function ContactFields({
+  slug,
+  saved,
   values,
   errors,
   onChange,
+  forget,
 }: {
-  values: { name: string; phone: string; consent: boolean };
+  slug: string;
+  saved: SavedContact | null;
+  values: ContactValues;
   errors?: Record<string, string>;
-  onChange: (v: { name: string; phone: string; consent: boolean }) => void;
+  onChange: (v: ContactValues) => void;
+  forget?: ReactNode;
 }) {
+  const [editName, setEditName] = useState(false);
   const input = "w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-base";
+  const summary = saved && values.useSaved;
+  const nameField = (
+    <label className="grid gap-1 text-base">
+      <span className="font-medium">ชื่อ</span>
+      <input className={input} autoComplete="name" value={values.name} onChange={(e) => onChange({ ...values, name: e.target.value })} />
+      {errors?.name && <span className="text-base text-red-600">{errors.name}</span>}
+    </label>
+  );
   return (
     <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
-      <label className="grid gap-1 text-base">
-        <span className="font-medium">ชื่อ</span>
-        <input className={input} autoComplete="name" value={values.name} onChange={(e) => onChange({ ...values, name: e.target.value })} />
-        {errors?.name && <span className="text-base text-red-600">{errors.name}</span>}
-      </label>
-      <label className="grid gap-1 text-base">
-        <span className="font-medium">เบอร์โทร</span>
-        <input className={input} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors?.phone} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
-        <span className="text-sm text-zinc-500">กรอกตัวเลข 10 หลัก</span>
-        {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
+      {summary ? (
+        <div className="grid gap-2">
+          {editName ? nameField : <p className="text-base">จองในชื่อ <b>{values.name}</b></p>}
+          <p className="text-base text-zinc-700">เบอร์โทร {saved.phoneMasked}{saved.phoneVerified && " · ยืนยันแล้ว"}</p>
+          {editName && <p className="text-sm text-zinc-500">เบอร์ที่ยืนยันแล้วเปลี่ยนจากหน้านี้ไม่ได้</p>}
+          {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
+          <div className="flex flex-wrap gap-2">
+            {!editName && (
+              <button type="button" className="min-h-11 rounded-xl border border-zinc-300 px-4 text-base font-medium" onClick={() => (saved.phoneVerified ? setEditName(true) : onChange({ ...values, useSaved: false, phone: "" }))}>
+                เปลี่ยน
+              </button>
+            )}
+            {forget}
+          </div>
+        </div>
+      ) : (
+        <>
+          {nameField}
+          <label className="grid gap-1 text-base">
+            <span className="font-medium">เบอร์โทร</span>
+            <input className={input} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors?.phone} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
+            <span className="text-sm text-zinc-500">กรอกตัวเลข 10 หลัก</span>
+            {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
+          </label>
+        </>
+      )}
+      <label className="flex items-start gap-2 text-base">
+        <input type="checkbox" name="rememberContact" className="mt-1 size-4" checked={values.remember} onChange={(e) => onChange({ ...values, remember: e.target.checked })} />
+        <span>จำชื่อและเบอร์ไว้บนเครื่องนี้ ครั้งหน้าไม่ต้องกรอกใหม่</span>
       </label>
       <label className="flex items-start gap-2 text-base">
         <input type="checkbox" className="mt-1 size-4" checked={values.consent} onChange={(e) => onChange({ ...values, consent: e.target.checked })} />
-        <span>ยินยอมให้ร้านเก็บชื่อและเบอร์โทร เพื่อใช้ติดต่อเรื่องการจอง/ออเดอร์นี้เท่านั้น</span>
+        <span>
+          ยินยอมให้ร้านเก็บชื่อและเบอร์โทร เพื่อติดต่อเรื่องการจอง/ออเดอร์และเก็บประวัติตาม{" "}
+          <a href={`/s/${slug}/privacy`} target="_blank" rel="noreferrer" className="font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
+        </span>
       </label>
       {errors?.consent && <span className="text-base text-red-600">{errors.consent}</span>}
     </div>
