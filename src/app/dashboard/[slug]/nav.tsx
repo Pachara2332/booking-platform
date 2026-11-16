@@ -14,7 +14,7 @@ export function Nav({ items }: { items: NavItem[] }) {
   const selectedSetting = settings.find((i) => i.href === path)?.label;
   return (
     <>
-      <div className="-mx-4 grid min-w-0 gap-2 px-4 pb-1 lg:hidden">
+      <div className="grid min-w-0 gap-2 lg:hidden">
         <nav className="grid min-w-0 grid-cols-2 gap-2" aria-label="งานประจำวัน">
           {daily.map((i) => {
             const active = path === i.href;
@@ -23,7 +23,7 @@ export function Nav({ items }: { items: NavItem[] }) {
                 key={i.href}
                 href={i.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-12 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-base font-medium ${active ? "bg-brand text-white shadow-sm" : "border border-zinc-200 bg-white text-zinc-700"}`}
+                className={`flex min-h-12 min-w-0 items-center gap-2 rounded-control px-3 py-2 text-base ${active ? "bg-brand-soft font-bold text-brand-strong" : "border border-line bg-white font-medium text-ink"}`}
               >
                 <Icon name={i.icon} className="size-4 shrink-0" />
                 <span className="truncate">{i.label}</span>
@@ -32,15 +32,15 @@ export function Nav({ items }: { items: NavItem[] }) {
           })}
         </nav>
         {!!settings.length && (
-          <details className="group rounded-xl border border-zinc-200 bg-white">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-base font-semibold text-zinc-700">
+          <details className="group rounded-control border border-line bg-white">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-base font-semibold text-ink">
               <span className="min-w-0 truncate">ตั้งค่าร้าน{selectedSetting ? ` · ${selectedSetting}` : ""}</span>
-              <span aria-hidden="true" className="text-zinc-400 group-open:rotate-180">⌄</span>
+              <span aria-hidden="true" className="text-muted group-open:rotate-180">⌄</span>
             </summary>
-            <nav className="grid grid-cols-2 gap-2 border-t border-zinc-100 p-2" aria-label="ตั้งค่าร้าน">
+            <nav className="grid grid-cols-2 gap-2 border-t border-line p-2" aria-label="ตั้งค่าร้าน">
               {settings.map((i) => {
                 const active = path === i.href;
-                return <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 items-center gap-2 rounded-lg px-3 text-base font-medium ${active ? "bg-brand-soft text-brand" : "text-zinc-700 hover:bg-zinc-50"}`}><Icon name={i.icon} className="size-5 shrink-0" /><span>{i.label}</span></Link>;
+                return <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 items-center gap-2 rounded-control px-3 text-base ${active ? "bg-brand-soft font-bold text-brand-strong" : "font-medium text-ink hover:bg-canvas"}`}><Icon name={i.icon} className="size-5 shrink-0" /><span>{i.label}</span></Link>;
               })}
             </nav>
           </details>
@@ -49,7 +49,7 @@ export function Nav({ items }: { items: NavItem[] }) {
       <nav className="hidden gap-5 lg:grid" aria-label="เมนูร้าน">
         {groups.map((g) => (
           <div key={g} className="grid gap-1">
-            <p className="px-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">{g}</p>
+            <p className="px-3 text-sm font-medium text-muted">{g}</p>
             {items
               .filter((i) => i.group === g)
               .map((i) => {
@@ -59,7 +59,7 @@ export function Nav({ items }: { items: NavItem[] }) {
                     key={i.href}
                     href={i.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-base font-medium transition ${active ? "bg-brand-soft text-brand" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"}`}
+                    className={`flex min-h-12 items-center gap-3 rounded-control px-3 py-2.5 text-base transition ${active ? "bg-brand-soft font-bold text-brand-strong" : "font-medium text-ink hover:bg-canvas"}`}
                   >
                     <Icon name={i.icon} />
                     {i.label}
