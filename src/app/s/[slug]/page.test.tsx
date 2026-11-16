@@ -1,0 +1,61 @@
+import { createElement } from "react";
+import { prerender } from "react-dom/static";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+const state = vi.hoisted(() => ({ shop: {} as Record<string, unknown> }));
+
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
+vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => createElement("img", { alt }) }));
+vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not found"); } }));
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) } }) }));
+vi.mock("@/lib/shop-public", () => ({
+  getPublicShop: async () => state.shop,
+  localDate: () => "2026-11-17",
+  getHours: async () => ({ hours: [], closed: new Set() }),
+  getBookingCatalog: async () => ({ services: [], staff: [] }),
+  getFoodCatalog: async () => ({ menu: [], slots: [] }),
+  bookableDates: async () => [],
+}));
+vi.mock("@/lib/shop-hours-display", () => ({
+  getShopHoursDisplay: () => ({ today: "วันนี้เปิด 10:00–20:00 น.", days: [{ weekday: 1, name: "จันทร์", label: "10:00–20:00 น." }] }),
+}));
+vi.mock("./booking-flow", () => ({ BookingFlow: () => createElement("p", null, "FLOW") }));
+vi.mock("./order-flow", () => ({ OrderFlow: () => createElement("p", null, "FLOW") }));
+
+import ShopPage from "./page";
+
+const render = async () => {
+  const { prelude } = await prerender(await ShopPage({ params: Promise.resolve({ slug: "mali" }), searchParams: Promise.resolve({}) } as PageProps<"/s/[slug]">));
+  return new Response(prelude).text();
+};
+
+describe("customer shop header", () => {
+  beforeEach(() => {
+    state.shop = { id: "s1", slug: "mali", type: "salon", name: "มะลิ ซาลอน", timezone: "Asia/Bangkok", address: "ลาดพร้าว 71", phone: "02-123-4567", logo_path: null, banner_path: null };
+  });
+
+  it("puts hours, call and map in one header before the booking flow", async () => {
+    const out = await render();
+    const header = out.match(/<header[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
+    expect(header).toContain("มะลิ ซาลอน");
+    expect(header).toContain("วันนี้เปิด 10:00–20:00 น.");
+    expect(header).toMatch(/<a[^>]*href="tel:021234567"[^>]*>[\s\S]*โทรหาร้าน/);
+    expect(header).toMatch(/<a[^>]*href="https:\/\/www\.google\.com\/maps[^"]*"[^>]*>[\s\S]*แผนที่/);
+    expect(out).not.toContain("ที่ตั้งร้าน");
+    expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("FLOW"));
+  });
+
+  it("makes call and map tap targets at least 44px", async () => {
+    const out = await render();
+    for (const link of out.match(/<a[^>]*href="(?:tel:|https:\/\/www\.google)[^>]*>/g) ?? []) expect(link).toContain("min-h-11");
+  });
+
+  it("leaves out actions the shop has not filled in", async () => {
+    state.shop = { ...state.shop, address: null, phone: null };
+    const out = await render();
+    expect(out).not.toContain("โทรหาร้าน");
+    expect(out).not.toContain("แผนที่");
+  });
+});

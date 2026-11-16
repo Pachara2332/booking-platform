@@ -25,32 +25,32 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   return (
     <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
       {bannerUrl && <Image src={bannerUrl} alt={`ภาพปกร้าน ${shop.name}`} width={640} height={200} unoptimized className="mb-3 h-32 w-full rounded-2xl object-cover" />}
-      <header className="mb-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold">{shop.name}</h1>
-          <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
+      <header className="mb-4 grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-bold">{shop.name}</h1>
+            <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
+            {shop.address && <p className="line-clamp-2 text-sm text-zinc-600">{shop.address}</p>}
+          </div>
+          <Link href={`/s/${slug}/me`} className="text-base font-medium text-[var(--brand)] underline">
+            {shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}
+          </Link>
         </div>
-        <Link href={`/s/${slug}/me`} className="text-base font-medium text-[var(--brand)] underline">
-          {shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}
-        </Link>
-      </header>
-      {(shop.address || shop.phone) && <section className="mb-4 grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 text-base shadow-sm">
-        {shop.address && <div><p className="font-medium">ที่ตั้งร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer">{shop.address} · เปิดแผนที่</a></div>}
-        {shop.phone && <div><p className="font-medium">ติดต่อร้าน</p><a className="mt-1 inline-block text-[var(--brand)] underline" href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone} · โทรหาร้าน</a></div>}
-      </section>}
-      {hoursDisplay && <section className="mb-4 rounded-2xl border border-zinc-200 bg-white p-4 text-base shadow-sm" aria-label="เวลาเปิดร้าน">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">เวลาเปิดร้าน</h2>
-          <span className="rounded-full bg-zinc-100 px-3 py-1 font-medium">{hoursDisplay.today}</span>
-        </div>
-        <details className="mt-3 border-t border-zinc-100 pt-3">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium text-[var(--brand)]">ดูเวลาเปิดทั้งสัปดาห์</summary>
+        {hoursDisplay && <details className="border-t border-zinc-100 pt-3 text-base">
+          <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2">
+            <span className="rounded-full bg-zinc-100 px-3 py-1 font-medium">{hoursDisplay.today}</span>
+            <span className="font-medium text-[var(--brand)]">ดูทั้งสัปดาห์</span>
+          </summary>
           <dl className="grid gap-2 pt-2">
             {hoursDisplay.days.map((day) => <div key={day.weekday} className="flex justify-between gap-3"><dt>{day.name}</dt><dd className="text-right text-zinc-600">{day.label}</dd></div>)}
           </dl>
-        </details>
-      </section>}
+        </details>}
+        {(shop.address || shop.phone) && <div className="flex gap-2">
+          {shop.phone && <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--brand)] px-3 font-semibold text-[var(--brand)]" href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`} aria-label={`โทรหาร้าน ${shop.phone}`}>โทรหาร้าน</a>}
+          {shop.address && <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--brand)] px-3 font-semibold text-[var(--brand)]" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer" aria-label={`เปิดแผนที่ ${shop.address}`}>เปิดแผนที่</a>}
+        </div>}
+      </header>
       {shop.type === "food" ? <FoodSection shop={shop} /> : <BookingSection shop={shop} />}
     </main>
   );
