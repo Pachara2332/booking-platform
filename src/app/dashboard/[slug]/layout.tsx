@@ -4,6 +4,7 @@ import { getShopAccess } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 import { BrandMark } from "@/components/brand";
 import { Icon } from "@/components/icons";
+import { Shell } from "@/components/shell";
 import { Nav, type NavItem } from "./nav";
 import { canManageShop } from "@/lib/shop-access";
 import { shopBrandMetadata } from "@/lib/branding";
@@ -52,56 +53,51 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
         ];
   const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
 
-  return (
-    <div data-merchant-ui className="flex min-h-dvh w-full flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r border-zinc-200 bg-white p-4 lg:flex">
-        <Link href={isPlatformAdmin ? "/admin" : "/dashboard"}><BrandMark /></Link>
-        <div className="flex items-center gap-3 rounded-xl bg-zinc-50 p-3">
-          {logoUrl && <Image src={logoUrl} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 rounded-xl bg-white object-contain" />}
-          <div className="min-w-0"><p className="truncate font-semibold">{shop.name}</p>
-          <p className="text-sm text-zinc-500">{TYPE_LABEL[shop.type]} · {ROLE_LABEL[role]}</p></div>
-        </div>
-        <Nav items={visible} />
-        <div className="mt-auto grid gap-1 border-t border-zinc-100 pt-3 text-sm">
-          <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl px-3 py-2 text-zinc-600 hover:bg-zinc-100">
-            <Icon name="external" /> ดูหน้าร้านของลูกค้า
-          </a>
-          <Link href="/account/password" className="flex items-center gap-3 rounded-xl px-3 py-2 text-zinc-600 hover:bg-zinc-100">
-            <Icon name="key" /> เปลี่ยนรหัสผ่าน
-          </Link>
-          <form action={signOut}>
-            <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-zinc-600 hover:bg-zinc-100">
-              <Icon name="logout" /> ออกจากระบบ
-            </button>
-          </form>
-          <p className="truncate px-3 pt-1 text-xs text-zinc-400">{user.email}</p>
-        </div>
-      </aside>
+  const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  const iconButton = `grid size-11 place-items-center rounded-control text-white hover:bg-shell-raised ${focus}`;
+  const textLink = `flex min-h-11 items-center gap-2 rounded-control px-3 text-base font-medium text-white hover:bg-shell-raised ${focus}`;
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 grid gap-3 border-b border-zinc-200 bg-white/90 px-4 pb-2 pt-3 backdrop-blur lg:hidden">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              {logoUrl && <Image src={logoUrl} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 rounded-xl bg-white object-contain" />}
+  return (
+    <Shell
+      merchant
+      top={
+        <>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} className={`hidden shrink-0 rounded-control sm:inline-flex ${focus}`}><BrandMark /></Link>
+            <div className="flex min-w-0 items-center gap-2 rounded-control bg-shell-raised px-3 py-1.5">
+              {logoUrl && <Image src={logoUrl} alt="" width={36} height={36} unoptimized className="size-9 shrink-0 rounded-lg bg-white object-contain" />}
               <div className="min-w-0">
-              <p className="truncate font-bold">{shop.name}</p>
-              <p className="text-sm text-zinc-500">{TYPE_LABEL[shop.type]} · {ROLE_LABEL[role]}</p>
+                <p className="truncate font-bold">{shop.name}</p>
+                <p className="truncate text-sm">{TYPE_LABEL[shop.type]} · {ROLE_LABEL[role]}</p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {isPlatformAdmin && <Link href="/admin" aria-label="กลับศูนย์ผู้ดูแลระบบ" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="store" /></Link>}
-              <a href={`/s/${slug}`} target="_blank" rel="noreferrer" aria-label="ดูหน้าร้าน" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="external" /></a>
-              <Link href="/account/password" aria-label="เปลี่ยนรหัสผ่าน" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="key" /></Link>
-              <form action={signOut}>
-                <button aria-label="ออกจากระบบ" className="grid size-11 place-items-center rounded-xl text-zinc-600 hover:bg-zinc-100"><Icon name="logout" /></button>
-              </form>
-            </div>
           </div>
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+            {isPlatformAdmin && <Link href="/admin" aria-label="กลับศูนย์ผู้ดูแลระบบ" className={iconButton}><Icon name="store" /></Link>}
+            <a href={`/s/${slug}`} target="_blank" rel="noreferrer" aria-label="ดูหน้าร้าน" className={iconButton}><Icon name="external" /></a>
+            <Link href="/account/password" aria-label="เปลี่ยนรหัสผ่าน" className={iconButton}><Icon name="key" /></Link>
+            <form action={signOut}>
+              <button aria-label="ออกจากระบบ" className={iconButton}><Icon name="logout" /></button>
+            </form>
+          </div>
+          <div className="hidden shrink-0 items-center gap-1 lg:flex">
+            <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className={textLink}><Icon name="external" className="size-4" />ดูหน้าร้านลูกค้า</a>
+            <Link href="/account/password" className={textLink}><Icon name="key" className="size-4" />เปลี่ยนรหัสผ่าน</Link>
+            <form action={signOut}>
+              <button className={textLink}><Icon name="logout" className="size-4" />ออกจากระบบ</button>
+            </form>
+          </div>
+        </>
+      }
+      nav={
+        <div className="flex min-h-full flex-col gap-4">
           <Nav items={visible} />
-        </header>
-        <main className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4 sm:p-6">{props.children}</main>
-      </div>
-    </div>
+          <p className="mt-auto hidden truncate px-3 pt-3 text-sm text-muted lg:block">{user.email}</p>
+        </div>
+      }
+    >
+      <div className="grid content-start gap-4">{props.children}</div>
+    </Shell>
   );
 }
 

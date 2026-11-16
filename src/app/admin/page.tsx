@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminShell } from "@/components/admin-header";
 import { Icon, type IconName } from "@/components/icons";
 import { CreateShopForm } from "./create-shop-form";
 
@@ -27,9 +27,8 @@ export default async function AdminPage(props: PageProps<"/admin">) {
   });
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-      <AdminHeader active="shops" />
-      <main className="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6">
+    <AdminShell active="shops">
+      <div className="grid gap-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-zinc-200 bg-white p-4">
             <p className="text-sm text-zinc-500">ร้านทั้งหมด</p>
@@ -107,8 +106,8 @@ export default async function AdminPage(props: PageProps<"/admin">) {
           {!list.length && <p className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center text-zinc-500">ยังไม่มีร้าน</p>}
           {list.length > 0 && !filtered.length && <p className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center text-zinc-500">ไม่พบร้านที่ตรงกับตัวกรอง ลองเปลี่ยนคำค้นหรือกดล้างตัวกรอง</p>}
         </section>
-      </main>
-    </div>
+      </div>
+    </AdminShell>
   );
 }
 
