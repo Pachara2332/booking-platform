@@ -42,7 +42,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), shop information cards (`shop-cards.ts`, `shop-card-reply.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
 - `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
 - `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
-- `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`.
+- `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`, `shell.tsx` (back-office and admin page frame: slate top bar, white nav panel, canvas content panel).
 
 ### Database
 - `supabase/migrations/` append-only, timestamped; business rules live in SQL (`security definer` RPCs, triggers, `bookings_no_overlap` exclusion constraint, RLS on every tenant table keyed by `shop_id`).
