@@ -34,7 +34,7 @@ describe("shop back-office layout", () => {
 
   it("shows an owner every item of a salon", async () => {
     const out = await render({ role: "owner", type: "salon" });
-    for (const label of ["ภาพรวมร้าน", "ตารางนัด", "แชท LINE", "การชำระเงิน", "ข้อมูลร้าน", "แจ้งเตือน LINE", "เวลาเปิด", "ช่าง", "บริการ", "ทีมงาน"]) expect(out, label).toContain(label);
+    for (const label of ["ภาพรวมร้าน", "ตารางนัด", "แชทลูกค้า", "การชำระเงิน", "ข้อมูลร้าน", "แจ้งเตือน LINE", "Messenger", "เวลาเปิด", "ช่าง", "บริการ", "ทีมงาน"]) expect(out, label).toContain(label);
     expect(out).toContain("PAGE");
   });
 
@@ -46,11 +46,11 @@ describe("shop back-office layout", () => {
     expect(out).not.toContain("ทีมงาน");
   });
 
-  it("hides payments and LINE chat from kitchen", async () => {
+  it("hides payments and customer chat from kitchen", async () => {
     const out = await render({ role: "kitchen", type: "food" });
     expect(out).toContain("หน้าจอครัว");
     expect(out).not.toContain("การชำระเงิน");
-    expect(out).not.toContain("แชท LINE");
+    expect(out).not.toContain("แชทลูกค้า");
     expect(out).not.toContain("เวลารับ");
   });
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyLineWebhookSignature } from "@/lib/line/webhook-signature";
 import { LineReplyError, replyShopCard } from "@/lib/line/shop-card-reply";
+import { readBody } from "@/lib/read-body";
 
 type Event = {
   type?: unknown;
@@ -13,36 +14,6 @@ type Event = {
   message?: { id?: unknown; type?: unknown; text?: unknown };
   unsend?: { messageId?: unknown };
 };
-
-async function readBody(request: NextRequest, maxBytes: number) {
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  } finally {
-    reader.releaseLock();
-  }
-}
 
 export async function POST(request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;

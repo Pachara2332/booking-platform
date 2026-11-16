@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const state = vi.hoisted(() => ({
   notifications: vi.fn(),
   replies: vi.fn(),
+  messengerReplies: vi.fn(),
   photoCleanup: vi.fn(),
   slipCleanup: vi.fn(),
   purge: vi.fn(),
@@ -11,6 +12,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/booking/reference-photo-retention", () => ({ cleanupBookingReferencePhotos: state.photoCleanup }));
 vi.mock("@/lib/line/outbox", () => ({ processLineNotifications: state.notifications, processLineReplies: state.replies }));
+vi.mock("@/lib/messenger/outbox", () => ({ processMessengerReplies: state.messengerReplies }));
 vi.mock("@/lib/payments/slip-retention", () => ({ cleanupExpiredSlips: state.slipCleanup }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.purge }) }));
 
@@ -23,9 +25,10 @@ describe("LINE worker cron", () => {
     vi.stubEnv("CRON_SECRET", secret);
     state.notifications.mockResolvedValue({ sent: 2 });
     state.replies.mockResolvedValue({ sent: 1 });
+    state.messengerReplies.mockResolvedValue({ sent: 5 });
     state.photoCleanup.mockResolvedValue({ deleted: 3 });
     state.slipCleanup.mockResolvedValue(2);
-    state.purge.mockImplementation(async (fn: string) => ({ data: fn === "purge_line_inbox_messages" ? 4 : 1, error: null }));
+    state.purge.mockImplementation(async (fn: string) => ({ data: fn === "purge_line_inbox_messages" ? 4 : fn === "purge_messenger_inbox_messages" ? 6 : 1, error: null }));
   });
 
   it("runs notification, reply, and retention jobs in the same scheduled request", async () => {
@@ -37,9 +40,11 @@ describe("LINE worker cron", () => {
     expect(await response.json()).toEqual({
       notifications: { sent: 2 },
       replies: { sent: 1 },
+      messengerReplies: { sent: 5 },
       cleanedPhotos: { deleted: 3 },
       cleanedSlips: 2,
       purged: 4,
+      purgedMessenger: 6,
       anonymized: 1,
     });
   });

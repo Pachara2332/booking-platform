@@ -8,6 +8,7 @@ import { dashboardDateRange } from "@/lib/dashboard-period";
 import { formatDate, formatTime } from "@/lib/format";
 import { canManageShop } from "@/lib/shop-access";
 import { ShopMetrics } from "./metrics";
+import { ChatMetrics, type ChatMetricRow } from "./chat-metrics";
 
 const BOOKING_STATUS: Record<string, string> = {
   pending_payment: "รอมัดจำ",
@@ -49,6 +50,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
     customer_count: number;
   }>();
   if (metricsError) throw metricsError;
+  const { data: chatMetrics } = await supabase.rpc("shop_chat_metrics", { p_shop: shop.id, p_start: metricStart, p_end: metricEnd });
   const start = zonedTime(today, "00:00", shop.timezone).toISOString();
   const end = zonedTime(addDays(today, 1), "00:00", shop.timezone).toISOString();
   const now = new Date().toISOString();
@@ -99,6 +101,8 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
         pendingCount={metrics?.pending_count ?? 0}
         customerCount={metrics?.customer_count ?? 0}
       />
+
+      {chatMetrics && <ChatMetrics slug={slug} rows={chatMetrics as ChatMetricRow[]} />}
 
       <section className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_2fr] sm:p-5" aria-label="นัดหมายวันนี้">
         <div className="grid content-start gap-1 rounded-xl bg-zinc-50 p-4">

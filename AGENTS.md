@@ -28,20 +28,22 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 
 ### `src/app`
 - `s/[slug]/page.tsx` customer shop page; `booking-flow.tsx` (salon/barber), `order-flow.tsx` (food), `payment-panel.tsx` (deposit, slip upload), `liff-gate.tsx` (LINE LIFF login).
-- `dashboard/[slug]/` one folder per back-office page. `page.tsx` owner overview. Salon/barber: `bookings` (schedule, walk-in), `staff` (stylists/barbers and their hours), `services`. Food: `kitchen` (live order screen), `menu`, `pickup` (pickup time slots). All types: `payments`, `settings` (shop info, logo, banner, payment QR, LIFF), `hours`, `team` (back-office accounts), `setup` (first-run checklist), `line` (LINE OA channel + Rich Menu), `inbox` (LINE chat). Shared: `layout.tsx` + `nav.tsx` (shell), `actions.ts` (shop settings, staff, hours), `ops-actions.ts` (booking/order status, walk-in, reschedule), `forms.tsx`.
+- `dashboard/[slug]/` one folder per back-office page. `page.tsx` owner overview. Salon/barber: `bookings` (schedule, walk-in), `staff` (stylists/barbers and their hours), `services`. Food: `kitchen` (live order screen), `menu`, `pickup` (pickup time slots). All types: `payments`, `settings` (shop info, logo, banner, payment QR, LIFF), `hours`, `team` (back-office accounts), `setup` (first-run checklist), `line` (LINE OA channel + Rich Menu), `messenger` (Facebook Page connection + Persistent Menu), `inbox` (LINE and Messenger chat, `?channel=messenger`). `chat-metrics.tsx` chat counts on the owner overview and inbox. Shared: `layout.tsx` + `nav.tsx` (shell), `actions.ts` (shop settings, staff, hours), `ops-actions.ts` (booking/order status, walk-in, reschedule), `forms.tsx`.
 - `admin/` platform admin. `login/`, `account/password/` staff auth.
 - `api/customer/phone-otp` customer OTP send/verify; `api/customer/data-export` PDPA export.
 - `api/auth/send-sms` Supabase Send SMS hook to ThaiBulkSMS (Standard Webhooks signature).
+- `api/messenger/webhook/[slug]` per-shop Messenger webhook (GET verify token, POST `X-Hub-Signature-256` with the shop app secret).
 - `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session; `api/line/shop-logo/[slug]` LINE-compatible shop logo.
-- `api/cron/line-notifications` the one minute worker: LINE outbox, replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
+- `api/cron/line-notifications` the one minute worker: LINE outbox, LINE and Messenger replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
 
 ### `src/lib`
 - `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning).
 - `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`.
 - `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
 - `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), shop information cards (`shop-cards.ts`, `shop-card-reply.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
+- `messenger/` webhook signature and verify token, Graph API client (`graph.ts`, pinned `v27.0`), shop cards and Persistent Menu, reply queue delivery (`outbox.ts`).
 - `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
-- `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
+- `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `read-body.ts` (size-limited webhook body), `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
 - `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`, `shell.tsx` (back-office and admin page frame: slate top bar, white nav panel, canvas content panel).
 
 ### Database
