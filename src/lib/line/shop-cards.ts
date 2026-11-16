@@ -9,14 +9,14 @@ export type ShopCardShop = {
   longitude: number | null;
   logoUrl: string | null;
 };
-type Item = { name: string; price_satang: number; duration_min?: number };
-type Hours = { weekday: number; opens: string; closes: string; is_24_hours: boolean };
+export type ShopCardItem = { name: string; price_satang: number; duration_min?: number };
+export type ShopCardHours = { weekday: number; opens: string; closes: string; is_24_hours: boolean };
 
 function text(value: string, options: Record<string, unknown> = {}) {
   return { type: "text", text: value.slice(0, 2000), wrap: true, ...options };
 }
 
-export function buildShopCard(kind: "services" | "contact", shop: ShopCardShop, items: Item[], hours: Hours[], shopUrl: string) {
+export function buildShopCard(kind: "services" | "contact", shop: ShopCardShop, items: ShopCardItem[], hours: ShopCardHours[], shopUrl: string) {
   const contents: Record<string, unknown>[] = [text(shop.name, { weight: "bold", size: "xl" })];
   if (kind === "services") {
     contents.push(text(shop.type === "food" ? "เมนูร้าน" : "บริการของร้าน", { weight: "bold", margin: "lg" }));

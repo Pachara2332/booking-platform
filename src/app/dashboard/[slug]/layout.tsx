@@ -30,10 +30,11 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
     shop.type === "food"
       ? [
           { href: `${base}/kitchen`, label: "หน้าจอครัว", icon: "chef", group: daily },
-          { href: `${base}/inbox`, label: "แชท LINE", icon: "message", group: daily },
+          { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
+          { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
           { href: `${base}/menu`, label: "เมนู", icon: "utensils", group: settings },
           { href: `${base}/pickup`, label: "เวลารับ", icon: "pickup", group: settings },
@@ -42,10 +43,11 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
       : [
           ...(canManageShop(role) ? [{ href: base, label: "ภาพรวมร้าน", icon: "store" as const, group: daily }] : []),
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
-          { href: `${base}/inbox`, label: "แชท LINE", icon: "message", group: daily },
+          { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
+          { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
           { href: `${base}/staff`, label: "ช่าง", icon: "users", group: settings },
           { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
