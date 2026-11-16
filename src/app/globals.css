@@ -8,9 +8,22 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-brand: #4f46e5;
-  --color-brand-strong: #4338ca;
-  --color-brand-soft: #eef2ff;
+  --color-brand: #2b63e3;
+  --color-brand-strong: #1d4fc4;
+  --color-brand-soft: #e6edfb;
+  --color-shell: #53627d;
+  --color-shell-raised: #65748f;
+  --color-canvas: #f3f5f9;
+  --color-line: #dde3ec;
+  --color-perforation: #cdd5e1;
+  --color-ink: #1f2a3d;
+  --color-muted: #55627a;
+  --color-attention: #b3331c;
+  --color-ok-soft: #e3f4ec;
+  --color-ok-ink: #0f5c3f;
+  --radius-panel: 14px;
+  --radius-ticket: 12px;
+  --radius-control: 10px;
   --font-sans: var(--font-plex-thai), system-ui, sans-serif;
 }
 
