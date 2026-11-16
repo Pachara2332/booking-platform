@@ -1,16 +1,14 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/safe-next";
 import { supabaseServer } from "@/lib/supabase/server";
+import { REMEMBER_COOKIE } from "@/lib/supabase/cookies";
 import { fieldErrors, loginSchema } from "@/lib/validation";
 import { emailHash, logAuthEvent } from "@/lib/auth-log";
 import { allow } from "@/lib/rate-limit";
 import type { ActionState } from "@/lib/action";
-
-function safeNext(value: FormDataEntryValue | null) {
-  const v = typeof value === "string" ? value : "";
-  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/dashboard";
-}
 
 export async function signIn(_: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
@@ -20,13 +18,17 @@ export async function signIn(_: ActionState, formData: FormData): Promise<Action
     await logAuthEvent("login_blocked", email);
     return { message: "ลองเข้าระบบหลายครั้งเกินไป กรุณารอ 15 นาที" };
   }
-  const supabase = await supabaseServer();
+  const remember = formData.get("remember") === "on";
+  const supabase = await supabaseServer(remember);
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     await logAuthEvent("login_failed", email, { error });
     return { message: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" };
   }
   await logAuthEvent("login_success", email, { userId: data.user.id });
+  const store = await cookies();
+  if (remember) store.delete(REMEMBER_COOKIE);
+  else store.set(REMEMBER_COOKIE, "0", { httpOnly: false, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 400 * 24 * 60 * 60 });
   const { data: flag } = await supabase.from("account_flags").select("must_change_password").eq("user_id", data.user.id).maybeSingle<{ must_change_password: boolean }>();
   redirect(flag?.must_change_password ? "/account/password" : safeNext(formData.get("next")));
 }
@@ -37,6 +39,7 @@ export async function signOut() {
     data: { user },
   } = await supabase.auth.getUser();
   await supabase.auth.signOut();
+  (await cookies()).delete(REMEMBER_COOKIE);
   if (user?.email) await logAuthEvent("logout", user.email, { userId: user.id });
   redirect("/login");
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
-import { findCustomer } from "@/lib/customer";
+import { customerIdentity, findCustomer } from "@/lib/customer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getPublicShop, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
@@ -9,6 +9,7 @@ import { MyBookings, MyOrders } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
 import { DeleteCustomerAccount } from "./delete-account";
+import { ForgetDeviceButton } from "../forget-device";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -49,7 +50,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const searchParams = await props.searchParams;
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
-  const customer = await findCustomer(shop.id);
+  const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
   const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [] };
   let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">ยังไม่มีรายการนัดหรือออเดอร์ล่าสุด</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
@@ -67,8 +68,15 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       </header>
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
+      {identity?.startsWith("guest:") && (
+        <section className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
+          <p className="text-base text-zinc-700">ใช้เครื่องนี้ร่วมกับคนอื่น? ล้างตัวตนบนเครื่องนี้ได้ ถ้ายืนยันเบอร์ไว้ จะเรียกประวัติคืนบนเครื่องอื่นได้ด้วย OTP</p>
+          <div><ForgetDeviceButton slug={slug} label="ไม่ใช่ฉัน · ลืมข้อมูลบนเครื่องนี้" /></div>
+        </section>
+      )}
       {searchParams.deleted === "1" && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
+      <a href={`/s/${slug}/privacy`} className="inline-flex min-h-11 items-center text-base font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
     </main>
   );
 }

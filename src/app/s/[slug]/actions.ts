@@ -2,9 +2,10 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { findCustomer, upsertCustomer } from "@/lib/customer";
+import { findCustomer, GUEST_COOKIE, rememberContactCookie, upsertCustomer } from "@/lib/customer";
 import { customerErrorMessage } from "@/lib/customer-errors";
 import { addDays, bookableDates, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
@@ -25,6 +26,22 @@ async function shopOf(slug: string, kind: "booking" | "food") {
   if (!shop) return null;
   if (kind === "food" ? shop.type !== "food" : shop.type === "food") return null;
   return shop;
+}
+
+async function savedPhone(shopId: string) {
+  return (await findCustomer(shopId))?.phone ?? "";
+}
+
+async function rememberContact(shopId: string, keep: boolean) {
+  const store = await cookies();
+  if (!keep) return store.delete(rememberContactCookie(shopId));
+  store.set(rememberContactCookie(shopId), "1", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 }
 
 export type SlotLookupResult = { status: "ready"; slots: string[] } | { status: "rate_limited" };
@@ -81,7 +98,7 @@ export async function book(slug: string, formData: FormData): Promise<Result<{ i
     staffId: formData.get("staffId"),
     startsAt: formData.get("startsAt"),
     name: formData.get("name"),
-    phone: formData.get("phone"),
+    phone: formData.get("useSavedPhone") === "true" ? await savedPhone(shop.id) : formData.get("phone"),
     consent: formData.get("consent") === "true",
     customerRequest: formData.get("customerRequest") ?? "",
   });
@@ -165,6 +182,7 @@ export async function book(slug: string, formData: FormData): Promise<Result<{ i
     }
     return { ok: false, message: customerErrorMessage(error) };
   }
+  await rememberContact(shop.id, formData.get("rememberContact") === "true");
   revalidatePath(`/s/${slug}/me`);
   return { ok: true, data: { id: data.id, code: data.code, status: data.status, staffId: data.staff_id } };
 }
@@ -211,7 +229,8 @@ export async function confirmServiceCompleted(slug: string, bookingId: string): 
 export async function placeOrder(slug: string, input: unknown): Promise<Result<{ id: string; queueNo: number; status: string }>> {
   const shop = await shopOf(slug, "food");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
-  const parsed = orderSchema.safeParse(input);
+  const fields: Record<string, unknown> = typeof input === "object" && input ? { ...input } : {};
+  const parsed = orderSchema.safeParse(fields.useSavedPhone === true ? { ...fields, phone: await savedPhone(shop.id) } : fields);
   if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
   if (!(await allow("order"))) return { ok: false, message: RATE_LIMITED };
   const d = parsed.data;
@@ -229,8 +248,21 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
     })
     .single<{ id: string; queue_no: number; status: string }>();
   if (error || !data) return { ok: false, message: customerErrorMessage(error) };
+  await rememberContact(shop.id, fields.rememberContact === true);
   revalidatePath(`/s/${slug}/me`);
   return { ok: true, data: { id: data.id, queueNo: data.queue_no, status: data.status } };
+}
+
+export async function forgetThisDevice(slug: string): Promise<Result> {
+  const shop = await getPublicShop(slug);
+  if (!shop) return { ok: false, message: "ไม่พบร้าน" };
+  if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED };
+  const store = await cookies();
+  store.delete(GUEST_COOKIE);
+  store.delete(rememberContactCookie(shop.id));
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/me`);
+  return { ok: true, data: undefined };
 }
 
 export async function cancelOrder(slug: string, orderId: string): Promise<Result> {

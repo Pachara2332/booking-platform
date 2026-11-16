@@ -29,7 +29,8 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 ### `src/app`
 - `s/[slug]/page.tsx` customer shop page; `booking-flow.tsx` (salon/barber), `order-flow.tsx` (food), `payment-panel.tsx` (deposit, slip upload), `liff-gate.tsx` (LINE LIFF login).
 - `dashboard/[slug]/` one folder per back-office page. `page.tsx` owner overview. Salon/barber: `bookings` (schedule, walk-in), `staff` (stylists/barbers and their hours), `services`. Food: `kitchen` (live order screen), `menu`, `pickup` (pickup time slots). All types: `payments`, `settings` (shop info, logo, banner, payment QR, LIFF), `hours`, `team` (back-office accounts), `setup` (first-run checklist), `line` (LINE OA channel + Rich Menu), `messenger` (Facebook Page connection + Persistent Menu), `inbox` (LINE and Messenger chat, `?channel=messenger`). `chat-metrics.tsx` chat counts on the owner overview and inbox. Shared: `layout.tsx` + `nav.tsx` (shell), `actions.ts` (shop settings, staff, hours), `ops-actions.ts` (booking/order status, walk-in, reschedule), `forms.tsx`.
-- `admin/` platform admin. `login/`, `account/password/` staff auth.
+- `admin/` platform admin. `login/` (with remember-me checkbox), `account/password/` staff auth.
+- `privacy/` back-office privacy notice; `s/[slug]/privacy` customer privacy notice per shop (both read `privacyEnv()`); `s/[slug]/forget-device.tsx` "not me" button clearing the guest and saved-contact cookies.
 - `api/customer/phone-otp` customer OTP send/verify; `api/customer/data-export` PDPA export.
 - `api/auth/send-sms` Supabase Send SMS hook to ThaiBulkSMS (Standard Webhooks signature).
 - `api/messenger/webhook/[slug]` per-shop Messenger webhook (GET verify token, POST `X-Hub-Signature-256` with the shop app secret).
@@ -38,7 +39,8 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 
 ### `src/lib`
 - `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning).
-- `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`.
+- `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`; `supabase/cookies.ts` remember-me flag and 12h idle cookie options shared by all three cookie writers (server client, `src/proxy.ts`, browser client).
+- `safe-next.ts` post-login redirect target (rejects external URLs and `/login` loops).
 - `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
 - `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), shop information cards (`shop-cards.ts`, `shop-card-reply.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
 - `messenger/` webhook signature and verify token, Graph API client (`graph.ts`, pinned `v27.0`), shop cards and Persistent Menu, reply queue delivery (`outbox.ts`).

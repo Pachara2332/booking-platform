@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { findCustomer } from "@/lib/customer";
+import { findCustomer, rememberContactCookie } from "@/lib/customer";
 import { getPublicShop } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -47,6 +48,7 @@ export async function deleteCustomerAccountData(slug: string): Promise<{ ok: boo
 
   const { data: deleted, error } = await db.rpc("anonymize_customer_profile", { p_shop: shop.id, p_customer: customer.id });
   if (error || !deleted) return { ok: false, message: "ลบข้อมูลไม่สำเร็จ กรุณาลองอีกครั้ง" };
+  (await cookies()).delete(rememberContactCookie(shop.id));
   const [photoRemoval, slipRemoval] = await Promise.all([
     photos.length ? db.storage.from("booking-reference-photos").remove(photos) : Promise.resolve({ error: null }),
     slips.length ? db.storage.from("slips").remove(slips.map((payment) => payment.slip_path)) : Promise.resolve({ error: null }),

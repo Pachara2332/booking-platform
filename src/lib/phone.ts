@@ -8,3 +8,7 @@ export function normalizeCustomerPhone(value: string) {
 export function phoneOtpResendSeconds(resendAt: number, now: number) {
   return Math.max(0, Math.ceil((resendAt - now) / 1000));
 }
+
+export function maskedPhone(value: string) {
+  return `••• ••• ${value.replace(/\D/g, "").slice(-4)}`;
+}

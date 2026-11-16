@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { BottomBar, Chip, ContactFields, PrimaryButton } from "@/components/customer";
+import { BottomBar, Chip, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
+import type { SavedContact } from "@/lib/customer";
 import { formatBaht } from "@/lib/money";
 import { formatTime } from "@/lib/format";
 import { ORDER_NOTES } from "@/lib/validation";
 import { placeOrder } from "./actions";
+import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 
 type Item = { id: string; name: string; description: string | null; price_satang: number; sold_out: boolean };
@@ -17,18 +19,20 @@ export function OrderFlow({
   menu,
   slots,
   paymentConfigured,
+  saved,
 }: {
   slug: string;
   timeZone: string;
   menu: Item[];
   slots: { at: string; left: number; day: "today" | "tomorrow" }[];
   paymentConfigured: boolean;
+  saved: SavedContact | null;
 }) {
   const router = useRouter();
   const [cart, setCart] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<string[]>([]);
   const [pickupAt, setPickupAt] = useState<string | null>(null);
-  const [contact, setContact] = useState({ name: "", phone: "", consent: false });
+  const [contact, setContact] = useState(() => emptyContact(saved));
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
@@ -52,7 +56,7 @@ export function OrderFlow({
       const items = Object.entries(cart)
         .filter(([, qty]) => qty > 0)
         .map(([menuItemId, qty]) => ({ menuItemId, qty }));
-      const r = await placeOrder(slug, { pickupAt, notes, items, ...contact });
+      const r = await placeOrder(slug, { pickupAt, notes, items, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
       if (r.ok) {
         setPlaced(r.data);
         return;
@@ -142,7 +146,7 @@ export function OrderFlow({
         {errors?.items && <p className="text-sm text-red-600">{errors.items}</p>}
       </div>
 
-      {count > 0 && pickupAt && <ContactFields values={contact} errors={errors} onChange={setContact} />}
+      {count > 0 && pickupAt && <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />}
 
       <BottomBar>
         <div className="min-w-0 flex-1">
