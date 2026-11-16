@@ -1,4 +1,4 @@
-import { AdminHeader } from "@/components/admin-header";
+import { AdminShell } from "@/components/admin-header";
 import { requireAdmin } from "@/lib/auth";
 import { emailHash } from "@/lib/auth-log";
 import { formatDate, formatTime } from "@/lib/format";
@@ -26,9 +26,8 @@ export default async function AuthLogPage(props: PageProps<"/admin/auth-log">) {
   const { data } = await query;
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-    <AdminHeader active="log" />
-    <main className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
+    <AdminShell active="log">
+    <div className="grid gap-4">
       <h1 className="text-2xl font-bold">ประวัติการเข้าระบบ</h1>
       <form className="flex gap-2">
         <input name="email" type="email" defaultValue={email} placeholder="ค้นด้วยอีเมล" className="h-11 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5" />
@@ -67,8 +66,8 @@ export default async function AuthLogPage(props: PageProps<"/admin/auth-log">) {
           </tbody>
         </table>
       </div>
-    </main>
     </div>
+    </AdminShell>
   );
 }
 
