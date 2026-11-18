@@ -242,7 +242,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
                 <Link href={`?event=${selected.id}&ticket=${r.id}#ticket`} className="inline-flex min-h-11 items-center rounded-xl border border-zinc-300 px-3 text-base font-medium">ดูตั๋ว</Link>
               </div>
             )}
-            <ReservationActions slug={slug} id={r.id} status={r.status} tableLabel={r.table_label} tables={zoneOf(r.zone_id)?.kind !== "ticket"} />
+            <ReservationActions slug={slug} id={r.id} status={r.status} tableLabel={r.table_label} tables={zoneOf(r.zone_id)?.kind !== "ticket"} zoneId={r.zone_id} partySize={r.party_size} zones={selected.event_zones.map((z) => ({ id: z.id, name: z.name, maxPartySize: z.max_party_size }))} />
           </div>
         ))}
       </section>

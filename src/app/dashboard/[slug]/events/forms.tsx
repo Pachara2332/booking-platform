@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { addEventWalkIn, cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, deleteZone, moveReservation, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; bookingOpens: string; bookingCloses: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
 export type ZoneKind = "table" | "ticket";
@@ -64,7 +64,7 @@ export function EventForm({ slug, event, posterUrl }: { slug: string; event?: Ev
         <textarea id="description" name="description" rows={4} maxLength={2000} defaultValue={event?.description ?? ""} className={inputClass} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="วันที่" name="date" error={state.errors?.date}>
+        <Field label="วันที่" name="date" error={state.errors?.date} hint={event ? "เปลี่ยนวันหรือเวลาเริ่ม ระบบจะแจ้งลูกค้าที่จองไว้ทาง LINE/Messenger ให้เอง" : undefined}>
           <input id="date" name="date" type="date" defaultValue={event?.date} required className={inputClass} />
         </Field>
         <Field label="เวลาเริ่มงาน" name="startTime" error={state.errors?.startTime}>
@@ -148,11 +148,16 @@ const NEXT: Record<string, [string, string][]> = {
   cancelled: [],
 };
 
-export function ReservationActions({ slug, id, status, tableLabel, tables }: { slug: string; id: string; status: string; tableLabel: string | null; tables: boolean }) {
+export type MoveZone = { id: string; name: string; maxPartySize: number };
+
+export function ReservationActions({ slug, id, status, tableLabel, tables, zoneId, partySize, zones }: { slug: string; id: string; status: string; tableLabel: string | null; tables: boolean; zoneId: string; partySize: number; zones: MoveZone[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
   const [table, setTable] = useState(tableLabel ?? "");
+  const [moveZone, setMoveZone] = useState(zoneId);
+  const [moveParty, setMoveParty] = useState(partySize);
+  const moveMax = zones.find((z) => z.id === moveZone)?.maxPartySize ?? partySize;
   const run = (task: () => Promise<{ ok: true } | { ok: false; message: string }>) =>
     start(async () => {
       const r = await task();
@@ -169,6 +174,27 @@ export function ReservationActions({ slug, id, status, tableLabel, tables }: { s
             บันทึกโต๊ะ
           </button>
         </div>
+      )}
+      {(status === "pending_payment" || status === "confirmed") && (
+        <details className="text-base">
+          <summary className="min-h-11 w-fit cursor-pointer content-center font-medium text-brand">ย้ายโซน / แก้จำนวนคน</summary>
+          <div className="flex flex-wrap items-end gap-2 pt-2">
+            <label className="grid gap-1 text-sm">
+              โซน
+              <Select value={moveZone} onChange={(e) => setMoveZone(e.target.value)} className="w-44">
+                {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+              </Select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              จำนวนคน
+              <input type="number" inputMode="numeric" min={1} max={moveMax} value={moveParty} onChange={(e) => setMoveParty(Math.max(1, Number(e.target.value) || 1))} className="h-11 w-24 rounded-xl border border-zinc-300 px-3 text-base" />
+            </label>
+            <button type="button" disabled={pending || (moveZone === zoneId && moveParty === partySize)} className="min-h-11 rounded-xl border border-zinc-300 px-3 text-base font-medium disabled:opacity-50" onClick={() => run(() => moveReservation(slug, id, moveZone, moveParty))}>
+              บันทึกการเปลี่ยน
+            </button>
+          </div>
+          <p className="pt-1 text-sm text-zinc-500">ย้ายได้เฉพาะโซนที่ราคารวมเท่าเดิม ถ้าย้ายโซน เลขโต๊ะเดิมจะถูกล้าง</p>
+        </details>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {(NEXT[status] ?? []).map(([next, label]) => (

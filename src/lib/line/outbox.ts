@@ -65,6 +65,10 @@ export function eventReservationMessage(row: OutboxRow, shop: Shop, reservation:
     if (!event.cancelled_at) return `${shop.name}\nยกเลิกการจอง${unit}แล้ว\n${event.title}`;
     return `${shop.name}\nร้านยกเลิกงาน ${event.title}\nการจอง${unit}ของคุณถูกยกเลิกแล้ว${reservation.deposit_satang > 0 ? `\nหากชำระ${ticket ? "ค่าบัตร" : "มัดจำ"}แล้ว ร้านจะติดต่อเรื่องคืนเงิน` : ""}`;
   }
+  if (row.template === "event_reservation_rescheduled") {
+    if (!["confirmed", "pending_payment"].includes(reservation.status) || new Date(event.starts_at).getTime() !== new Date(String(row.payload.startsAt)).getTime()) return null;
+    return `${shop.name}\nเลื่อนงานเป็นวันใหม่\n${where}\nตั๋วเดิมยังใช้ได้ ถ้ามาไม่ได้ ยกเลิกได้ที่การจองของฉัน`;
+  }
   if (reservation.status !== "confirmed") return null;
   if (row.template === "event_reservation_confirmed") return `${shop.name}\nยืนยันการจอง${unit}\n${where}`;
   if (row.template === "shop_event_reservation_new") return `${shop.name}\nมีการจอง${unit}ใหม่\n${where}`;

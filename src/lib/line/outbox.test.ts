@@ -32,6 +32,10 @@ describe("LINE notification delivery", () => {
     const called = eventReservationMessage(event("event_reservation_cancelled"), shop, { ...seats, status: "cancelled", events: { ...reservation.events, cancelled_at: start } });
     expect(called).toContain("ร้านยกเลิกงาน แมตช์แดงเดือด");
     expect(called).toContain("หากชำระค่าบัตรแล้ว ร้านจะติดต่อเรื่องคืนเงิน");
+    expect(eventReservationMessage(event("event_reservation_rescheduled"), shop, reservation)).toMatch(/เลื่อนงานเป็นวันใหม่\nแมตช์แดงเดือด[\s\S]*ตั๋วเดิมยังใช้ได้/);
+    expect(eventReservationMessage(event("event_reservation_rescheduled"), shop, { ...reservation, status: "pending_payment" })).toContain("เลื่อนงาน");
+    expect(eventReservationMessage({ ...event("event_reservation_rescheduled"), payload: { reservationId: "r1", startsAt: "2031-01-01T00:00:00Z" } }, shop, reservation)).toBeNull();
+    expect(eventReservationMessage(event("event_reservation_rescheduled"), shop, { ...reservation, status: "cancelled" })).toBeNull();
   });
 
   it("skips reminders for cancelled or moved bookings", () => {

@@ -24,7 +24,7 @@ vi.mock("@/lib/shop-public", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { addEventWalkIn, cancelEvent, checkInReservation, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, checkInReservation, moveReservation, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 const SHOP = { id: "s1", slug: "match-day", type: "event", timezone: "Asia/Bangkok", deposits_enabled: false };
 const ID = "6f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -223,5 +223,30 @@ describe("door operations", () => {
     expect((await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: 2, name: "เอ", phone: "12" })).ok).toBe(false);
     expect((await addEventWalkIn("match-day", { eventId: "x", zoneId: ZONE, partySize: 2, name: "เอ" })).ok).toBe(false);
     expect(state.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("booking changes", () => {
+  const ZONE = "7f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
+
+  it("moves a reservation through the RPC and explains a price change", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: null });
+    expect(await moveReservation("match-day", ID, ZONE, 3)).toEqual({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("staff_update_event_reservation", { p_reservation: ID, p_zone: ZONE, p_party_size: 3 });
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0021" } });
+    expect(await moveReservation("match-day", ID, ZONE, 3)).toMatchObject({ ok: false, message: expect.stringContaining("ราคา") });
+    state.rpc.mockReset();
+    expect((await moveReservation("match-day", ID, "zone", 3)).ok).toBe(false);
+    expect((await moveReservation("match-day", ID, ZONE, 0)).ok).toBe(false);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("says an event that already started cannot be cancelled", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0002" } });
+    const f = new FormData();
+    f.set("slug", "match-day");
+    f.set("id", ID);
+    f.set("confirm", "on");
+    expect(await cancelEvent({}, f)).toEqual({ message: "งานเริ่มไปแล้ว ยกเลิกทั้งงานไม่ได้" });
   });
 });

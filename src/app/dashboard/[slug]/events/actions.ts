@@ -151,7 +151,7 @@ export async function cancelEvent(_: ActionState, formData: FormData): Promise<A
   if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
   if (formData.get("confirm") !== "on") return { errors: { confirm: "ติ๊กยืนยันก่อนยกเลิกงาน" } };
   const { data, error } = await access.supabase.rpc("cancel_event", { p_event: id.data });
-  if (error) return { message: dbErrorMessage(error) };
+  if (error) return { message: error.code === "P0002" ? "งานเริ่มไปแล้ว ยกเลิกทั้งงานไม่ได้" : dbErrorMessage(error) };
   refresh(access.shop.slug);
   return { ok: true, message: `ยกเลิกงานแล้ว ยกเลิกการจอง ${Number(data ?? 0)} รายการ` };
 }
@@ -207,6 +207,18 @@ export async function addEventWalkIn(slug: string, input: unknown): Promise<OpsR
   const { error } = await supabase.rpc("create_event_walk_in", { p_shop: shop.id, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_name: d.name, p_phone: phone });
   if (error) {
     const known: Record<string, string> = { P0017: "โซนนี้เต็มแล้ว", P0015: "จำนวนคนเกินที่โซนนี้รับได้ต่อการจอง", P0006: "งานหรือโซนนี้รับ walk-in ไม่ได้แล้ว" };
+    return { ok: false, message: known[error.code] ?? dbErrorMessage(error) };
+  }
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function moveReservation(slug: string, id: string, zoneId: string, partySize: number): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type !== "event" || role === "kitchen" || !uuid.safeParse(id).success || !uuid.safeParse(zoneId).success || !Number.isInteger(partySize) || partySize < 1 || partySize > 50) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const { error } = await supabase.rpc("staff_update_event_reservation", { p_reservation: id, p_zone: zoneId, p_party_size: partySize });
+  if (error) {
+    const known: Record<string, string> = { P0021: "ราคาไม่เท่าเดิม ย้ายไม่ได้ ให้ยกเลิกแล้วจองใหม่", P0017: "โซนนี้เต็มแล้ว", P0015: "จำนวนคนเกินที่โซนนี้รับได้ต่อการจอง", P0007: "รายการนี้แก้ไขไม่ได้แล้ว" };
     return { ok: false, message: known[error.code] ?? dbErrorMessage(error) };
   }
   refresh(slug);
