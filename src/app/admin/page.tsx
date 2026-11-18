@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { AdminShell } from "@/components/admin-header";
 import { Icon, type IconName } from "@/components/icons";
 import { CreateShopForm } from "./create-shop-form";
+import { Select } from "@/components/form";
 
 const TYPE: Record<string, [string, IconName, string]> = {
   salon: ["ร้านเสริมสวย", "scissors", "bg-pink-50 text-pink-700"],
@@ -63,21 +64,21 @@ export default async function AdminPage(props: PageProps<"/admin">) {
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
               ประเภทร้าน
-              <select name="type" defaultValue={selectedType} className="h-12 rounded-xl border border-zinc-300 bg-white px-3 text-base outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20">
+              <Select name="type" defaultValue={selectedType}>
                 <option value="">ทุกประเภท</option>
                 <option value="salon">ร้านเสริมสวย</option>
                 <option value="barber">บาร์เบอร์</option>
                 <option value="food">ร้านอาหาร</option>
                 <option value="event">จองโต๊ะ/งานอีเวนต์</option>
-              </select>
+              </Select>
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
               สถานะร้าน
-              <select name="status" defaultValue={selectedStatus} className="h-12 rounded-xl border border-zinc-300 bg-white px-3 text-base outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20">
+              <Select name="status" defaultValue={selectedStatus}>
                 <option value="">ทุกสถานะ</option>
                 <option value="active">เปิดใช้งาน</option>
                 <option value="inactive">ปิดใช้งาน</option>
-              </select>
+              </Select>
             </label>
             <button className="h-12 rounded-xl bg-brand px-5 font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ค้นหาร้าน</button>
             {(query || selectedType || selectedStatus) && <Link href="/admin" className="inline-flex h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-700 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ล้างตัวกรอง</Link>}

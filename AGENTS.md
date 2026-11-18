@@ -47,7 +47,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `messenger/` webhook signature and verify token, Graph API client (`graph.ts`, pinned `v27.0`), shop cards and Persistent Menu, reply queue and customer notification delivery (`outbox.ts`, reuses the LINE message text; `messenger_notifications` table, sent only inside the 24 hour window), opt-in ref token (`link-token.ts`).
 - `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
 - `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `read-body.ts` (size-limited webhook body), `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
-- `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`, `shell.tsx` (back-office and admin page frame: slate top bar, white nav panel, canvas content panel).
+- `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage, `Select` the one dropdown for back office and admin: native `<select>` styled with the `brand` token, so a future per-shop theme only has to change this component; never hand-style a raw `<select>`), `icons.tsx`, `customer.tsx`, `brand.tsx`, `shell.tsx` (back-office and admin page frame: slate top bar, white nav panel, canvas content panel).
 
 ### Database
 - `supabase/migrations/` append-only, timestamped; business rules live in SQL (`security definer` RPCs, triggers, `bookings_no_overlap` exclusion constraint, RLS on every tenant table keyed by `shop_id`).

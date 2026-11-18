@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
@@ -32,10 +32,10 @@ function ZoneFields({ state, zone }: { state: ActionState; zone?: ZoneFormValues
         <input id={fid("zoneName")} name="zoneName" maxLength={60} defaultValue={zone?.name ?? "ทั่วไป"} required className={inputClass} />
       </Field>
       <Field label="ประเภท" name={fid("kind")} error={state.errors?.kind} hint={zone?.locked ? "มีการจองแล้ว เปลี่ยนไม่ได้" : undefined}>
-        <select id={fid("kind")} name="kind" value={kind} disabled={zone?.locked} onChange={(e) => setKind(e.target.value as ZoneKind)} className={inputClass}>
+        <Select id={fid("kind")} name="kind" value={kind} disabled={zone?.locked} onChange={(e) => setKind(e.target.value as ZoneKind)}>
           <option value="table">จองเป็นโต๊ะ</option>
           <option value="ticket">ที่นั่ง/บัตรต่อคน</option>
-        </select>
+        </Select>
       </Field>
       {zone?.locked && <input type="hidden" name="kind" value={kind} />}
       <Field label={ticket ? "จำนวนที่นั่งทั้งหมด" : "จำนวนโต๊ะ"} name={fid("tableCount")} error={state.errors?.tableCount} hint={zone?.booked ? `จองแล้ว ${zone.booked} ${ticket ? "ที่นั่ง" : "โต๊ะ"}` : undefined}>

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
-import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
 import { removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
@@ -85,13 +85,13 @@ export function ShopInfoForm({
           <input type="hidden" name="slotStepMin" value={shop.slot_step_min} />
         ) : (
           <Field label="รอบเวลาให้จอง (นาที)" name="slotStepMin" error={state.errors?.slotStepMin} hint="นับจากเวลาเปิดร้าน">
-            <select id="slotStepMin" name="slotStepMin" defaultValue={shop.slot_step_min} className={inputClass}>
+            <Select id="slotStepMin" name="slotStepMin" defaultValue={shop.slot_step_min}>
               {[5, 10, 15, 20, 30, 60].map((n) => (
                 <option key={n} value={n}>
                   ทุก {n} นาที
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
         {shop.type === "food" || shop.type === "event" ? (
