@@ -8,6 +8,7 @@ import { Shell } from "@/components/shell";
 import { Nav, type NavItem } from "./nav";
 import { canManageShop } from "@/lib/shop-access";
 import { shopBrandMetadata } from "@/lib/branding";
+import { loginName } from "@/lib/login-id";
 
 const ROLE_LABEL = { owner: "เจ้าของร้าน", staff: "พนักงาน", kitchen: "ครัว", platform_admin: "ผู้ดูแลระบบ · ช่วยเหลือร้าน" } as const;
 const TYPE_LABEL = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" } as const;
@@ -105,7 +106,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
       nav={
         <div className="flex min-h-full flex-col gap-4">
           <Nav items={visible} />
-          <p className="mt-auto hidden truncate px-3 pt-3 text-sm text-muted lg:block">{user.email}</p>
+          <p className="mt-auto hidden truncate px-3 pt-3 text-sm text-muted lg:block">{user.email ? loginName(user.email) : ""}</p>
         </div>
       }
     >

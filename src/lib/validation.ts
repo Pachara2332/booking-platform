@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseBahtToSatang } from "./money";
+import { loginId } from "./login-id";
 
 const text = (max: number) => z.string().trim().min(1, "กรุณากรอก").max(max, `ยาวไม่เกิน ${max} ตัวอักษร`);
 const optionalText = (max: number) =>
@@ -27,7 +28,7 @@ function isValidThaiId(value: string) {
 }
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
+  email: loginId("กรอกชื่อผู้ใช้หรืออีเมลให้ถูกต้อง"),
   password: z.string().min(1, "กรอกรหัสผ่าน").max(72),
 });
 
@@ -39,7 +40,7 @@ export const createShopSchema = z.object({
     .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "ใช้ a-z 0-9 และ - ยาว 3–40 ตัว ไม่ขึ้นต้น/ลงท้ายด้วย -"),
   type: z.enum(["salon", "barber", "food", "event"], { message: "เลือกประเภทร้าน" }),
   name: text(100),
-  ownerEmail: z.string().trim().toLowerCase().email("อีเมลเจ้าของร้านไม่ถูกต้อง"),
+  ownerEmail: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล"),
 });
 
 export const shopInfoSchema = z.object({

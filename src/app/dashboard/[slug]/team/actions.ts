@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { loginId } from "@/lib/login-id";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -11,7 +12,7 @@ import { fieldErrors } from "@/lib/validation";
 import type { ActionState } from "@/lib/action";
 
 const addSchema = z.object({
-  email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
+  email: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล"),
   role: z.enum(["owner", "staff", "kitchen"], { message: "เลือกหน้าที่" }),
 });
 

@@ -27,8 +27,8 @@ export function CreateShopForm() {
       <Field label="slug (ใช้ในลิงก์ร้าน)" name="slug" error={state.errors?.slug} hint="เช่น mali-hair → /s/mali-hair">
         <input id="slug" name="slug" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]" className={inputClass} />
       </Field>
-      <Field label="อีเมลเจ้าของร้าน" name="ownerEmail" error={state.errors?.ownerEmail} hint="ระบบสร้างรหัสผ่านชั่วคราวให้ แสดงครั้งเดียวหลังกดสร้าง">
-        <input id="ownerEmail" name="ownerEmail" type="email" required className={inputClass} />
+      <Field label="ชื่อผู้ใช้เจ้าของร้าน" name="ownerEmail" error={state.errors?.ownerEmail} hint="ใช้ login เช่น mali.owner (หรือใส่อีเมลก็ได้) ระบบสร้างรหัสผ่านชั่วคราวให้ แสดงครั้งเดียวหลังกดสร้าง">
+        <input id="ownerEmail" name="ownerEmail" type="text" autoCapitalize="none" spellCheck={false} required className={inputClass} />
       </Field>
       <Field label="โลโก้ร้าน (ไม่บังคับ)" name="logo" error={state.errors?.logo} hint="JPG, PNG หรือ WebP · ไม่เกิน 2 MB">
         <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className={inputClass} />

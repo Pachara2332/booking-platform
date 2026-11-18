@@ -39,7 +39,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `api/cron/line-notifications` the one minute worker: LINE outbox, LINE and Messenger replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
 
 ### `src/lib`
-- `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning).
+- `auth.ts` (user, admin, `getShopAccess`), `shop-access.ts` (role checks), `customer.ts` (guest/LINE identity), `accounts.ts` (staff account provisioning), `login-id.ts` (username login: a username maps to `<username>@users.queuedesk.invalid` in Supabase Auth, real emails still work; `loginName()` shows it back).
 - `supabase/server.ts` (cookie client, RLS), `supabase/admin.ts` (service role, server-only), `supabase/browser.ts`; `supabase/cookies.ts` remember-me flag and 12h idle cookie options shared by all three cookie writers (server client, `src/proxy.ts`, browser client).
 - `safe-next.ts` post-login redirect target (rejects external URLs and `/login` loops).
 - `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
