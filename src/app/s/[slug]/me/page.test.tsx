@@ -11,6 +11,7 @@ vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: vi.fn() }));
 vi.mock("@/lib/event-ticket", () => ({ ticketQrDataUrl: async () => "data:image/png;base64," }));
 vi.mock("@/lib/shop-public", () => ({ getPublicShop: async () => ({ id: "shop-1", type: state.type }) }));
 vi.mock("./lists", () => ({ MyBookings: () => null, MyOrders: () => null }));
+vi.mock("./waitlist", () => ({ MyWaitlist: () => null }));
 vi.mock("./phone-membership", () => ({ PhoneMembership: () => null }));
 vi.mock("./data-export", () => ({ CustomerDataExportLink: () => null }));
 vi.mock("./delete-account", () => ({ DeleteCustomerAccount: () => null }));

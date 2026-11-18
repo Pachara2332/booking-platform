@@ -102,7 +102,7 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
           {ticket.events && <p className="text-base text-zinc-600">{ticket.events.title} · {formatDate(ticket.events.starts_at, tz)} {formatTime(ticket.events.starts_at, tz)} น.</p>}
           <p className="font-mono text-sm text-zinc-500">รหัส {ticket.ticket_code}</p>
           {remaining > 0 && <CheckInButton key={`${ticket.id}-${ticket.arrived_count}`} slug={slug} id={ticket.id} code={ticket.ticket_code} remaining={remaining} />}
-          {ticket.events && <Link href={`/dashboard/${slug}/events?event=${ticket.events.id}`} className="w-fit text-base font-medium text-brand underline">ดูรายชื่อทั้งงาน</Link>}
+          {ticket.events && <Link href={`/dashboard/${slug}/events?event=${ticket.events.id}&tab=list`} className="w-fit text-base font-medium text-brand underline">ดูรายชื่อทั้งงาน</Link>}
         </section>
       )}
     </div>

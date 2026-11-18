@@ -12,6 +12,7 @@ import { CustomerDataExportLink } from "./data-export";
 import { DeleteCustomerAccount } from "./delete-account";
 import { ForgetDeviceButton } from "../forget-device";
 import { MessengerOptIn } from "./messenger-opt-in";
+import { MyWaitlist, type WaitlistEntry } from "./waitlist";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -28,7 +29,15 @@ async function loadMine(shop: PublicShop, customerId: string) {
       .filter((r) => new Date(r.events.starts_at).getTime() >= now - 86_400_000)
       .map((r) => ({ ...r, qr: null as string | null, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
     await Promise.all(reservations.filter((r) => r.status === "confirmed").map(async (r) => { r.qr = await ticketQrDataUrl(shop.slug, r.ticket_code); }));
-    return { orders: [], bookings: [], reservations };
+    const { data: waiting } = await db
+      .from("event_waitlist")
+      .select("id, event_id, party_size, status, events(title, starts_at, cancelled_at), event_zones(name, kind)")
+      .eq("customer_id", customerId)
+      .in("status", ["waiting", "notified"])
+      .order("created_at");
+    const waitlist = ((waiting ?? []) as unknown as (WaitlistEntry & { events: { cancelled_at: string | null } })[])
+      .filter((w) => !w.events.cancelled_at && new Date(w.events.starts_at).getTime() > now);
+    return { orders: [], bookings: [], reservations, waitlist };
   }
   if (shop.type === "food") {
     const { data } = await db
@@ -37,7 +46,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
       .eq("customer_id", customerId)
       .gte("pickup_at", since)
       .order("pickup_at", { ascending: false });
-    return { orders: data ?? [], bookings: [], reservations: [] };
+    return { orders: data ?? [], bookings: [], reservations: [], waitlist: [] };
   }
   const { data } = await db
     .from("bookings")
@@ -57,7 +66,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
     reported_trans_ref: balances.get(b.id)?.reported_trans_ref ?? null,
     changeable: ["pending_payment", "confirmed"].includes(b.status) && new Date(b.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000,
   }));
-  return { orders: [], bookings, reservations: [] };
+  return { orders: [], bookings, reservations: [], waitlist: [] };
 }
 
 export default async function MePage(props: PageProps<"/s/[slug]/me">) {
@@ -66,7 +75,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
   const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
-  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [] };
+  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [], waitlist: [] };
   let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
@@ -95,6 +104,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       )}
       {searchParams.deleted === "1" && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
+      {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
       <a href={`/s/${slug}/privacy`} className="inline-flex min-h-11 items-center text-base font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
     </main>
   );

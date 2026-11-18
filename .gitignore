@@ -44,3 +44,7 @@ next-env.d.ts
 # supabase cli
 supabase/.temp/
 supabase/.branches/
+
+# local scratch and OCR language data
+tmp/
+*.traineddata
