@@ -10,6 +10,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => createElement("img", { alt }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
 vi.mock("@/app/login/actions", () => ({ signOut: async () => {} }));
+vi.mock("@/components/account-menu", () => ({ AccountMenu: () => createElement("div", null, "ACCOUNT") }));
 vi.mock("@/lib/auth", () => ({
   getShopAccess: async () => ({
     shop: { id: "shop-1", slug: "shop", type: state.type, name: "ร้านตัวอย่าง", logo_path: null },
@@ -59,17 +60,15 @@ describe("shop back-office layout", () => {
     expect(out).toContain('href="/admin"');
   });
 
-  it("links to the customer shop and keeps sign-out", async () => {
+  it("links to the customer shop and shows the account menu in the top bar", async () => {
     const out = await render({ role: "owner", type: "salon" });
     expect(out).toContain('href="/s/shop"');
-    expect(out).toContain('href="/account/password"');
-    expect(out).toContain("ออกจากระบบ");
+    expect(out).toMatch(/<header[^>]*>[\s\S]*ACCOUNT[\s\S]*<\/header>/);
   });
 
   it("frames the page with the shared shell", async () => {
     const out = await render({ role: "owner", type: "salon" });
     expect(out).toMatch(/<header[^>]*>[\s\S]*ร้านตัวอย่าง[\s\S]*ดูหน้าร้านลูกค้า[\s\S]*<\/header>/);
-    expect(out).toMatch(/<aside[^>]*>[\s\S]*owner@example\.test[\s\S]*<\/aside>/);
     expect(out).toMatch(/<main[^>]*>[\s\S]*PAGE[\s\S]*<\/main>/);
     expect(out).toContain("data-merchant-ui");
   });

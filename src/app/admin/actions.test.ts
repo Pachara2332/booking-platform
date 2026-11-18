@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { createShop, setShopTheme, updateShopIdentity, setShopBilling } from "./actions";
+import { createShop, setShopTheme, updateShopIdentity, setShopBilling, addPlatformAdmin, removePlatformAdmin } from "./actions";
 
 function form(logo?: File, banner?: File) {
   const data = new FormData();
@@ -248,5 +248,28 @@ describe("setShopBilling", () => {
     expect((await setShopBilling({}, billingForm({ monthly: "1.234" }))).errors?.monthly).toBeTruthy();
     expect((await setShopBilling({}, billingForm({ booking: "abc" }))).errors?.booking).toBeTruthy();
     expect(state.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("platform admin management", () => {
+  beforeEach(() => {
+    state.requireAdmin.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
+    state.revalidatePath.mockReset();
+    state.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+    state.provisionAccount.mockReset().mockResolvedValue({ userId: "new-admin", password: "temporary" });
+  });
+
+  it("creates the account from a username and grants admin", async () => {
+    const data = new FormData();
+    data.set("login", "Nick.Admin");
+    expect(await addPlatformAdmin({}, data)).toMatchObject({ ok: true, secret: { email: "nick.admin@users.queuedesk.invalid", password: "temporary" } });
+    expect(state.provisionAccount).toHaveBeenCalledWith("nick.admin@users.queuedesk.invalid", "admin-1");
+    expect(state.rpc).toHaveBeenCalledWith("admin_add_platform_admin", { p_actor: "admin-1", p_user: "new-admin" });
+  });
+
+  it("explains why you cannot remove yourself or the last admin", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0025" } });
+    expect(await removePlatformAdmin("11111111-1111-4111-8111-111111111111")).toEqual({ ok: false, message: "ลบตัวเองหรือผู้ดูแลคนสุดท้ายไม่ได้" });
+    expect((await removePlatformAdmin("nope")).ok).toBe(false);
   });
 });

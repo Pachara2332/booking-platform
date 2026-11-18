@@ -10,6 +10,7 @@ import { createShopSchema, fieldErrors } from "@/lib/validation";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { validateShopImage } from "@/lib/shop-image";
 import { parseBahtToSatang } from "@/lib/money";
+import { loginId } from "@/lib/login-id";
 
 export async function createShop(_: ActionState, formData: FormData): Promise<ActionState> {
   const { user } = await requireAdmin();
@@ -146,4 +147,33 @@ export async function setShopBilling(_: ActionState, formData: FormData): Promis
   revalidatePath("/admin");
   revalidatePath(`/admin/shops/${parsed.data.shopId}`);
   return { ok: true, message: "บันทึกค่าบริการแล้ว" };
+}
+
+const adminLoginSchema = z.object({ login: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล") });
+
+export async function addPlatformAdmin(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { user } = await requireAdmin();
+  const parsed = adminLoginSchema.safeParse({ login: formData.get("login") ?? "" });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  let account;
+  try {
+    account = await provisionAccount(parsed.data.login, user.id);
+  } catch {
+    return { message: "สร้างบัญชีไม่สำเร็จ" };
+  }
+  const { error } = await supabaseAdmin().rpc("admin_add_platform_admin", { p_actor: user.id, p_user: account.userId });
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath("/admin/admins");
+  return account.password
+    ? { ok: true, message: "เพิ่มผู้ดูแลระบบแล้ว", secret: { email: parsed.data.login, password: account.password } }
+    : { ok: true, message: "เพิ่มสิทธิ์ผู้ดูแลระบบให้บัญชีเดิมแล้ว ใช้รหัสผ่านเดิมเข้าระบบได้" };
+}
+
+export async function removePlatformAdmin(userId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { user } = await requireAdmin();
+  if (!z.string().uuid().safeParse(userId).success) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const { error } = await supabaseAdmin().rpc("admin_remove_platform_admin", { p_actor: user.id, p_user: userId });
+  if (error) return { ok: false, message: error.code === "P0025" ? "ลบตัวเองหรือผู้ดูแลคนสุดท้ายไม่ได้" : dbErrorMessage(error) };
+  revalidatePath("/admin/admins");
+  return { ok: true };
 }
