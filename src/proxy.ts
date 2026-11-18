@@ -3,8 +3,16 @@ import { createServerClient } from "@supabase/ssr";
 import { safeNext } from "@/lib/safe-next";
 import { authCookieOptions, REMEMBER_COOKIE, rememberFrom } from "@/lib/supabase/cookies";
 
+const PATH_HEADER = "x-pathname";
+
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const forward = () => {
+    const headers = new Headers(request.headers);
+    headers.set(PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.next({ request: { headers } });
+  };
+  if (request.nextUrl.pathname.startsWith("/s/")) return forward();
+  let response = forward();
   const remember = rememberFrom(request.cookies.get(REMEMBER_COOKIE)?.value);
   const written: { name: string; value: string; options: Parameters<typeof response.cookies.set>[2] }[] = [];
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -12,7 +20,7 @@ export async function proxy(request: NextRequest) {
       getAll: () => request.cookies.getAll(),
       setAll: (list) => {
         list.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = forward();
         list.forEach(({ name, value, options }) => {
           const next = authCookieOptions(options, remember);
           written.push({ name, value, options: next });
@@ -37,5 +45,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*", "/account/:path*", "/login"],
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/account/:path*", "/login", "/s/:path*"],
 };

@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin-header";
 import { Icon } from "@/components/icons";
 import { BRAND } from "@/lib/format";
 import { ShopThemeForm } from "./theme-form";
+import { ShopIdentityForm } from "./identity-form";
 
 const TYPE_LABEL: Record<ShopType, string> = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" };
 
@@ -31,6 +32,18 @@ export default async function AdminShopPage(props: PageProps<"/admin/shops/[id]"
           </div>
           <a href={`/s/${shop.slug}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"><Icon name="external" className="size-4" />ดูหน้าลูกค้า</a>
         </header>
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+          <h2 className="mb-1 text-lg font-semibold">ลิงก์และสถานะร้าน</h2>
+          <p className="mb-4 text-sm text-zinc-500">เฉพาะผู้ดูแลระบบเท่านั้นที่เปลี่ยนได้</p>
+          <ShopIdentityForm shopId={shop.id} slug={shop.slug} active={shop.active} />
+        </section>
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0">
+            <h2 className="mb-1 text-lg font-semibold">ข้อมูลร้าน</h2>
+            <p className="text-sm text-zinc-500">ชื่อร้าน โลโก้ ภาพปก ที่อยู่ เบอร์โทร QR รับเงิน และกติกาการจอง</p>
+          </div>
+          <Link href={`/dashboard/${shop.slug}/settings`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">แก้ข้อมูลร้าน</Link>
+        </section>
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
           <h2 className="mb-1 text-lg font-semibold">สีแบรนด์หน้าลูกค้า</h2>
           <p className="mb-4 text-sm text-zinc-500">{custom ? `ตอนนี้ใช้สีที่กำหนดเอง ${custom}` : `ตอนนี้ใช้สีเริ่มต้นของ${TYPE_LABEL[shop.type]} ${BRAND[shop.type]}`}</p>

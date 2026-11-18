@@ -84,6 +84,17 @@ describe("saveEvent", () => {
     expect(await saveEvent({}, form({ venueMapUrl: "javascript:alert(1)" }))).toMatchObject({ errors: { venueMapUrl: expect.any(String) } });
   });
 
+  it("stores the booking window in the shop time zone and checks its order", async () => {
+    await saveEvent({}, form({ bookingOpens: "2099-11-01T10:00", bookingCloses: "2099-11-22T20:00" }));
+    expect(state.insert).toHaveBeenCalledWith("events", expect.objectContaining({ booking_opens_at: "2099-11-01T03:00:00.000Z", booking_closes_at: "2099-11-22T13:00:00.000Z" }));
+    state.insert.mockReset();
+    await saveEvent({}, form({}));
+    expect(state.insert).toHaveBeenCalledWith("events", expect.objectContaining({ booking_opens_at: null, booking_closes_at: null }));
+    expect(await saveEvent({}, form({ bookingCloses: "2099-11-23T00:00" }))).toMatchObject({ errors: { bookingCloses: expect.any(String) } });
+    expect(await saveEvent({}, form({ bookingOpens: "2099-11-10T10:00", bookingCloses: "2099-11-10T10:00" }))).toMatchObject({ errors: { bookingCloses: expect.any(String) } });
+    expect(await saveEvent({}, form({ bookingOpens: "tomorrow" }))).toMatchObject({ errors: { bookingOpens: expect.any(String) } });
+  });
+
   it("needs deposits switched on before a zone can charge a deposit", async () => {
     expect(await saveEvent({}, form({ deposit: "500" }))).toMatchObject({ errors: { deposit: expect.any(String) } });
     state.getShopAccess.mockResolvedValue(access("owner", { deposits_enabled: true }));

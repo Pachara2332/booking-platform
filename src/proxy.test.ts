@@ -28,6 +28,21 @@ describe("proxy", () => {
     state.refresh = false;
   });
 
+  it("passes the customer page path on without checking the session", async () => {
+    state.user = { id: "u1" };
+    state.refresh = true;
+    const response = await proxy(request("/s/mali-hair/e/abc?x=1", "x-pathname=spoof"));
+    expect(config.matcher).toContain("/s/:path*");
+    expect(response.headers.get("x-middleware-request-x-pathname")).toBe("/s/mali-hair/e/abc?x=1");
+    expect(response.cookies.get("sb-test-auth-token")).toBeUndefined();
+  });
+
+  it("overrides a client supplied path header on back-office pages", async () => {
+    state.user = { id: "u1" };
+    const response = await proxy(new NextRequest("http://localhost/dashboard/shop-a/check-in?code=AB12", { headers: { "x-pathname": "/evil" } }));
+    expect(response.headers.get("x-middleware-request-x-pathname")).toBe("/dashboard/shop-a/check-in?code=AB12");
+  });
+
   it("covers the login page", () => {
     expect(config.matcher).toContain("/login");
   });

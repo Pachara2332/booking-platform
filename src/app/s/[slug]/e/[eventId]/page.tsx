@@ -5,6 +5,7 @@ import { savedContactFor } from "@/lib/customer";
 import { brandColor } from "@/lib/format";
 import { getEventCatalog, getPublicShop } from "@/lib/shop-public";
 import { EventFlow } from "../../event-flow";
+import { bookingWindow } from "../../event-shared";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -21,7 +22,7 @@ export default async function EventPage(props: PageProps<"/s/[slug]/e/[eventId]"
         <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center gap-1 text-base font-semibold text-[var(--brand)]">‹ งานทั้งหมด</Link>
         <Link href={`/s/${slug}/me`} className="inline-flex min-h-11 items-center text-base font-medium text-[var(--brand)] underline">การจองของฉัน</Link>
       </nav>
-      <EventFlow key={event.id} slug={slug} timeZone={shop.timezone} event={event} cancelHours={shop.cancel_before_hours} saved={saved} />
+      <EventFlow key={event.id} slug={slug} timeZone={shop.timezone} event={event} booking={bookingWindow(event, shop.timezone, new Date().getTime())} cancelHours={shop.cancel_before_hours} saved={saved} />
     </main>
   );
 }

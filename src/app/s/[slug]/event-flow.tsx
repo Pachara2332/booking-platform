@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { BottomBar, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
 import type { SavedContact } from "@/lib/customer";
 import type { PublicEvent, PublicZone } from "@/lib/shop-public";
-import { maxParty, payWord, unit, Venue, when } from "./event-shared";
+import { maxParty, payWord, unit, Venue, when, type BookingWindow } from "./event-shared";
 import { formatBaht } from "@/lib/money";
 import { reserveTable } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
@@ -17,7 +17,7 @@ import { EventTicket } from "./event-ticket";
 type Step = "zone" | "party" | "contact";
 const STEPS: [Step, string][] = [["zone", "เลือกโซน"], ["party", "จำนวนคน"], ["contact", "ข้อมูลติดต่อ"]];
 
-export function EventFlow({ slug, timeZone, event: selected, cancelHours, saved }: { slug: string; timeZone: string; event: PublicEvent; cancelHours: number; saved: SavedContact | null }) {
+export function EventFlow({ slug, timeZone, event: selected, booking: bookingWindow, cancelHours, saved }: { slug: string; timeZone: string; event: PublicEvent; booking: BookingWindow; cancelHours: number; saved: SavedContact | null }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("zone");
   const [zoneId, setZoneId] = useState<string | null>(null);
@@ -110,9 +110,10 @@ export function EventFlow({ slug, timeZone, event: selected, cancelHours, saved 
               )}
             </div>
           </div>
+          {bookingWindow.label && <p className={`rounded-xl p-3 text-base ${bookingWindow.open ? "bg-zinc-100 text-zinc-700" : "bg-amber-50 font-semibold text-amber-900"}`}>{bookingWindow.label}</p>}
           <h2 className="text-xl font-bold">เลือกโซน</h2>
           {selected.zones.map((z) => (
-            <button key={z.id} type="button" disabled={z.left === 0} onClick={() => pickZone(z)} className="flex min-h-16 items-center gap-3 rounded-2xl border-2 border-transparent bg-white p-4 text-left shadow-sm disabled:opacity-50 aria-pressed:border-[var(--brand)]" aria-pressed={z.id === zoneId}>
+            <button key={z.id} type="button" disabled={z.left === 0 || !bookingWindow.open} onClick={() => pickZone(z)} className="flex min-h-16 items-center gap-3 rounded-2xl border-2 border-transparent bg-white p-4 text-left shadow-sm disabled:opacity-50 aria-pressed:border-[var(--brand)]" aria-pressed={z.id === zoneId}>
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="text-base font-bold">{z.name}</span>
                 <span className="text-sm text-zinc-600">{z.left ? `เหลือ ${z.left} ${unit(z.kind)}` : "เต็มแล้ว"} · {z.kind === "ticket" ? `สูงสุด ${z.max_party_size} ที่/การจอง` : `นั่งได้ ${z.max_party_size} คน/โต๊ะ`}</span>
@@ -156,6 +157,7 @@ export function EventFlow({ slug, timeZone, event: selected, cancelHours, saved 
           <button type="button" className="min-h-12 rounded-xl border border-zinc-300 bg-white px-4 font-semibold" onClick={() => go(STEPS[index - 1][0])}>ย้อนกลับ</button>
         )}
         <div className="min-w-0 flex-1 truncate text-base text-zinc-500">{zone ? `${zone.name} · ${partySize} คน` : selected.title}</div>
+        {step === "zone" && zone && <PrimaryButton onClick={() => go("party")}>ต่อไป</PrimaryButton>}
         {step === "party" && <PrimaryButton onClick={() => go("contact")}>ต่อไป</PrimaryButton>}
         {step === "contact" && <PrimaryButton disabled={pending} onClick={submit}>{pending ? "กำลังจอง…" : total ? `จองและชำระ ${formatBaht(total)}` : `จอง${unit(zone?.kind ?? "table")}`}</PrimaryButton>}
       </BottomBar>

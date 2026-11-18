@@ -2,6 +2,10 @@ export function customerErrorMessage(error: { code?: string } | null | undefined
   switch (error?.code) {
     case "23P01":
       return "ช่วงเวลานี้เพิ่งมีคนจองไป เลือกเวลาอื่นได้เลย";
+    case "P0018":
+      return "งานนี้ยังไม่เปิดให้จอง";
+    case "P0019":
+      return "งานนี้ปิดรับจองแล้ว";
     case "P0002":
       return "เวลานี้ผ่านไปแล้วหรือกระชั้นเกินไป";
     case "P0003":
