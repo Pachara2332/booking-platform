@@ -11,12 +11,12 @@ export function messengerCardKind(payload: string | null, text: string | null): 
 export function buildMessengerShopCard(kind: "services" | "contact", shop: ShopCardShop, items: ShopCardItem[], hours: ShopCardHours[], shopUrl: string) {
   const lines = [shop.name, ""];
   if (kind === "services") {
-    lines.push(shop.type === "food" ? "เมนูร้าน" : "บริการของร้าน");
+    lines.push(shop.type === "food" ? "เมนูร้าน" : shop.type === "event" ? "งานที่จะมาถึง" : "บริการของร้าน");
     const price = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
-    for (const item of items.slice(0, 8)) lines.push(`• ${item.name} ฿${price.format(item.price_satang / 100)}${item.duration_min ? ` · ${item.duration_min} นาที` : ""}`);
+    for (const item of items.slice(0, 8)) lines.push(item.detail ? `• ${item.name} · ${item.detail}` : `• ${item.name} ฿${price.format(item.price_satang / 100)}${item.duration_min ? ` · ${item.duration_min} นาที` : ""}`);
     if (!items.length) lines.push("ยังไม่มีรายการที่เปิดให้บริการ");
     const days = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
-    lines.push("", "เวลาเปิด", days.map((day, index) => {
+    if (shop.type !== "event") lines.push("", "เวลาเปิด", days.map((day, index) => {
       const hour = hours.find((item) => item.weekday === index);
       return `${day} ${!hour ? "หยุด" : hour.is_24_hours ? "24 ชม." : `${hour.opens.slice(0, 5)}–${hour.closes.slice(0, 5)}`}`;
     }).join(" · "));

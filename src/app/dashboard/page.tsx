@@ -18,7 +18,7 @@ export default async function DashboardIndex() {
       <h1 className="text-2xl font-bold">เลือกร้าน</h1>
       {(shops ?? []).map((s) => (
         <Link key={s.slug} href={`/dashboard/${s.slug}`} className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4 font-semibold shadow-sm hover:border-brand">
-          <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={s.type === "food" ? "utensils" : "scissors"} /></span>
+          <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={s.type === "food" ? "utensils" : s.type === "event" ? "calendar" : "scissors"} /></span>
           {s.name}
         </Link>
       ))}

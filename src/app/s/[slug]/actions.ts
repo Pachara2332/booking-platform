@@ -9,7 +9,8 @@ import { findCustomer, GUEST_COOKIE, rememberContactCookie, upsertCustomer } fro
 import { customerErrorMessage } from "@/lib/customer-errors";
 import { addDays, bookableDates, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
-import { bookSchema, fieldErrors, orderSchema, type FieldErrors } from "@/lib/validation";
+import { isAppointmentShop } from "@/lib/shop-access";
+import { bookSchema, fieldErrors, orderSchema, reserveTableSchema, type FieldErrors } from "@/lib/validation";
 import { readReferencePhoto } from "@/lib/booking/reference-photo";
 
 export type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string; errors?: FieldErrors };
@@ -21,10 +22,10 @@ const bookingInputSchema = bookSchema.extend({
   customerRequest: z.string().trim().max(500).default(""),
 });
 
-async function shopOf(slug: string, kind: "booking" | "food") {
+async function shopOf(slug: string, kind: "booking" | "food" | "event") {
   const shop = await getPublicShop(slug);
   if (!shop) return null;
-  if (kind === "food" ? shop.type !== "food" : shop.type === "food") return null;
+  if (kind === "booking" ? !isAppointmentShop(shop.type) : shop.type !== kind) return null;
   return shop;
 }
 
@@ -273,5 +274,39 @@ export async function cancelOrder(slug: string, orderId: string): Promise<Result
   const { error } = await supabaseAdmin().rpc("cancel_order", { p_order: orderId, p_customer: customer.id });
   if (error) return { ok: false, message: customerErrorMessage(error) };
   revalidatePath(`/s/${slug}/me`);
+  return { ok: true, data: undefined };
+}
+
+export async function reserveTable(slug: string, input: unknown): Promise<Result<{ id: string; status: string }>> {
+  const shop = await shopOf(slug, "event");
+  if (!shop) return { ok: false, message: "ไม่พบร้าน" };
+  const fields: Record<string, unknown> = typeof input === "object" && input ? { ...input } : {};
+  const parsed = reserveTableSchema.safeParse(fields.useSavedPhone === true ? { ...fields, phone: await savedPhone(shop.id) } : fields);
+  if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
+  if (!(await allow("book"))) return { ok: false, message: RATE_LIMITED };
+  const d = parsed.data;
+  const customerId = await upsertCustomer(shop.id, d.name, d.phone);
+  if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
+  const { data, error } = await supabaseAdmin()
+    .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize })
+    .single<{ id: string; status: string }>();
+  if (error || !data) return { ok: false, message: customerErrorMessage(error) };
+  await rememberContact(shop.id, fields.rememberContact === true);
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/me`);
+  revalidatePath(`/dashboard/${slug}/events`);
+  return { ok: true, data: { id: data.id, status: data.status } };
+}
+
+export async function cancelReservation(slug: string, reservationId: string): Promise<Result> {
+  const shop = await shopOf(slug, "event");
+  const customer = shop && (await findCustomer(shop.id));
+  if (!shop || !customer || !uuid.safeParse(reservationId).success) return { ok: false, message: "ไม่พบรายการ" };
+  if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED };
+  const { error } = await supabaseAdmin().rpc("cancel_event_reservation", { p_reservation: reservationId, p_customer: customer.id });
+  if (error) return { ok: false, message: customerErrorMessage(error) };
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/me`);
+  revalidatePath(`/dashboard/${slug}/events`);
   return { ok: true, data: undefined };
 }

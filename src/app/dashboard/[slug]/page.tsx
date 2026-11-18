@@ -21,6 +21,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const search = await props.searchParams;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (shop.type === "food") redirect(`/dashboard/${slug}/kitchen`);
+  if (shop.type === "event") redirect(`/dashboard/${slug}/events`);
   if (!canManageShop(role)) redirect(`/dashboard/${slug}/${role === "kitchen" ? "settings" : "bookings"}`);
   const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
     supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),

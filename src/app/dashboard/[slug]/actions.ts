@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
-import { canManageShop } from "@/lib/shop-access";
+import { canManageShop, isAppointmentShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import {
   fieldErrors,
@@ -227,8 +227,8 @@ export async function updateOpeningHours(_: ActionState, formData: FormData): Pr
     for (const issue of parsed.error.issues) errors[`day-${String(issue.path[0])}`] = issue.message;
     return { errors };
   }
-  if (access.shop.type !== "food" && parsed.data.some((d) => d.open && (d.allDay || d.closes < d.opens))) {
-    return { message: "เวลาเปิดข้ามคืนรองรับเฉพาะร้านอาหารในขณะนี้" };
+  if (isAppointmentShop(access.shop.type) && parsed.data.some((d) => d.open && (d.allDay || d.closes < d.opens))) {
+    return { message: "เวลาเปิดข้ามคืนรองรับเฉพาะร้านอาหารและร้านจองโต๊ะในขณะนี้" };
   }
   const open = parsed.data.filter((d) => d.open).map(({ weekday, opens, closes, allDay }) => ({ weekday, opens, closes, is_24_hours: allDay }));
   const { error } = await access.supabase.rpc("set_opening_hours", { p_shop: access.shop.id, p_days: open });
@@ -267,7 +267,7 @@ export async function saveStaff(_: ActionState, formData: FormData): Promise<Act
 export async function saveOwnerBarberServices(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;
-  if (access.shop.type === "food") return { message: "ร้านอาหารไม่สามารถสร้างโปรไฟล์ช่างได้" };
+  if (!isAppointmentShop(access.shop.type)) return { message: "ร้านประเภทนี้ไม่สามารถสร้างโปรไฟล์ช่างได้" };
   const staffId = idSchema.safeParse(formData.get("staffId") ?? undefined);
   if (!staffId.success) return { message: "ข้อมูลโปรไฟล์ไม่ถูกต้อง" };
   if (!staffId.data) {

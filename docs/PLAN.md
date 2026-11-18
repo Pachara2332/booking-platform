@@ -1,6 +1,6 @@
 # Booking Platform — แผนระบบจริง (ร่างให้ตรวจ)
 
-SaaS หลายร้านในระบบเดียว รองรับ 3 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า
+SaaS หลายร้านในระบบเดียว รองรับ 4 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า, จองโต๊ะร่วมงานอีเวนต์ (เช่น ร้านจัดงานดูบอล)
 ต่อยอดจาก use case ในเดโม (concept-demo-site)
 
 > สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding, rate-limit hardening และ LINE inbox merge แล้ว · verified phone continuity และ UX/pilot hardening กำลังทำ
@@ -46,7 +46,7 @@ SaaS หลายร้านในระบบเดียว รองรั�
 
 | ตาราง | ฟิลด์สำคัญ |
 |---|---|
-| shops | slug, type (salon/barber/food), name, theme, timezone, opening_hours, promptpay_id, line_channel (เก็บ token ใน Vault), deposit_rule |
+| shops | slug, type (salon/barber/food/event), name, theme, timezone, opening_hours, promptpay_id, line_channel (เก็บ token ใน Vault), deposit_rule |
 | shop_members | shop_id, user_id, role (owner/staff/kitchen) |
 | staff | shop_id, name, title, active |
 | services | shop_id, name, duration_min, price_satang, deposit_satang |
@@ -60,13 +60,17 @@ SaaS หลายร้านในระบบเดียว รองรั�
 | pickup_slots | shop_id, interval_min, capacity |
 | orders | shop_id, customer_id, queue_no, pickup_at, status, notes[], pay_method, total_satang |
 | order_items | order_id, menu_item_id, qty, unit_price_satang (snapshot ราคา ณ ตอนสั่ง) |
-| payments | shop_id, ref (booking/order), amount_satang, status, slip_path, slip_trans_ref (UNIQUE กันสลิปซ้ำ), provider_response, verified_at |
+| events | shop_id, title, description, starts_at, doors_open_at, venue_name, venue_address, venue_map_url (งานแต่ละงานจัดคนละที่ได้ เช่น ร้านเหล้า โรงเรียน), poster_path (bucket `event-posters`), active |
+| event_zones | shop_id, event_id, name, table_count, max_party_size, deposit_satang (0 = จองฟรี) |
+| event_reservations | shop_id, event_id, zone_id, customer_id, party_size, table_label (ร้านกำหนด), deposit_satang, hold_expires_at, status (1 รายการ = 1 โต๊ะ, ลูกค้า 1 คนจองได้ 1 โต๊ะต่องาน) |
+| payments | shop_id, ref (booking/order/event_reservation), amount_satang, status, slip_path, slip_trans_ref (UNIQUE กันสลิปซ้ำ), provider_response, verified_at |
 | notifications_outbox | shop_id, to, template, payload, status, attempts, next_attempt_at |
 | audit_log | shop_id, actor, action, entity, before/after |
 
 สถานะ:
 - booking: `pending_payment → confirmed → arrived → completed` / `no_show` / `cancelled`
 - order: `pending_payment → wait → cooking → ready → picked` / `cancelled`
+- event reservation: `pending_payment → confirmed → arrived` / `no_show` / `cancelled` (โซนที่มีมัดจำเริ่มที่ `pending_payment` และหมดเวลาตาม `hold_minutes`; ยกเลิกแล้วเปิดกลับไม่ได้; ยกเลิกหลังจ่ายมัดจำขึ้นรอคืนเงิน)
 - payment: `pending → verified / rejected`, `refund_pending → refunded` (คืนเงินร้านทำเอง ระบบแค่บันทึก)
 
 ## 4. Flow หลัก

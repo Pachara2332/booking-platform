@@ -5,7 +5,7 @@ import { customerIdentity, findCustomer } from "@/lib/customer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getPublicShop, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
-import { MyBookings, MyOrders } from "./lists";
+import { MyBookings, MyOrders, MyReservations } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
 import { DeleteCustomerAccount } from "./delete-account";
@@ -15,6 +15,18 @@ async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
   const now = Date.now();
   const since = new Date(now - 1000 * 60 * 60 * 24).toISOString();
+  if (shop.type === "event") {
+    const { data } = await db
+      .from("event_reservations")
+      .select("id, party_size, status, table_label, deposit_satang, events(title, starts_at, doors_open_at, venue_name), event_zones(name)")
+      .eq("customer_id", customerId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null }; event_zones: { name: string } }[])
+      .filter((r) => new Date(r.events.starts_at).getTime() >= now - 86_400_000)
+      .map((r) => ({ ...r, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
+    return { orders: [], bookings: [], reservations };
+  }
   if (shop.type === "food") {
     const { data } = await db
       .from("orders")
@@ -22,7 +34,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
       .eq("customer_id", customerId)
       .gte("pickup_at", since)
       .order("pickup_at", { ascending: false });
-    return { orders: data ?? [], bookings: [] };
+    return { orders: data ?? [], bookings: [], reservations: [] };
   }
   const { data } = await db
     .from("bookings")
@@ -42,7 +54,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
     reported_trans_ref: balances.get(b.id)?.reported_trans_ref ?? null,
     changeable: ["pending_payment", "confirmed"].includes(b.status) && new Date(b.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000,
   }));
-  return { orders: [], bookings };
+  return { orders: [], bookings, reservations: [] };
 }
 
 export default async function MePage(props: PageProps<"/s/[slug]/me">) {
@@ -51,17 +63,20 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
   const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
-  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [] };
+  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [] };
   let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">ยังไม่มีรายการนัดหรือออเดอร์ล่าสุด</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
+  if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;
 
   return (
     <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}</h1>
+        <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}</h1>
         {shop.type === "food" ? (
           <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">สั่งเพิ่ม</Link>
+        ) : shop.type === "event" ? (
+          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</Link>
         ) : (
           <a href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</a>
         )}

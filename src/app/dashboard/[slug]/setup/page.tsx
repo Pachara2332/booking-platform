@@ -3,14 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { getShopSetupReadiness } from "@/lib/shop-setup";
 import { Icon } from "@/components/icons";
-import { canAccessShopSetup } from "@/lib/shop-access";
+import { canAccessShopSetup, isAppointmentShop } from "@/lib/shop-access";
 import { OwnerOnly } from "../owner-only";
 import { ShareBookingLink } from "./share-booking-link";
 
 export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/setup">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (shop.type === "food") notFound();
+  if (!isAppointmentShop(shop.type)) notFound();
   if (!canAccessShopSetup(role)) return <OwnerOnly />;
 
   const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([

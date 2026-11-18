@@ -14,6 +14,14 @@ describe("LINE shop cards", () => {
     expect(json).toContain("maps.apple.com");
   });
 
+  it("lists upcoming events with their date instead of a price for event shops", () => {
+    const json = JSON.stringify(buildShopCard("services", { ...shop, type: "event" }, [{ name: "แมตช์แดงเดือด", price_satang: 0, detail: "อา. 22 พ.ย. 23:30" }], [], "https://example.com/s/match"));
+    expect(json).toContain("งานที่จะมาถึง");
+    expect(json).toContain("แมตช์แดงเดือด · อา. 22 พ.ย. 23:30");
+    expect(json).not.toContain("฿0");
+    expect(json).not.toContain("เวลาเปิด");
+  });
+
   it("shows contact details and omits map links when location is absent", () => {
     const card = buildShopCard("contact", { ...shop, latitude: null, longitude: null }, [], [], "https://example.com/s/tle-barber");
     const json = JSON.stringify(card);

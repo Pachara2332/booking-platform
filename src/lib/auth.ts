@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { resolveShopAccessRole, type ShopAccessRole, type ShopMemberRole } from "@/lib/shop-access";
 
 export type Role = ShopMemberRole;
-export type ShopType = "salon" | "barber" | "food";
+export type ShopType = "salon" | "barber" | "food" | "event";
 export type Shop = {
   id: string;
   slug: string;

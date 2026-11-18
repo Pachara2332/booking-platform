@@ -50,6 +50,7 @@ export async function confirmSlipReview(slug: string, paymentId: string, amount:
   if (error) return { ok: false, message: dbErrorMessage(error) };
   revalidatePath(`/dashboard/${slug}/payments`);
   revalidatePath(`/dashboard/${slug}`);
+  revalidatePath(`/dashboard/${slug}/events`);
   return { ok: true };
 }
 

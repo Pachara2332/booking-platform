@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { savedContactFor } from "@/lib/customer";
-import { bookableDates, getBookingCatalog, getFoodCatalog, getHours, getPublicShop, localDate, type PublicShop } from "@/lib/shop-public";
+import { bookableDates, getBookingCatalog, getEventCatalog, getFoodCatalog, getHours, getPublicShop, localDate, type PublicShop } from "@/lib/shop-public";
 import { BRAND } from "@/lib/format";
 import { getShopHoursDisplay } from "@/lib/shop-hours-display";
 import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
+import { EventFlow } from "./event-flow";
 
 export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   const { slug } = await props.params;
@@ -18,7 +19,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   const bannerUrl = shop.banner_path ? supabaseAdmin().storage.from("shop-banners").getPublicUrl(shop.banner_path).data.publicUrl : null;
   const today = localDate(new Date(), shop.timezone);
   let hoursDisplay = null;
-  if (shop.type !== "food") {
+  if (shop.type !== "food" && shop.type !== "event") {
     const { hours, closed } = await getHours(shop.id, today);
     hoursDisplay = getShopHoursDisplay(hours, closed, today);
   }
@@ -31,11 +32,11 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
           {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-bold">{shop.name}</h1>
-            <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : "จองคิวออนไลน์"}</p>
+            <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : shop.type === "event" ? "จองโต๊ะร่วมงาน" : "จองคิวออนไลน์"}</p>
             {shop.address && <p className="line-clamp-2 text-sm text-zinc-600">{shop.address}</p>}
           </div>
           <Link href={`/s/${slug}/me`} className="text-base font-medium text-[var(--brand)] underline">
-            {shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}
+            {shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}
           </Link>
         </div>
         {hoursDisplay && <details className="border-t border-zinc-100 pt-3 text-base">
@@ -52,7 +53,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
           {shop.address && <a className="flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--brand)] px-3 font-semibold text-[var(--brand)]" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`} target="_blank" rel="noreferrer" aria-label={`เปิดแผนที่ ${shop.address}`}>เปิดแผนที่</a>}
         </div>}
       </header>
-      {shop.type === "food" ? <FoodSection shop={shop} /> : <BookingSection shop={shop} />}
+      {shop.type === "food" ? <FoodSection shop={shop} /> : shop.type === "event" ? <EventSection shop={shop} /> : <BookingSection shop={shop} />}
     </main>
   );
 }
@@ -65,6 +66,11 @@ async function BookingSection({ shop }: { shop: PublicShop }) {
 async function FoodSection({ shop }: { shop: PublicShop }) {
   const [{ menu, slots }, saved] = await Promise.all([getFoodCatalog(shop), savedContactFor(shop.id)]);
   return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} saved={saved} />;
+}
+
+async function EventSection({ shop }: { shop: PublicShop }) {
+  const [events, saved] = await Promise.all([getEventCatalog(shop), savedContactFor(shop.id)]);
+  return <EventFlow slug={shop.slug} timeZone={shop.timezone} events={events} cancelHours={shop.cancel_before_hours} saved={saved} />;
 }
 
 export const instant = false;
