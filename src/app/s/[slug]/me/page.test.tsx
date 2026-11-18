@@ -8,6 +8,7 @@ vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.Re
 vi.mock("@/lib/customer", () => ({ findCustomer: async () => null, customerIdentity: async () => state.identity }));
 vi.mock("../forget-device", () => ({ ForgetDeviceButton: ({ label }: { label: string }) => createElement("button", null, label) }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: vi.fn() }));
+vi.mock("@/lib/event-ticket", () => ({ ticketQrDataUrl: async () => "data:image/png;base64," }));
 vi.mock("@/lib/shop-public", () => ({ getPublicShop: async () => ({ id: "shop-1", type: state.type }) }));
 vi.mock("./lists", () => ({ MyBookings: () => null, MyOrders: () => null }));
 vi.mock("./phone-membership", () => ({ PhoneMembership: () => null }));

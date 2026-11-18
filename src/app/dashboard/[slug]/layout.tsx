@@ -43,6 +43,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
       : shop.type === "event"
       ? [
           { href: `${base}/events`, label: "งานและการจองโต๊ะ", icon: "calendar", group: daily },
+          { href: `${base}/check-in`, label: "เช็คอินหน้างาน", icon: "shield", group: daily },
           { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
