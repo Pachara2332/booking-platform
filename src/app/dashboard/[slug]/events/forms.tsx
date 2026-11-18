@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; bookingOpens: string; bookingCloses: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
 export type ZoneKind = "table" | "ticket";
@@ -205,6 +205,60 @@ export function CancelEventForm({ slug, eventId, summary }: { slug: string; even
       <div className="flex flex-wrap items-center gap-3">
         <button className="min-h-11 rounded-xl bg-red-600 px-4 text-base font-semibold text-white">ยกเลิกงาน</button>
         <FormMessage state={state} />
+      </div>
+    </form>
+  );
+}
+
+export type WalkInZone = { id: string; name: string; kind: ZoneKind; maxPartySize: number; left: number };
+
+export function WalkInForm({ slug, eventId, zones }: { slug: string; eventId: string; zones: WalkInZone[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; text: string }>();
+  const open = zones.filter((z) => z.left > 0);
+  const [zoneId, setZoneId] = useState(open[0]?.id ?? "");
+  const [partySize, setPartySize] = useState(2);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const zone = open.find((z) => z.id === zoneId);
+  const max = zone ? (zone.kind === "ticket" ? Math.min(zone.maxPartySize, zone.left) : zone.maxPartySize) : 1;
+  if (!open.length) return <p className="text-base text-zinc-500">ทุกโซนเต็มแล้ว รับ walk-in ไม่ได้</p>;
+  return (
+    <form
+      className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await addEventWalkIn(slug, { eventId, zoneId, partySize: Math.min(partySize, max), name, phone });
+          setMessage(r.ok ? { ok: true, text: `เพิ่ม ${name} ${Math.min(partySize, max)} คน และเช็คอินแล้ว` } : { ok: false, text: r.message });
+          if (r.ok) {
+            setName("");
+            setPhone("");
+          }
+          router.refresh();
+        });
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="ชื่อ" name={`walkin-name-${eventId}`}>
+          <input id={`walkin-name-${eventId}`} value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="เบอร์โทร (ไม่บังคับ)" name={`walkin-phone-${eventId}`}>
+          <input id={`walkin-phone-${eventId}`} value={phone} type="tel" inputMode="tel" maxLength={20} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="โซน" name={`walkin-zone-${eventId}`}>
+          <Select id={`walkin-zone-${eventId}`} value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
+            {open.map((z) => <option key={z.id} value={z.id}>{z.name} · เหลือ {z.left} {z.kind === "ticket" ? "ที่นั่ง" : "โต๊ะ"}</option>)}
+          </Select>
+        </Field>
+        <Field label="จำนวนคน" name={`walkin-party-${eventId}`} hint={`สูงสุด ${max} คน`}>
+          <input id={`walkin-party-${eventId}`} type="number" inputMode="numeric" min={1} max={max} value={Math.min(partySize, max)} onChange={(e) => setPartySize(Math.max(1, Number(e.target.value) || 1))} className={inputClass} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pending || !name.trim()} className="min-h-12 rounded-xl bg-brand px-5 font-semibold text-white disabled:opacity-50">{pending ? "กำลังเพิ่ม…" : "เพิ่มและเช็คอิน"}</button>
+        {message && <p role={message.ok ? "status" : "alert"} className={`text-base ${message.ok ? "text-green-700" : "text-red-700"}`}>{message.text}</p>}
       </div>
     </form>
   );

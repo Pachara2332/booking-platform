@@ -24,7 +24,7 @@ vi.mock("@/lib/shop-public", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, checkInReservation, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 const SHOP = { id: "s1", slug: "match-day", type: "event", timezone: "Asia/Bangkok", deposits_enabled: false };
 const ID = "6f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -189,5 +189,39 @@ describe("reservation updates", () => {
     expect(await setReservationTable("match-day", ID, "x".repeat(21))).toMatchObject({ ok: false });
     state.getShopAccess.mockResolvedValue(access("kitchen"));
     expect(await setReservationStatus("match-day", ID, "arrived")).toMatchObject({ ok: false });
+  });
+});
+
+describe("door operations", () => {
+  const ZONE = "7f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
+
+  it("checks in part of a party through the RPC and explains overfull check-ins", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: null });
+    expect(await checkInReservation("match-day", ID, 3)).toEqual({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("check_in_event_reservation", { p_reservation: ID, p_people: 3 });
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0020" } });
+    expect(await checkInReservation("match-day", ID, 3)).toMatchObject({ ok: false, message: expect.stringContaining("เกิน") });
+    state.rpc.mockReset();
+    for (const people of [0, 1.5, 51]) expect((await checkInReservation("match-day", ID, people)).ok).toBe(false);
+    state.getShopAccess.mockResolvedValue(access("kitchen"));
+    expect((await checkInReservation("match-day", ID, 1)).ok).toBe(false);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("adds a walk-in with a normalized phone and maps zone full", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: null });
+    expect(await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: "4", name: " ต้น ", phone: "081-234-5678" })).toEqual({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("create_event_walk_in", { p_shop: "s1", p_event: ID, p_zone: ZONE, p_party_size: 4, p_name: "ต้น", p_phone: "+66812345678" });
+    await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: 2, name: "เอ", phone: "" });
+    expect(state.rpc).toHaveBeenLastCalledWith("create_event_walk_in", expect.objectContaining({ p_phone: null }));
+    state.rpc.mockResolvedValue({ data: null, error: { code: "P0017" } });
+    expect(await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: 2, name: "เอ" })).toEqual({ ok: false, message: "โซนนี้เต็มแล้ว" });
+  });
+
+  it("rejects bad walk-in input before calling the database", async () => {
+    expect((await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: 2, name: "  " })).ok).toBe(false);
+    expect((await addEventWalkIn("match-day", { eventId: ID, zoneId: ZONE, partySize: 2, name: "เอ", phone: "12" })).ok).toBe(false);
+    expect((await addEventWalkIn("match-day", { eventId: "x", zoneId: ZONE, partySize: 2, name: "เอ" })).ok).toBe(false);
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 });
