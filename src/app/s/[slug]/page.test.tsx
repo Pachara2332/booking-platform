@@ -16,7 +16,10 @@ vi.mock("@/lib/shop-public", () => ({
   getHours: async () => ({ hours: [], closed: new Set() }),
   getBookingCatalog: async () => ({ services: [], staff: [] }),
   getFoodCatalog: async () => ({ menu: [], slots: [] }),
-  getEventCatalog: async () => [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", left: 3 }] }],
+  getEventCatalog: async () => [
+    { id: "e1", title: "แมตช์แดงเดือด", starts_at: "2026-11-22T16:30:00Z", doors_open_at: null, venue_name: "NINETY 9 GARDEN", venue_address: null, poster_url: null, zones: [{ id: "z1", name: "ทั่วไป", kind: "table", left: 3 }] },
+    { id: "e2", title: "งานเต็ม", starts_at: "2026-12-20T10:00:00Z", doors_open_at: null, venue_name: null, venue_address: null, poster_url: null, zones: [{ id: "z2", name: "บัตร", kind: "ticket", left: 0 }] },
+  ],
   bookableDates: async () => [],
 }));
 vi.mock("@/lib/shop-hours-display", () => ({
@@ -77,14 +80,17 @@ describe("customer shop header", () => {
     expect(state.flowProps.at(-1)?.saved).toEqual(state.saved);
   });
 
-  it("shows upcoming events and the saved contact for event shops", async () => {
+  it("lists events only and links each open event to its own booking page", async () => {
     state.shop = { ...state.shop, type: "event", cancel_before_hours: 2 };
-    state.saved = { name: "May", phoneMasked: "••• ••• 4187", phoneVerified: true, canForget: false };
     const out = await render();
     expect(out).toContain("จองโต๊ะร่วมงาน");
     expect(out).toContain("การจองของฉัน");
-    expect(state.flowProps.at(-1)).toMatchObject({ events: [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", left: 3 }] }], cancelHours: 2, saved: state.saved });
+    expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e1"[^>]*>[\s\S]*แมตช์แดงเดือด[\s\S]*NINETY 9 GARDEN[\s\S]*เหลือ 3 โต๊ะ/);
+    expect(out).toContain("งานเต็ม");
+    expect(out).not.toContain('href="/s/mali/e/e2"');
+    expect(state.flowProps).toEqual([]);
   });
+
 
   it("passes no saved contact when the customer has not opted in", async () => {
     await render();

@@ -6,58 +6,20 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BottomBar, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
 import type { SavedContact } from "@/lib/customer";
-import type { PublicEvent, PublicZone, ZoneKind } from "@/lib/shop-public";
-import { formatDate, formatTime } from "@/lib/format";
+import type { PublicEvent, PublicZone } from "@/lib/shop-public";
+import { maxParty, payWord, unit, Venue, when } from "./event-shared";
 import { formatBaht } from "@/lib/money";
 import { reserveTable } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 import { EventTicket } from "./event-ticket";
 
-function when(e: PublicEvent, timeZone: string) {
-  return `${formatDate(e.starts_at, timeZone)} · เริ่ม ${formatTime(e.starts_at, timeZone)} น.${e.doors_open_at ? ` · ประตูเปิด ${formatTime(e.doors_open_at, timeZone)} น.` : ""}`;
-}
+type Step = "zone" | "party" | "contact";
+const STEPS: [Step, string][] = [["zone", "เลือกโซน"], ["party", "จำนวนคน"], ["contact", "ข้อมูลติดต่อ"]];
 
-const unit = (kind: ZoneKind) => (kind === "ticket" ? "ที่นั่ง" : "โต๊ะ");
-const payWord = (kind: ZoneKind) => (kind === "ticket" ? "ค่าบัตร" : "มัดจำ");
-const maxParty = (z: PublicZone) => (z.kind === "ticket" ? Math.max(Math.min(z.max_party_size, z.left), 1) : z.max_party_size);
-
-function leftLabel(zones: PublicZone[]) {
-  const sum = (kind: ZoneKind) => zones.filter((z) => z.kind === kind).reduce((n, z) => n + z.left, 0);
-  const parts = (["table", "ticket"] as const).map((kind) => [kind, sum(kind)] as const).filter(([, n]) => n > 0);
-  return parts.length ? `เหลือ ${parts.map(([kind, n]) => `${n} ${unit(kind)}`).join(" · ")}` : "เต็มแล้ว";
-}
-
-function mapUrl(e: PublicEvent) {
-  if (e.venue_map_url) return e.venue_map_url;
-  const query = [e.venue_name, e.venue_address].filter(Boolean).join(" ");
-  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
-}
-
-function Venue({ event }: { event: PublicEvent }) {
-  const url = mapUrl(event);
-  if (!event.venue_name && !event.venue_address) return null;
-  return (
-    <span className="grid gap-1 text-base">
-      <span>สถานที่: {event.venue_name ?? event.venue_address}</span>
-      {event.venue_name && event.venue_address && <span className="text-sm text-zinc-600">{event.venue_address}</span>}
-      {url && <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-fit items-center font-semibold text-[var(--brand)] underline">เปิดแผนที่</a>}
-    </span>
-  );
-}
-
-type Step = "event" | "zone" | "party" | "contact";
-const STEPS: [Step, string][] = [["event", "เลือกงาน"], ["zone", "เลือกโซน"], ["party", "จำนวนคน"], ["contact", "ข้อมูลติดต่อ"]];
-
-function openEvents(events: PublicEvent[]) {
-  return events.filter((e) => e.zones.some((z) => z.left > 0));
-}
-
-export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug: string; timeZone: string; events: PublicEvent[]; cancelHours: number; saved: SavedContact | null }) {
+export function EventFlow({ slug, timeZone, event: selected, cancelHours, saved }: { slug: string; timeZone: string; event: PublicEvent; cancelHours: number; saved: SavedContact | null }) {
   const router = useRouter();
-  const only = openEvents(events).length === 1 ? openEvents(events)[0] : null;
-  const [step, setStep] = useState<Step>(only ? "zone" : "event");
-  const [eventId, setEventId] = useState<string | null>(only?.id ?? null);
+  const [step, setStep] = useState<Step>("zone");
   const [zoneId, setZoneId] = useState<string | null>(null);
   const [partySize, setPartySize] = useState(2);
   const [contact, setContact] = useState(() => emptyContact(saved));
@@ -65,8 +27,7 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
   const [reserved, setReserved] = useState<{ id: string; status: string; ticketCode: string; qr: string | null; event: PublicEvent; zone: PublicZone }>();
-  const selected = events.find((e) => e.id === eventId);
-  const zone = selected?.zones.find((z) => z.id === zoneId);
+  const zone = selected.zones.find((z) => z.id === zoneId);
   const index = STEPS.findIndex(([key]) => key === step);
   const total = zone ? (zone.kind === "ticket" ? zone.deposit_satang * partySize : zone.deposit_satang) : 0;
 
@@ -83,7 +44,7 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
   }
 
   function submit() {
-    if (!selected || !zone) return;
+    if (!zone) return;
     setMessage(undefined);
     start(async () => {
       const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
@@ -119,11 +80,11 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
     );
   }
 
-  if (events.length === 0) return <p className="rounded-2xl bg-white p-4 text-base text-zinc-500 shadow-sm">ยังไม่มีงานที่เปิดให้จอง</p>;
+  if (selected.zones.every((z) => z.left === 0)) return <p className="rounded-2xl bg-white p-4 text-base text-zinc-500 shadow-sm">งานนี้เต็มแล้ว</p>;
 
   return (
     <section className="grid gap-5">
-      <ol className="grid grid-cols-4 gap-2" aria-label="ขั้นตอนการจอง">
+      <ol className="grid grid-cols-3 gap-2" aria-label="ขั้นตอนการจอง">
         {STEPS.map(([key, label], i) => (
           <li key={key} aria-current={i === index ? "step" : undefined} className="grid gap-1">
             <span className={`h-1.5 rounded-full ${i <= index ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
@@ -133,27 +94,7 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
       </ol>
       {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
 
-      {step === "event" && (
-        <div className="grid gap-3">
-          <h2 className="text-xl font-bold">จะไปงานไหน</h2>
-          {events.map((e) => {
-            const left = e.zones.reduce((n, z) => n + z.left, 0);
-            return (
-              <button key={e.id} type="button" disabled={left === 0} onClick={() => { setEventId(e.id); setZoneId(null); go("zone"); }} className="grid overflow-hidden rounded-2xl bg-white text-left shadow-sm disabled:opacity-50">
-                {e.poster_url && <Image src={e.poster_url} alt={`โปสเตอร์ ${e.title}`} width={640} height={800} unoptimized className="h-auto w-full bg-zinc-100 object-contain" />}
-                <span className="grid gap-1 p-4">
-                  <span className="text-lg font-bold">{e.title}</span>
-                  <span className="text-base">{when(e, timeZone)}</span>
-                  {(e.venue_name || e.venue_address) && <span className="text-base text-zinc-600">{e.venue_name ?? e.venue_address}</span>}
-                  <span className={`text-sm font-semibold ${left ? "text-[var(--brand)]" : "text-zinc-500"}`}>{leftLabel(e.zones)}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {step === "zone" && selected && (
+      {step === "zone" && (
         <div className="grid gap-3">
           <div className="grid overflow-hidden rounded-2xl bg-white shadow-sm">
             {selected.poster_url && <Image src={selected.poster_url} alt={`โปสเตอร์ ${selected.title}`} width={640} height={800} unoptimized className="h-auto max-h-80 w-full bg-zinc-100 object-contain" />}
@@ -196,7 +137,7 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
         </div>
       )}
 
-      {step === "contact" && selected && zone && (
+      {step === "contact" && zone && (
         <div className="grid gap-3">
           <h2 className="text-xl font-bold">จองในชื่อใคร</h2>
           <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
@@ -211,10 +152,10 @@ export function EventFlow({ slug, timeZone, events, cancelHours, saved }: { slug
       )}
 
       <BottomBar>
-        {index > 0 && !(only && step === "zone") && (
+        {index > 0 && (
           <button type="button" className="min-h-12 rounded-xl border border-zinc-300 bg-white px-4 font-semibold" onClick={() => go(STEPS[index - 1][0])}>ย้อนกลับ</button>
         )}
-        <div className="min-w-0 flex-1 truncate text-base text-zinc-500">{zone ? `${zone.name} · ${partySize} คน` : selected ? selected.title : "เลือกงานที่จะไป"}</div>
+        <div className="min-w-0 flex-1 truncate text-base text-zinc-500">{zone ? `${zone.name} · ${partySize} คน` : selected.title}</div>
         {step === "party" && <PrimaryButton onClick={() => go("contact")}>ต่อไป</PrimaryButton>}
         {step === "contact" && <PrimaryButton disabled={pending} onClick={submit}>{pending ? "กำลังจอง…" : total ? `จองและชำระ ${formatBaht(total)}` : `จอง${unit(zone?.kind ?? "table")}`}</PrimaryButton>}
       </BottomBar>
