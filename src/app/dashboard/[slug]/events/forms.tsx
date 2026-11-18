@@ -7,7 +7,7 @@ import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/componen
 import type { ActionState } from "@/lib/action";
 import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
-export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
+export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; bookingOpens: string; bookingCloses: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
 export type ZoneKind = "table" | "ticket";
 export type ZoneFormValues = { id: string; name: string; kind: ZoneKind; tableCount: number; maxPartySize: number; deposit: number; booked: number; locked: boolean };
 
@@ -72,6 +72,14 @@ export function EventForm({ slug, event, posterUrl }: { slug: string; event?: Ev
         </Field>
         <Field label="ประตูเปิด (ไม่บังคับ)" name="doorsOpen" error={state.errors?.doorsOpen}>
           <input id="doorsOpen" name="doorsOpen" type="time" defaultValue={event?.doorsOpen ?? ""} className={inputClass} />
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="เปิดให้จองตั้งแต่ (ไม่บังคับ)" name="bookingOpens" error={state.errors?.bookingOpens} hint="ว่างไว้ = เปิดจองทันทีที่บันทึก ก่อนถึงเวลาลูกค้าจะเห็นงานแต่ยังจองไม่ได้">
+          <input id="bookingOpens" name="bookingOpens" type="datetime-local" defaultValue={event?.bookingOpens ?? ""} className={inputClass} />
+        </Field>
+        <Field label="ปิดรับจอง (ไม่บังคับ)" name="bookingCloses" error={state.errors?.bookingCloses} hint="ว่างไว้ = รับจองจนถึงเวลาเริ่มงาน">
+          <input id="bookingCloses" name="bookingCloses" type="datetime-local" defaultValue={event?.bookingCloses ?? ""} className={inputClass} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
