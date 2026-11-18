@@ -1,4 +1,5 @@
 import "server-only";
+import { formatBaht } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 type OutboxRow = {
@@ -54,6 +55,11 @@ export function lineMessage(row: OutboxRow, shop: Shop, booking: Booking | null,
   return null;
 }
 
+export function paymentReviewMessage(shop: Shop, payment: { status: string; review_requested_at: string | null; reported_paid_satang: number | null } | null) {
+  if (!payment || payment.status !== "pending" || !payment.review_requested_at) return null;
+  return `${shop.name}\nมีสลิปรอตรวจ${payment.reported_paid_satang ? ` ${formatBaht(payment.reported_paid_satang)}` : ""}\nตรวจได้ที่หลังร้าน หน้าการชำระเงิน`;
+}
+
 export function eventReservationMessage(row: OutboxRow, shop: Shop, reservation: Reservation | null, now = Date.now()) {
   const event = reservation?.events;
   if (!reservation || !event) return null;
@@ -107,7 +113,11 @@ async function deliver(row: OutboxRow) {
     let order: Order | null = null;
     let message: string | null = null;
     const isEventReservation = row.template.startsWith("event_reservation_") || row.template === "shop_event_reservation_new";
-    if (isEventReservation) {
+    if (row.template === "shop_payment_review") {
+      const result = await db.from("payments").select("status, review_requested_at, reported_paid_satang").eq("id", row.payload.paymentId).eq("shop_id", row.shop_id).maybeSingle<{ status: string; review_requested_at: string | null; reported_paid_satang: number | null }>();
+      if (result.error) throw new Error("payment unavailable");
+      message = paymentReviewMessage(shop, result.data);
+    } else if (isEventReservation) {
       const result = await db.from("event_reservations").select("status, party_size, table_label, deposit_satang, events(title, starts_at, venue_name, cancelled_at), event_zones(name, kind)").eq("id", row.payload.reservationId).eq("shop_id", row.shop_id).maybeSingle<Reservation>();
       if (result.error) throw new Error("reservation unavailable");
       message = eventReservationMessage(row, shop, result.data);
@@ -120,7 +130,7 @@ async function deliver(row: OutboxRow) {
       if (result.error) throw new Error("order unavailable");
       order = result.data;
     }
-    if (!isEventReservation) message = lineMessage(row, shop, booking, order);
+    if (!isEventReservation && row.template !== "shop_payment_review") message = lineMessage(row, shop, booking, order);
     if (!message) {
       outcome = "cancelled";
       error = "stale event";

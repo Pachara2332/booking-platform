@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: vi.fn() }));
 
-import { eventReservationMessage, lineMessage, pushLine } from "./outbox";
+import { eventReservationMessage, lineMessage, pushLine, paymentReviewMessage } from "./outbox";
 
 const shop = { name: "ร้านตัวอย่าง", timezone: "Asia/Bangkok" };
 const start = "2032-01-01T10:00:00Z";
@@ -66,5 +66,12 @@ describe("LINE notification delivery", () => {
     const invalid = vi.fn().mockResolvedValue(new Response(null, { status: 400 }));
     expect((await pushLine(row.id, row.to_line_user_id, "test-token", "ข้อความ", unavailable)).outcome).toBe("retry");
     expect((await pushLine(row.id, row.to_line_user_id, "test-token", "ข้อความ", invalid)).outcome).toBe("failed");
+  });
+
+  it("tells the shop about a slip waiting for review and drops it once handled", () => {
+    expect(paymentReviewMessage(shop, { status: "pending", review_requested_at: "2026-11-19T03:00:00Z", reported_paid_satang: 50000 })).toMatch(/มีสลิปรอตรวจ ฿500[\s\S]*หน้าการชำระเงิน/);
+    expect(paymentReviewMessage(shop, { status: "verified", review_requested_at: "2026-11-19T03:00:00Z", reported_paid_satang: 50000 })).toBeNull();
+    expect(paymentReviewMessage(shop, { status: "pending", review_requested_at: null, reported_paid_satang: null })).toBeNull();
+    expect(paymentReviewMessage(shop, null)).toBeNull();
   });
 });
