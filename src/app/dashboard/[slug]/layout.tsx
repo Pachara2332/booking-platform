@@ -1,14 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getShopAccess } from "@/lib/auth";
-import { signOut } from "@/app/login/actions";
 import { BrandMark } from "@/components/brand";
+import { AccountMenu } from "@/components/account-menu";
 import { Icon } from "@/components/icons";
 import { Shell } from "@/components/shell";
 import { Nav, type NavItem } from "./nav";
 import { canManageShop } from "@/lib/shop-access";
 import { shopBrandMetadata } from "@/lib/branding";
-import { loginName } from "@/lib/login-id";
 
 const ROLE_LABEL = { owner: "เจ้าของร้าน", staff: "พนักงาน", kitchen: "ครัว", platform_admin: "ผู้ดูแลระบบ · ช่วยเหลือร้าน" } as const;
 const TYPE_LABEL = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" } as const;
@@ -22,7 +21,7 @@ export async function generateMetadata({ params }: LayoutProps<"/dashboard/[slug
 
 export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">) {
   const { slug } = await props.params;
-  const { shop, role, user, isPlatformAdmin, supabase } = await getShopAccess(slug);
+  const { shop, role, isPlatformAdmin, supabase } = await getShopAccess(slug);
   const logoUrl = shop.logo_path ? supabase.storage.from("shop-logos").getPublicUrl(shop.logo_path).data.publicUrl : null;
   const base = `/dashboard/${slug}`;
   const daily = "งานประจำวัน";
@@ -89,24 +88,17 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           <div className="flex shrink-0 items-center gap-1 lg:hidden">
             {isPlatformAdmin && <Link href="/admin" aria-label="กลับศูนย์ผู้ดูแลระบบ" className={iconButton}><Icon name="store" /></Link>}
             <a href={`/s/${slug}`} target="_blank" rel="noreferrer" aria-label="ดูหน้าร้าน" className={iconButton}><Icon name="external" /></a>
-            <Link href="/account/password" aria-label="เปลี่ยนรหัสผ่าน" className={iconButton}><Icon name="key" /></Link>
-            <form action={signOut}>
-              <button aria-label="ออกจากระบบ" className={iconButton}><Icon name="logout" /></button>
-            </form>
+            <AccountMenu />
           </div>
           <div className="hidden shrink-0 items-center gap-1 lg:flex">
             <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className={textLink}><Icon name="external" className="size-4" />ดูหน้าร้านลูกค้า</a>
-            <Link href="/account/password" className={textLink}><Icon name="key" className="size-4" />เปลี่ยนรหัสผ่าน</Link>
-            <form action={signOut}>
-              <button className={textLink}><Icon name="logout" className="size-4" />ออกจากระบบ</button>
-            </form>
+            <AccountMenu />
           </div>
         </>
       }
       nav={
         <div className="flex min-h-full flex-col gap-4">
           <Nav items={visible} />
-          <p className="mt-auto hidden truncate px-3 pt-3 text-sm text-muted lg:block">{user.email ? loginName(user.email) : ""}</p>
         </div>
       }
     >
