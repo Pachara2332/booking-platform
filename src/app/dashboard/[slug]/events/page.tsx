@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
-import { formatDate, formatTime } from "@/lib/format";
+import type { CSSProperties } from "react";
+import { brandColor, formatDate, formatTime } from "@/lib/format";
 import { formatBaht } from "@/lib/money";
 import { zonedTime } from "@/lib/booking/availability";
 import { dashboardDateRange, type DashboardPeriod } from "@/lib/dashboard-period";
@@ -11,6 +12,8 @@ import { localDate } from "@/lib/shop-public";
 import { ShopMetrics } from "../metrics";
 import { summarizeEvent, type SummaryPayment } from "@/lib/event-summary";
 import { EventSummaryPanel } from "./summary";
+import { hasTicket, ticketQrDataUrl, ticketToShow } from "@/lib/event-ticket";
+import { EventTicket } from "@/app/s/[slug]/event-ticket";
 import { CancelEventForm, EventForm, ReservationActions, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: "รอมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่มา", cancelled: "ยกเลิก" };
@@ -19,7 +22,7 @@ type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max
 type Booked = { zone_id: string; status: string; party_size: number };
 type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
-type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; customers: { display_name: string | null; phone: string | null } | null };
+type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; customers: { display_name: string | null; phone: string | null } | null };
 type Access = Awaited<ReturnType<typeof getShopAccess>>;
 
 const live = (r: { status: string }) => r.status !== "cancelled";
@@ -137,7 +140,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
 
   const { data: reservationData } = await supabase
     .from("event_reservations")
-    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, customers(display_name, phone)")
+    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, ticket_code, customers(display_name, phone)")
     .eq("shop_id", shop.id)
     .eq("event_id", selected.id)
     .order("created_at");
@@ -146,6 +149,10 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
   const open = reservations.filter((r) => r.status === "pending_payment" || r.status === "confirmed");
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
   const zoneOf = (id: string) => selected.event_zones.find((z) => z.id === id);
+  const shown = ticketToShow(reservations, search.ticket);
+  const shownZone = shown && zoneOf(shown.zone_id);
+  const { data: theme } = shown ? await supabase.from("shops").select("theme").eq("id", shop.id).maybeSingle<{ theme: { brand?: string } | null }>() : { data: null };
+  const shownQr = shown?.status === "confirmed" ? await ticketQrDataUrl(slug, shown.ticket_code) : null;
   const cancelSummary = [
     `จะยกเลิกการจองที่ยังเปิดอยู่ ${open.length} รายการ (รอชำระ ${open.filter((r) => r.status === "pending_payment").length} · ยืนยันแล้ว ${open.filter((r) => r.status === "confirmed").length})`,
     ...(paid.length ? [`ชำระมัดจำหรือค่าบัตรแล้ว ${paid.length} รายการ รวม ${formatBaht(paid.reduce((n, r) => n + r.deposit_satang, 0))} ต้องคืนเงิน รายการที่ชำระผ่านระบบจะขึ้น "รอคืนเงิน" ที่หน้าการชำระเงิน`] : []),
@@ -178,6 +185,14 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
         {selected.venue_name && <p className="text-base">สถานที่: {selected.venue_name}</p>}
       </section>
       <EventSummaryPanel summary={summary} zonePrices={Object.fromEntries(selected.event_zones.map((z) => [z.id, zonePrice(z)]))} />
+      {shown && shownZone && (
+        <section id="ticket" className="grid w-full max-w-sm gap-2" style={{ "--brand": brandColor({ type: shop.type, theme: theme?.theme }) } as CSSProperties}>
+          <h2 className="text-lg font-semibold">ตั๋วของ {shown.customers?.display_name ?? "ลูกค้า"}</h2>
+          <EventTicket timeZone={tz} ticket={{ title: selected.title, startsAt: selected.starts_at, doorsOpenAt: selected.doors_open_at, venueName: selected.venue_name, zoneName: shownZone.name, kind: shownZone.kind, tableLabel: shown.table_label, partySize: shown.party_size, code: shown.ticket_code, qr: shownQr, checkedIn: shown.status === "arrived" }} />
+          <p className="text-sm text-zinc-500">แคปหน้าจอส่งให้ลูกค้า หรือให้ทีมงานหน้าประตูสแกน QR นี้ได้เลย</p>
+          <Link href={`?event=${selected.id}`} scroll={false} className="inline-flex min-h-11 w-fit items-center rounded-xl border border-zinc-300 px-4 text-base font-medium">ปิดตั๋ว</Link>
+        </section>
+      )}
       <section className="grid gap-2">
         <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
         {reservations.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีการจอง</p>}
@@ -189,6 +204,12 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
             </div>
             <p className="text-base text-zinc-700">{zoneOf(r.zone_id)?.name}{r.table_label && ` · โต๊ะ ${r.table_label}`}{r.deposit_satang > 0 && ` · ${zoneOf(r.zone_id)?.kind === "ticket" ? "ค่าบัตร" : "มัดจำ"} ${formatBaht(r.deposit_satang)}`}</p>
             {r.customers?.phone && <a href={`tel:${r.customers.phone}`} className="w-fit text-base text-brand underline">{r.customers.phone}</a>}
+            {hasTicket(r.status) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm text-zinc-500">รหัสตั๋ว {r.ticket_code}</span>
+                <Link href={`?event=${selected.id}&ticket=${r.id}#ticket`} className="inline-flex min-h-11 items-center rounded-xl border border-zinc-300 px-3 text-base font-medium">ดูตั๋ว</Link>
+              </div>
+            )}
             <ReservationActions slug={slug} id={r.id} status={r.status} tableLabel={r.table_label} tables={zoneOf(r.zone_id)?.kind !== "ticket"} />
           </div>
         ))}
