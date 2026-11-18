@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { createShop, setShopTheme } from "./actions";
+import { createShop, setShopTheme, updateShopIdentity } from "./actions";
 
 function form(logo?: File, banner?: File) {
   const data = new FormData();
@@ -151,5 +151,63 @@ describe("setShopTheme", () => {
     state.rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
 
     expect(await setShopTheme({}, themeForm({ intent: "save", brand: "#0f766e" }))).toEqual({ message: "ไม่มีสิทธิ์ทำรายการนี้" });
+  });
+});
+
+describe("updateShopIdentity", () => {
+  const SHOP = "11111111-1111-4111-8111-111111111111";
+  const maybeSingle = vi.fn();
+
+  function identityForm(fields: Record<string, string>) {
+    const data = new FormData();
+    data.set("shopId", SHOP);
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return data;
+  }
+
+  beforeEach(() => {
+    state.requireAdmin.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
+    state.revalidatePath.mockReset();
+    state.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+    maybeSingle.mockReset().mockResolvedValue({ data: { slug: "mali-hair" } });
+    state.from.mockReset().mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle }) }) });
+  });
+
+  it("normalizes the slug, saves through the admin RPC and revalidates old and new links", async () => {
+    const result = await updateShopIdentity({}, identityForm({ slug: " Mali-Studio ", active: "on" }));
+
+    expect(result).toMatchObject({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("admin_update_shop", { p_shop: SHOP, p_actor: "admin-1", p_slug: "mali-studio", p_active: true });
+    expect(state.revalidatePath).toHaveBeenCalledWith("/s/mali-hair", "layout");
+    expect(state.revalidatePath).toHaveBeenCalledWith("/s/mali-studio", "layout");
+  });
+
+  it("treats a missing checkbox as inactive", async () => {
+    await updateShopIdentity({}, identityForm({ slug: "mali-hair" }));
+
+    expect(state.rpc).toHaveBeenCalledWith("admin_update_shop", { p_shop: SHOP, p_actor: "admin-1", p_slug: "mali-hair", p_active: false });
+  });
+
+  it("rejects invalid slugs and shop ids before calling the database", async () => {
+    for (const slug of ["", "ma", "-mali", "mali_hair", "มะลิ"]) {
+      expect((await updateShopIdentity({}, identityForm({ slug }))).errors?.slug).toBeTruthy();
+    }
+    const badId = identityForm({ slug: "mali-hair" });
+    badId.set("shopId", "not-a-uuid");
+    expect((await updateShopIdentity({}, badId)).errors?.shopId).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("maps a taken slug to a field error", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "23505" } });
+
+    expect(await updateShopIdentity({}, identityForm({ slug: "soi7-barber", active: "on" }))).toEqual({ errors: { slug: "slug นี้ถูกใช้แล้ว" } });
+  });
+
+  it("requires a platform admin", async () => {
+    state.requireAdmin.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
+
+    await expect(updateShopIdentity({}, identityForm({ slug: "mali-hair", active: "on" }))).rejects.toThrow();
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 });

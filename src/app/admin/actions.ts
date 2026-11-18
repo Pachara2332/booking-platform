@@ -101,3 +101,26 @@ export async function setShopTheme(_: ActionState, formData: FormData): Promise<
   revalidatePath(`/admin/shops/${shopId}`);
   return { ok: true, message: brand ? `บันทึกสีแบรนด์ ${brand} แล้ว` : "กลับไปใช้สีเริ่มต้นตามประเภทร้านแล้ว" };
 }
+
+const shopIdentitySchema = z.object({
+  shopId: z.string().uuid(),
+  slug: createShopSchema.shape.slug,
+  active: z.boolean(),
+});
+
+export async function updateShopIdentity(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { user } = await requireAdmin();
+  const parsed = shopIdentitySchema.safeParse({ shopId: formData.get("shopId"), slug: formData.get("slug") ?? "", active: formData.get("active") === "on" });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { shopId, slug, active } = parsed.data;
+  const db = supabaseAdmin();
+  const { data: before } = await db.from("shops").select("slug").eq("id", shopId).maybeSingle<{ slug: string }>();
+  if (!before) return { message: "ไม่พบร้าน" };
+  const { error } = await db.rpc("admin_update_shop", { p_shop: shopId, p_actor: user.id, p_slug: slug, p_active: active });
+  if (error) return error.code === "23505" ? { errors: { slug: "slug นี้ถูกใช้แล้ว" } } : { message: dbErrorMessage(error) };
+  revalidatePath("/admin");
+  revalidatePath(`/admin/shops/${shopId}`);
+  revalidatePath(`/s/${before.slug}`, "layout");
+  revalidatePath(`/s/${slug}`, "layout");
+  return { ok: true, message: before.slug === slug ? "บันทึกแล้ว" : `เปลี่ยนลิงก์ร้านเป็น /s/${slug} แล้ว` };
+}

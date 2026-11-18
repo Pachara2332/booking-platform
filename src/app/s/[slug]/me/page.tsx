@@ -67,7 +67,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   if (!shop) notFound();
   const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
   const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [] };
-  let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">ยังไม่มีรายการนัดหรือออเดอร์ล่าสุด</p>;
+  let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
   if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;

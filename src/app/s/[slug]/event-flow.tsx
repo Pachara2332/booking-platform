@@ -156,6 +156,7 @@ export function EventFlow({ slug, timeZone, event: selected, cancelHours, saved 
           <button type="button" className="min-h-12 rounded-xl border border-zinc-300 bg-white px-4 font-semibold" onClick={() => go(STEPS[index - 1][0])}>ย้อนกลับ</button>
         )}
         <div className="min-w-0 flex-1 truncate text-base text-zinc-500">{zone ? `${zone.name} · ${partySize} คน` : selected.title}</div>
+        {step === "zone" && zone && <PrimaryButton onClick={() => go("party")}>ต่อไป</PrimaryButton>}
         {step === "party" && <PrimaryButton onClick={() => go("contact")}>ต่อไป</PrimaryButton>}
         {step === "contact" && <PrimaryButton disabled={pending} onClick={submit}>{pending ? "กำลังจอง…" : total ? `จองและชำระ ${formatBaht(total)}` : `จอง${unit(zone?.kind ?? "table")}`}</PrimaryButton>}
       </BottomBar>

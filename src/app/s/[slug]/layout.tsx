@@ -3,6 +3,7 @@ import { verifiedLineUserId } from "@/lib/customer";
 import { getPublicShop } from "@/lib/shop-public";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { shopBrandMetadata } from "@/lib/branding";
+import { redirectMovedShop } from "@/lib/shop-redirect";
 import { LiffGate } from "./liff-gate";
 
 export async function generateMetadata({ params }: LayoutProps<"/s/[slug]">) {
@@ -16,7 +17,10 @@ export async function generateMetadata({ params }: LayoutProps<"/s/[slug]">) {
 export default async function ShopLayout({ children, params }: LayoutProps<"/s/[slug]">) {
   const { slug } = await params;
   const shop = await getPublicShop(slug);
-  if (!shop) notFound();
+  if (!shop) {
+    await redirectMovedShop(slug, "s");
+    notFound();
+  }
   if (shop.liff_id && shop.liff_channel_id) {
     const authenticated = Boolean(await verifiedLineUserId(shop.id, shop.liff_channel_id));
     return <LiffGate slug={slug} liffId={shop.liff_id} shopName={shop.name} authenticated={authenticated}>{authenticated ? children : null}</LiffGate>;
