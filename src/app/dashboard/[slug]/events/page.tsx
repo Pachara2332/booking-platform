@@ -13,6 +13,8 @@ import { ShopMetrics } from "../metrics";
 import { summarizeEvent, type SummaryPayment } from "@/lib/event-summary";
 import { EventSummaryPanel } from "./summary";
 import { hasTicket, ticketQrDataUrl, ticketToShow } from "@/lib/event-ticket";
+import { auditActor, describeAudit, type AuditEntry } from "@/lib/event-audit";
+import { loginName } from "@/lib/login-id";
 import { EventTicket } from "@/app/s/[slug]/event-ticket";
 import { CancelEventForm, DiscountCodeForm, DiscountToggle, EventForm, ReservationActions, WalkInForm, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 
@@ -156,6 +158,15 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     ? await supabase.from("event_discount_codes").select("id, code, kind, value, max_uses, expires_at, active").eq("shop_id", shop.id).eq("event_id", selected.id).order("created_at")
     : { data: null };
   const codes = (codeData ?? []) as { id: string; code: string; kind: "percent" | "amount"; value: number; max_uses: number | null; expires_at: string | null; active: boolean }[];
+  const [{ data: auditData }, { data: memberData }] = owner
+    ? await Promise.all([
+        supabase.from("audit_log").select("id, actor, action, entity_id, data, created_at").eq("shop_id", shop.id).eq("entity", "event_reservation").eq("data->>eventId", selected.id).order("created_at", { ascending: false }).limit(50),
+        supabase.rpc("shop_member_list", { p_shop: shop.id }),
+      ])
+    : [{ data: null }, { data: null }];
+  const history = (auditData ?? []) as (AuditEntry & { id: number; entity_id: string; created_at: string })[];
+  const members = new Map(((memberData ?? []) as { user_id: string; email: string }[]).map((m) => [m.user_id, loginName(m.email)]));
+  const guestOf = (id: string) => reservations.find((r) => r.id === id)?.customers?.display_name ?? "ลูกค้า";
   const codeUses = (id: string) => reservations.filter((r) => r.discount_code_id === id && r.status !== "cancelled").length;
   const waitlist = (waitData ?? []) as unknown as { id: string; party_size: number; status: string; notified_at: string | null; zone_id: string; customers: { display_name: string | null; phone: string | null } | null }[];
   const summary = summarizeEvent(selected.event_zones, reservations, owner ? (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? [] : []);
@@ -294,6 +305,21 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
             <h3 className="text-base font-semibold">เพิ่มโซน</h3>
             <ZoneForm slug={slug} eventId={selected.id} />
           </section>
+          {history.length > 0 && (
+            <section className="grid gap-2">
+              <details className="rounded-2xl border border-zinc-200 bg-white p-4">
+                <summary className="min-h-11 cursor-pointer content-center text-lg font-semibold">ประวัติการแก้ไข ({history.length} ล่าสุด)</summary>
+                <ol className="grid gap-2 pt-2">
+                  {history.map((h) => (
+                    <li key={h.id} className="grid gap-0.5 border-t border-zinc-100 pt-2 text-base">
+                      <span className="text-sm text-zinc-500">{formatDate(h.created_at, tz)} {formatTime(h.created_at, tz)} น. · {auditActor(h, members)}</span>
+                      <span><span className="font-semibold">{guestOf(h.entity_id)}</span> · {describeAudit(h, (id) => zoneOf(id)?.name)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </section>
+          )}
           <section className="grid gap-2">
             <h2 className="text-lg font-semibold">โค้ดส่วนลด</h2>
             {codes.map((c) => (
