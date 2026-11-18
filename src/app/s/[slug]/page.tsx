@@ -27,15 +27,15 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   return (
     <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
       {bannerUrl && <Image src={bannerUrl} alt={`ภาพปกร้าน ${shop.name}`} width={640} height={200} unoptimized className="mb-3 h-32 w-full rounded-2xl object-cover" />}
-      <header className="mb-4 grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-bold">{shop.name}</h1>
+      <header className="mb-4 grid grid-cols-1 gap-3 rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={48} height={48} unoptimized className="size-12 shrink-0 rounded-2xl bg-white p-1 object-contain" /> : <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--brand)] text-xl font-bold text-white">{shop.name.slice(0, 1)}</span>}
+          <div className="min-w-0 flex-1 basis-36">
+            <h1 className="line-clamp-2 break-words text-xl font-bold">{shop.name}</h1>
             <p className="text-base text-zinc-500">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : shop.type === "event" ? "จองโต๊ะร่วมงาน" : "จองคิวออนไลน์"}</p>
             {shop.address && <p className="line-clamp-2 text-sm text-zinc-600">{shop.address}</p>}
           </div>
-          <Link href={`/s/${slug}/me`} className="text-base font-medium text-[var(--brand)] underline">
+          <Link href={`/s/${slug}/me`} className="ml-auto inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-base font-medium text-[var(--brand)] underline">
             {shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}
           </Link>
         </div>

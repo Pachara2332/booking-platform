@@ -62,7 +62,7 @@ export function PrimaryButton({ children, disabled, onClick, type = "button" }: 
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white disabled:bg-zinc-300"
+      className="min-h-12 max-w-[65%] rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white disabled:bg-zinc-300"
     >
       {children}
     </button>
