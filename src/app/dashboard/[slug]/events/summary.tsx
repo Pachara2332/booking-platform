@@ -19,17 +19,17 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-export function EventSummaryPanel({ summary, zonePrices }: { summary: EventSummary; zonePrices: Record<string, string> }) {
+export function EventSummaryPanel({ summary, zonePrices, showMoney }: { summary: EventSummary; zonePrices: Record<string, string>; showMoney: boolean }) {
   const fill = [summary.tables && `โต๊ะ ${summary.tables.used}/${summary.tables.capacity} (${summary.tables.fill}%)`, summary.tickets && `ที่นั่ง ${summary.tickets.used}/${summary.tickets.capacity} (${summary.tickets.fill}%)`].filter(Boolean).join(" · ");
   const m = summary.money;
   return (
     <section className="grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm" aria-labelledby="summary-title">
       <h2 id="summary-title" className="text-lg font-semibold">สรุปงาน</h2>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${showMoney ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         <Tile label="การจอง" value={`${summary.bookings - summary.count.cancelled}`} note={`ยกเลิก ${summary.count.cancelled} (${summary.cancelRate}%)`} />
         <Tile label="คนที่จองมา" value={`${summary.peopleBooked}`} note={fill || undefined} />
         <Tile label="เข้างานแล้ว" value={`${summary.peopleArrived} คน`} note={`${summary.groupsArrived} กลุ่ม · ${summary.attendance}% ของที่ยืนยัน`} />
-        <Tile label="รับเงินแล้ว" value={formatBaht(m.received)} note={m.awaitingReviewCount ? `รอตรวจสลิป ${m.awaitingReviewCount} · ${formatBaht(m.awaitingReview)}` : "ไม่มีสลิปค้างตรวจ"} />
+        {showMoney && <Tile label="รับเงินแล้ว" value={formatBaht(m.received)} note={m.awaitingReviewCount ? `รอตรวจสลิป ${m.awaitingReviewCount} · ${formatBaht(m.awaitingReview)}` : "ไม่มีสลิปค้างตรวจ"} />}
       </div>
       <div className="flex flex-wrap gap-2" aria-label="การจองแยกตามสถานะ">
         {STATUS.map(([key, label, tone]) => <span key={key} className={`rounded-full px-3 py-1 text-sm font-semibold tabular-nums ${tone}`}>{label} {summary.count[key]}</span>)}
@@ -57,7 +57,7 @@ export function EventSummaryPanel({ summary, zonePrices }: { summary: EventSumma
           </tbody>
         </table>
       </div>
-      {(m.refundPending > 0 || m.refunded > 0) && (
+      {showMoney && (m.refundPending > 0 || m.refunded > 0) && (
         <p className="text-base text-zinc-700">รอคืนเงิน {formatBaht(m.refundPending)} · คืนแล้ว {formatBaht(m.refunded)} ดูรายการที่หน้าการชำระเงิน</p>
       )}
     </section>

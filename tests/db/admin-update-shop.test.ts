@@ -77,6 +77,16 @@ describe("admin_update_shop", () => {
     expect(await shop()).toEqual({ slug: "mali-hair", active: true });
   });
 
+  it("lets a signed-in platform admin pass guard_member_updates for slug, type and active", async () => {
+    await asUser(db, ADMIN, async () => {
+      await db.query(`update shops set active = false, slug = 'mali-admin' where id = $1`, [SALON]);
+    });
+    expect(await shop()).toEqual({ slug: "mali-admin", active: false });
+    await asUser(db, OWNER, async () => {
+      expect((await sqlError(`update shops set active = true where id = $1`, [SALON])).code).toBe("42501");
+    });
+  });
+
   it("is not callable by signed-in users and owners still cannot change slug directly", async () => {
     await asUser(db, ADMIN, async () => {
       expect((await sqlError(`select admin_update_shop($1, $2, $3, $4)`, [SALON, ADMIN, "mali-studio", true])).code).toBe("42501");
