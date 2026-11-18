@@ -4,6 +4,7 @@ import { getShopAccess } from "@/lib/auth";
 import { formatDate, formatTime } from "@/lib/format";
 import { inputClass } from "@/components/form";
 import { CheckInButton } from "./check-in-button";
+import { TicketScanner } from "./scanner";
 
 type Ticket = {
   id: string;
@@ -67,7 +68,8 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
   return (
     <div className="grid max-w-xl gap-4">
       <h1 className="text-xl font-bold">เช็คอินหน้างาน</h1>
-      <p className="text-base text-zinc-600">สแกน QR บนตั๋วลูกค้าด้วยกล้องมือถือที่ล็อกอินหลังร้านไว้ ระบบจะเปิดหน้านี้ให้เอง หรือพิมพ์รหัสตั๋ว 10 ตัว ชื่อลูกค้า หรือเบอร์ 4 ตัวท้าย</p>
+      <p className="text-base text-zinc-600">กดเปิดกล้องแล้วส่อง QR บนตั๋วลูกค้า หรือพิมพ์รหัสตั๋ว 10 ตัว ชื่อลูกค้า หรือเบอร์ 4 ตัวท้าย</p>
+      <TicketScanner slug={slug} />
       <form className="flex flex-wrap gap-2" action={`/dashboard/${slug}/check-in`}>
         <label htmlFor="code" className="sr-only">รหัสตั๋ว ชื่อ หรือเบอร์</label>
         <input id="code" name="code" defaultValue={typed} autoComplete="off" inputMode="text" maxLength={40} placeholder="รหัสตั๋ว ชื่อ หรือเบอร์" className={`${inputClass} min-w-0 flex-1`} />
