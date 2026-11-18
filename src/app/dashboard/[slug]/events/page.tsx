@@ -17,7 +17,7 @@ const STATUS_LABEL: Record<string, string> = { pending_payment: "รอมัด
 
 type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max_party_size: number; deposit_satang: number; sort: number };
 type Booked = { zone_id: string; status: string; party_size: number };
-type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
+type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
 type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; customers: { display_name: string | null; phone: string | null } | null };
 type Access = Awaited<ReturnType<typeof getShopAccess>>;
@@ -67,7 +67,7 @@ async function loadEvents(supabase: Access["supabase"], shopId: string) {
   const now = Date.now();
   const { data } = await supabase
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, venue_name, venue_address, venue_map_url, poster_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, party_size)")
+    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, party_size)")
     .eq("shop_id", shopId)
     .gte("starts_at", new Date(now - 7 * 86_400_000).toISOString())
     .order("starts_at")
@@ -160,6 +160,8 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     date: localDate(new Date(selected.starts_at), tz),
     startTime: clock(selected.starts_at),
     doorsOpen: selected.doors_open_at ? clock(selected.doors_open_at) : "",
+    bookingOpens: selected.booking_opens_at ? `${localDate(new Date(selected.booking_opens_at), tz)}T${clock(selected.booking_opens_at)}` : "",
+    bookingCloses: selected.booking_closes_at ? `${localDate(new Date(selected.booking_closes_at), tz)}T${clock(selected.booking_closes_at)}` : "",
     venueName: selected.venue_name,
     venueAddress: selected.venue_address,
     venueMapUrl: selected.venue_map_url,

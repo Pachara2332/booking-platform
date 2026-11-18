@@ -60,6 +60,11 @@ export async function saveEvent(_: ActionState, formData: FormData): Promise<Act
   const startsAt = zonedTime(d.date, d.startTime, tz);
   const doorsOpenAt = d.doorsOpen === null ? null : zonedTime(d.doorsOpen <= d.startTime ? d.date : addDays(d.date, -1), d.doorsOpen, tz);
   if (!id.id && startsAt.getTime() <= Date.now()) return { errors: { date: "เวลาเริ่มงานต้องอยู่ในอนาคต" } };
+  const at = (value: string | null) => (value ? zonedTime(value.slice(0, 10), value.slice(11), tz) : null);
+  const bookingOpensAt = at(d.bookingOpens);
+  const bookingClosesAt = at(d.bookingCloses);
+  if (bookingClosesAt && bookingClosesAt > startsAt) return { errors: { bookingCloses: "ต้องปิดรับจองก่อนหรือตอนเริ่มงาน" } };
+  if (bookingOpensAt && bookingClosesAt && bookingOpensAt >= bookingClosesAt) return { errors: { bookingCloses: "เวลาปิดรับจองต้องหลังเวลาเปิดจอง" } };
   if (zone?.success && zone.data.deposit > 0 && !access.shop.deposits_enabled) return { errors: { deposit: "เปิดรับมัดจำผ่าน QR ที่หน้าข้อมูลร้านก่อน" } };
 
   const storage = access.supabase.storage.from("event-posters");
@@ -74,6 +79,8 @@ export async function saveEvent(_: ActionState, formData: FormData): Promise<Act
     description: d.description,
     starts_at: startsAt.toISOString(),
     doors_open_at: doorsOpenAt?.toISOString() ?? null,
+    booking_opens_at: bookingOpensAt?.toISOString() ?? null,
+    booking_closes_at: bookingClosesAt?.toISOString() ?? null,
     venue_name: d.venueName,
     venue_address: d.venueAddress,
     venue_map_url: d.venueMapUrl,

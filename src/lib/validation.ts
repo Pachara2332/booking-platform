@@ -140,6 +140,8 @@ export const eventSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "เลือกวันที่"),
   startTime: time,
   doorsOpen: z.union([time, z.literal("").transform(() => null)]),
+  bookingOpens: z.preprocess((v) => v ?? "", z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา"), z.literal("").transform(() => null)])),
+  bookingCloses: z.preprocess((v) => v ?? "", z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา"), z.literal("").transform(() => null)])),
   venueName: z.preprocess((v) => v ?? "", optionalText(120)),
   venueAddress: z.preprocess((v) => v ?? "", optionalText(300)),
   venueMapUrl: z.preprocess(

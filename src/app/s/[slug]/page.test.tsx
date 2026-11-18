@@ -19,6 +19,8 @@ vi.mock("@/lib/shop-public", () => ({
   getEventCatalog: async () => [
     { id: "e1", title: "แมตช์แดงเดือด", starts_at: "2026-11-22T16:30:00Z", doors_open_at: null, venue_name: "NINETY 9 GARDEN", venue_address: null, poster_url: null, zones: [{ id: "z1", name: "ทั่วไป", kind: "table", left: 3 }] },
     { id: "e2", title: "งานเต็ม", starts_at: "2026-12-20T10:00:00Z", doors_open_at: null, venue_name: null, venue_address: null, poster_url: null, zones: [{ id: "z2", name: "บัตร", kind: "ticket", left: 0 }] },
+    { id: "e3", title: "งานเปิดจองทีหลัง", starts_at: "2099-12-20T10:00:00Z", booking_opens_at: "2099-12-01T03:00:00Z", doors_open_at: null, venue_name: null, venue_address: null, poster_url: null, zones: [{ id: "z3", name: "บัตร", kind: "ticket", left: 10 }] },
+    { id: "e4", title: "งานปิดจองแล้ว", starts_at: "2099-12-25T10:00:00Z", booking_closes_at: "2020-01-01T00:00:00Z", doors_open_at: null, venue_name: null, venue_address: null, poster_url: null, zones: [{ id: "z4", name: "บัตร", kind: "ticket", left: 10 }] },
   ],
   bookableDates: async () => [],
 }));
@@ -88,6 +90,9 @@ describe("customer shop header", () => {
     expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e1"[^>]*>[\s\S]*แมตช์แดงเดือด[\s\S]*NINETY 9 GARDEN[\s\S]*เหลือ 3 โต๊ะ/);
     expect(out).toContain("งานเต็ม");
     expect(out).not.toContain('href="/s/mali/e/e2"');
+    expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e3"[^>]*>[\s\S]*งานเปิดจองทีหลัง[\s\S]*เปิดจอง /);
+    expect(out).toContain("ปิดรับจองแล้ว");
+    expect(out).not.toContain('href="/s/mali/e/e4"');
     expect(state.flowProps).toEqual([]);
   });
 

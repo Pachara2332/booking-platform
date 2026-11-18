@@ -5,6 +5,15 @@ export function when(e: PublicEvent, timeZone: string) {
   return `${formatDate(e.starts_at, timeZone)} · เริ่ม ${formatTime(e.starts_at, timeZone)} น.${e.doors_open_at ? ` · ประตูเปิด ${formatTime(e.doors_open_at, timeZone)} น.` : ""}`;
 }
 
+export function bookingWindow(e: PublicEvent, timeZone: string, now: number) {
+  const at = (iso: string) => `${formatDate(iso, timeZone)} ${formatTime(iso, timeZone)} น.`;
+  if (e.booking_opens_at && new Date(e.booking_opens_at).getTime() > now) return { open: false, closed: false, label: `เปิดจอง ${at(e.booking_opens_at)}` };
+  if (e.booking_closes_at && new Date(e.booking_closes_at).getTime() <= now) return { open: false, closed: true, label: "ปิดรับจองแล้ว" };
+  return { open: true, closed: false, label: e.booking_closes_at ? `ปิดรับจอง ${at(e.booking_closes_at)}` : null };
+}
+
+export type BookingWindow = ReturnType<typeof bookingWindow>;
+
 export const unit = (kind: ZoneKind) => (kind === "ticket" ? "ที่นั่ง" : "โต๊ะ");
 export const payWord = (kind: ZoneKind) => (kind === "ticket" ? "ค่าบัตร" : "มัดจำ");
 export const maxParty = (z: PublicZone) => (z.kind === "ticket" ? Math.max(Math.min(z.max_party_size, z.left), 1) : z.max_party_size);
