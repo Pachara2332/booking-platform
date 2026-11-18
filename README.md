@@ -37,6 +37,15 @@
 
 ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
 
+Vercel แผนฟรีตั้ง cron ได้วันละครั้ง จึงให้ Supabase เรียก worker แทน: migration `20261119180000_notification_worker_and_waitlist_leave.sql` เปิด `pg_net` กับ `pg_cron` แล้วตั้ง job `notification-worker` ให้รัน `public.invoke_notification_worker()` ทุกนาที ฟังก์ชันอ่าน URL และ secret จาก Supabase Vault และไม่ทำอะไรจนกว่าจะมี secret ครบสองตัว เจ้าของรันครั้งเดียวใน Supabase SQL editor (แทน placeholder ด้วยค่าจริง ห้ามใส่ค่าจริงในโค้ดหรือ migration):
+
+```sql
+select vault.create_secret('<APP_BASE_URL>/api/cron/line-notifications', 'notification_worker_url');
+select vault.create_secret('<CRON_SECRET>', 'notification_worker_secret');
+```
+
+ตรวจว่า job ทำงานด้วย `select jobid, status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'notification-worker') order by start_time desc limit 10;` และดูผล HTTP ล่าสุดได้ที่ `select status_code, content, created from net._http_response order by created desc limit 10;` ถ้าเปลี่ยน `CRON_SECRET` หรือโดเมน ให้แก้ secret ด้วย `vault.update_secret` ไม่ต้องสร้างใหม่
+
 บริการตัดผมตั้งค่า “ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้” แยกเป็นรายบริการได้ ไม่ขึ้นกับประเภทร้าน ร้านเสริมสวยที่รับตัดผมชายจึงเปิดตัวเลือกนี้ให้บริการตัดผมชายได้โดยไม่ต้องเปลี่ยนประเภทร้าน ลูกค้าแนบได้ 1 รูป ระบบบีบอัดเป็น JPG และให้ร้านดูได้จากรายละเอียดนัดเท่านั้น รูปเก็บใน private storage และลบอัตโนมัติเมื่อนัดถูกยกเลิก หรือ 30 วันหลังเวลานัด; ไฟล์ที่อัปโหลดแต่จองไม่สำเร็จลบหลัง 1 ชั่วโมง worker เดิมที่เรียกทุกนาทีจะลบไฟล์และ metadata ที่หมดอายุ
 
 ## เริ่มต้น

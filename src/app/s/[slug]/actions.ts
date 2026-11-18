@@ -291,6 +291,18 @@ export async function joinWaitlist(slug: string, input: unknown): Promise<Result
   return { ok: true, data: undefined };
 }
 
+export async function leaveWaitlist(slug: string, entryId: string): Promise<Result> {
+  const shop = await shopOf(slug, "event");
+  const customer = shop && (await findCustomer(shop.id));
+  if (!shop || !customer || !uuid.safeParse(entryId).success) return { ok: false, message: "ไม่พบรายการ" };
+  if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED };
+  const { error } = await supabaseAdmin().rpc("leave_event_waitlist", { p_customer: customer.id, p_entry: entryId });
+  if (error) return { ok: false, message: error.code === "P0001" ? "รายการนี้ออกจากคิวไปแล้ว" : customerErrorMessage(error) };
+  revalidatePath(`/s/${slug}/me`);
+  revalidatePath(`/dashboard/${slug}/events`);
+  return { ok: true, data: undefined };
+}
+
 export async function forgetThisDevice(slug: string): Promise<Result> {
   const shop = await getPublicShop(slug);
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
