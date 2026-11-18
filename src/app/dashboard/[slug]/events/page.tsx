@@ -145,6 +145,14 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     .eq("event_id", selected.id)
     .order("created_at");
   const reservations = (reservationData ?? []) as unknown as ReservationRow[];
+  const { data: waitData } = await supabase
+    .from("event_waitlist")
+    .select("id, party_size, status, notified_at, zone_id, customers(display_name, phone)")
+    .eq("shop_id", shop.id)
+    .eq("event_id", selected.id)
+    .in("status", ["waiting", "notified"])
+    .order("created_at");
+  const waitlist = (waitData ?? []) as unknown as { id: string; party_size: number; status: string; notified_at: string | null; zone_id: string; customers: { display_name: string | null; phone: string | null } | null }[];
   const summary = summarizeEvent(selected.event_zones, reservations, owner ? (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? [] : []);
   const open = reservations.filter((r) => r.status === "pending_payment" || r.status === "confirmed");
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
@@ -223,6 +231,23 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
               </ul>
             </div>
           ))}
+        </section>
+      )}
+      {waitlist.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">คิวรอ {waitlist.length} รายการ</h2>
+          <p className="text-sm text-zinc-500">มีคนยกเลิกเมื่อไหร่ ระบบแจ้งคิวแรกที่ที่ว่างพอทาง LINE/Messenger ให้เอง คนที่ไม่ได้เชื่อม LINE ให้โทรแจ้งตามเบอร์</p>
+          <ol className="grid gap-2">
+            {waitlist.map((w, i) => (
+              <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-3">
+                <span className="text-base">{i + 1}. <span className="font-semibold">{w.customers?.display_name ?? "ลูกค้า"}</span> · {w.party_size} คน · {zoneOf(w.zone_id)?.name}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {w.customers?.phone && <a href={`tel:${w.customers.phone}`} className="text-base text-brand underline">{w.customers.phone}</a>}
+                  <span className={`rounded-full px-2 py-0.5 text-sm ${w.status === "notified" ? "bg-amber-50 text-amber-900" : "bg-zinc-100"}`}>{w.status === "notified" && w.notified_at ? `แจ้งแล้ว ${formatTime(w.notified_at, tz)} น.` : "รอ"}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
         </section>
       )}
       <section className="grid gap-2">

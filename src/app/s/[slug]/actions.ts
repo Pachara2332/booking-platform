@@ -255,6 +255,23 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
   return { ok: true, data: { id: data.id, queueNo: data.queue_no, status: data.status } };
 }
 
+export async function joinWaitlist(slug: string, input: unknown): Promise<Result> {
+  const shop = await shopOf(slug, "event");
+  if (!shop) return { ok: false, message: "ไม่พบร้าน" };
+  const fields: Record<string, unknown> = typeof input === "object" && input ? { ...input } : {};
+  const parsed = reserveTableSchema.safeParse(fields.useSavedPhone === true ? { ...fields, phone: await savedPhone(shop.id) } : fields);
+  if (!parsed.success) return { ok: false, message: "กรุณาตรวจสอบข้อมูล", errors: fieldErrors(parsed.error) };
+  if (!(await allow("book"))) return { ok: false, message: RATE_LIMITED };
+  const d = parsed.data;
+  const customerId = await upsertCustomer(shop.id, d.name, d.phone);
+  if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
+  const { error } = await supabaseAdmin().rpc("join_event_waitlist", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize });
+  if (error) return { ok: false, message: error.code === "P0022" ? "โซนนี้เพิ่งมีที่ว่าง จองได้เลย" : error.code === "P0006" ? "งานหรือโซนนี้ไม่เปิดรับแล้ว" : customerErrorMessage(error) };
+  await rememberContact(shop.id, fields.rememberContact === true);
+  revalidatePath(`/dashboard/${slug}/events`);
+  return { ok: true, data: undefined };
+}
+
 export async function forgetThisDevice(slug: string): Promise<Result> {
   const shop = await getPublicShop(slug);
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };

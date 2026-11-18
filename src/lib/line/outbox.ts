@@ -55,6 +55,20 @@ export function lineMessage(row: OutboxRow, shop: Shop, booking: Booking | null,
   return null;
 }
 
+type WaitlistRow = { status: string; party_size: number; event_id: string; events: { title: string; starts_at: string; cancelled_at: string | null } | null; event_zones: { name: string } | null; shops: { slug: string } | null };
+
+export function waitlistMessage(shopName: string, w: WaitlistRow | null, baseUrl: string | undefined, now = Date.now()) {
+  if (!w || w.status !== "notified" || !w.events || w.events.cancelled_at || new Date(w.events.starts_at).getTime() <= now) return null;
+  const link = baseUrl && w.shops ? `\n${new URL(`/s/${w.shops.slug}/e/${w.event_id}`, baseUrl).toString()}` : "";
+  return `${shopName}\nมีที่ว่างแล้ว ${w.events.title}\nโซน ${w.event_zones?.name ?? ""} · ${w.party_size} คน\nใครจองก่อนได้ก่อน รีบจองได้เลย${link}`;
+}
+
+export async function loadWaitlistMessage(shopId: string, waitlistId: unknown, shopName: string) {
+  const { data, error } = await supabaseAdmin().from("event_waitlist").select("status, party_size, event_id, events(title, starts_at, cancelled_at), event_zones(name), shops(slug)").eq("id", waitlistId).eq("shop_id", shopId).maybeSingle<WaitlistRow>();
+  if (error) throw new Error("waitlist unavailable");
+  return waitlistMessage(shopName, data, process.env.APP_BASE_URL);
+}
+
 export function paymentReviewMessage(shop: Shop, payment: { status: string; review_requested_at: string | null; reported_paid_satang: number | null } | null) {
   if (!payment || payment.status !== "pending" || !payment.review_requested_at) return null;
   return `${shop.name}\nมีสลิปรอตรวจ${payment.reported_paid_satang ? ` ${formatBaht(payment.reported_paid_satang)}` : ""}\nตรวจได้ที่หลังร้าน หน้าการชำระเงิน`;
@@ -113,7 +127,9 @@ async function deliver(row: OutboxRow) {
     let order: Order | null = null;
     let message: string | null = null;
     const isEventReservation = row.template.startsWith("event_reservation_") || row.template === "shop_event_reservation_new";
-    if (row.template === "shop_payment_review") {
+    if (row.template === "event_waitlist_open") {
+      message = await loadWaitlistMessage(row.shop_id, row.payload.waitlistId, shop.name);
+    } else if (row.template === "shop_payment_review") {
       const result = await db.from("payments").select("status, review_requested_at, reported_paid_satang").eq("id", row.payload.paymentId).eq("shop_id", row.shop_id).maybeSingle<{ status: string; review_requested_at: string | null; reported_paid_satang: number | null }>();
       if (result.error) throw new Error("payment unavailable");
       message = paymentReviewMessage(shop, result.data);
@@ -130,7 +146,7 @@ async function deliver(row: OutboxRow) {
       if (result.error) throw new Error("order unavailable");
       order = result.data;
     }
-    if (!isEventReservation && row.template !== "shop_payment_review") message = lineMessage(row, shop, booking, order);
+    if (!isEventReservation && row.template !== "shop_payment_review" && row.template !== "event_waitlist_open") message = lineMessage(row, shop, booking, order);
     if (!message) {
       outcome = "cancelled";
       error = "stale event";
