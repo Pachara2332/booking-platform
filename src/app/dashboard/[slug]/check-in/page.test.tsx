@@ -85,6 +85,10 @@ describe("check-in page", () => {
     expect(html).toContain("CHECK-IN");
     state.ticket = ticket("arrived", 4);
     expect(await render("A1B2C3D4E5")).not.toContain("CHECK-IN");
+    state.ticket = ticket("arrived", 4, new Date(Date.now() - 1_000).toISOString());
+    const own = renderToStaticMarkup(await CheckInPage({ params: Promise.resolve({ slug: "nr" }), searchParams: Promise.resolve({ code: "A1B2C3D4E5", done: "1" }) } as PageProps<"/dashboard/[slug]/check-in">));
+    expect(own).toContain("เช็คอินสำเร็จ");
+    expect(own).not.toContain("เพิ่งเช็คอินไปเมื่อ");
   });
 
   it("is closed to kitchen accounts", async () => {

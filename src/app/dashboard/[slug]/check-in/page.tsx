@@ -63,6 +63,7 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
   const [label, tone] = ticket ? STATUS[ticket.status] ?? [ticket.status, "bg-zinc-100 text-zinc-700"] : ["", ""];
   const now = new Date().getTime();
   const remaining = ticket && (ticket.status === "confirmed" || ticket.status === "arrived") ? ticket.party_size - ticket.arrived_count : 0;
+  const justDone = search.done === "1";
   const secondsAgo = ticket?.arrived_at ? Math.round((now - new Date(ticket.arrived_at).getTime()) / 1000) : null;
 
   return (
@@ -94,12 +95,13 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
       {ticket && (
         <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
           <span className={`w-fit rounded-full px-3 py-1 text-base font-semibold ${tone}`}>{ticket.status === "arrived" ? `เข้าแล้ว ${ticket.arrived_count}/${ticket.party_size} คน` : label}</span>
-          {secondsAgo !== null && secondsAgo < 120 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-base font-semibold text-amber-900">เพิ่งเช็คอินไปเมื่อ {Math.max(secondsAgo, 1)} วินาทีก่อน ถ้าไม่ใช่เครื่องนี้ ระวังตั๋วซ้ำ</p>}
+          {justDone && ticket.status === "arrived" && <p role="status" className="rounded-xl bg-green-50 p-3 text-base font-semibold text-green-800">เช็คอินสำเร็จ</p>}
+          {!justDone && secondsAgo !== null && secondsAgo < 120 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-base font-semibold text-amber-900">เพิ่งเช็คอินไปเมื่อ {Math.max(secondsAgo, 1)} วินาทีก่อน ถ้าไม่ใช่เครื่องนี้ ระวังตั๋วซ้ำ</p>}
           <p className="text-2xl font-bold">{ticket.customers?.display_name ?? "ลูกค้า"} · {ticket.party_size} คน</p>
           <p className="text-base">{ticket.event_zones?.name}{ticket.table_label ? ` · โต๊ะ ${ticket.table_label}` : ""}</p>
           {ticket.events && <p className="text-base text-zinc-600">{ticket.events.title} · {formatDate(ticket.events.starts_at, tz)} {formatTime(ticket.events.starts_at, tz)} น.</p>}
           <p className="font-mono text-sm text-zinc-500">รหัส {ticket.ticket_code}</p>
-          {remaining > 0 && <CheckInButton key={`${ticket.id}-${ticket.arrived_count}`} slug={slug} id={ticket.id} remaining={remaining} />}
+          {remaining > 0 && <CheckInButton key={`${ticket.id}-${ticket.arrived_count}`} slug={slug} id={ticket.id} code={ticket.ticket_code} remaining={remaining} />}
           {ticket.events && <Link href={`/dashboard/${slug}/events?event=${ticket.events.id}`} className="w-fit text-base font-medium text-brand underline">ดูรายชื่อทั้งงาน</Link>}
         </section>
       )}

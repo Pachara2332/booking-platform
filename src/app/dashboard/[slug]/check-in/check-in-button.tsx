@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { checkInReservation } from "../events/actions";
 
-export function CheckInButton({ slug, id, remaining }: { slug: string; id: string; remaining: number }) {
+export function CheckInButton({ slug, id, code, remaining }: { slug: string; id: string; code: string; remaining: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
@@ -26,7 +26,8 @@ export function CheckInButton({ slug, id, remaining }: { slug: string; id: strin
           start(async () => {
             const r = await checkInReservation(slug, id, people);
             setMessage(r.ok ? undefined : r.message);
-            router.refresh();
+            if (r.ok) router.replace(`/dashboard/${slug}/check-in?code=${code}&done=1`);
+            else router.refresh();
           })
         }
       >
