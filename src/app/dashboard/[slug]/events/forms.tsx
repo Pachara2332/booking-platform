@@ -1,0 +1,171 @@
+"use client";
+
+import { useActionState, useState, useTransition } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import type { ActionState } from "@/lib/action";
+import { deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+
+export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
+export type ZoneFormValues = { id: string; name: string; tableCount: number; maxPartySize: number; deposit: number };
+
+const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
+
+function Check({ name, label, defaultChecked }: { name: string; label: string; defaultChecked: boolean }) {
+  return (
+    <label className="flex min-h-11 items-center gap-3 text-base">
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-5 accent-indigo-600" />
+      {label}
+    </label>
+  );
+}
+
+function ZoneFields({ state, zone }: { state: ActionState; zone?: ZoneFormValues }) {
+  const fid = (name: string) => (zone ? `${name}-${zone.id}` : name);
+  return (
+    <div className="grid gap-4 sm:grid-cols-4">
+      <Field label="ชื่อโซน" name={fid("zoneName")} error={state.errors?.zoneName}>
+        <input id={fid("zoneName")} name="zoneName" maxLength={60} defaultValue={zone?.name ?? "ทั่วไป"} required className={inputClass} />
+      </Field>
+      <Field label="จำนวนโต๊ะ" name={fid("tableCount")} error={state.errors?.tableCount}>
+        <input id={fid("tableCount")} name="tableCount" type="number" min={1} max={500} defaultValue={zone?.tableCount ?? 20} required className={inputClass} />
+      </Field>
+      <Field label="นั่งได้สูงสุดต่อโต๊ะ" name={fid("maxPartySize")} error={state.errors?.maxPartySize}>
+        <input id={fid("maxPartySize")} name="maxPartySize" type="number" min={1} max={50} defaultValue={zone?.maxPartySize ?? 6} required className={inputClass} />
+      </Field>
+      <Field label="มัดจำต่อโต๊ะ (บาท)" name={fid("deposit")} error={state.errors?.deposit} hint="0 = จองฟรี">
+        <input id={fid("deposit")} name="deposit" type="number" min={0} step="0.01" defaultValue={zone ? zone.deposit / 100 : 0} required className={inputClass} />
+      </Field>
+    </div>
+  );
+}
+
+export function EventForm({ slug, event, posterUrl }: { slug: string; event?: EventFormValues; posterUrl?: string | null }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveEvent, {});
+  return (
+    <form action={action} className={card}>
+      <input type="hidden" name="slug" value={slug} />
+      {event && <input type="hidden" name="id" value={event.id} />}
+      <Field label="ชื่องาน" name="title" error={state.errors?.title}>
+        <input id="title" name="title" maxLength={120} defaultValue={event?.title} required className={inputClass} />
+      </Field>
+      <Field label="รายละเอียด" name="description" error={state.errors?.description} hint="แขกรับเชิญ เงื่อนไข เช่น ห้ามนำอาหารและเครื่องดื่มจากภายนอก">
+        <textarea id="description" name="description" rows={4} maxLength={2000} defaultValue={event?.description ?? ""} className={inputClass} />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="วันที่" name="date" error={state.errors?.date}>
+          <input id="date" name="date" type="date" defaultValue={event?.date} required className={inputClass} />
+        </Field>
+        <Field label="เวลาเริ่มงาน" name="startTime" error={state.errors?.startTime}>
+          <input id="startTime" name="startTime" type="time" defaultValue={event?.startTime} required className={inputClass} />
+        </Field>
+        <Field label="ประตูเปิด (ไม่บังคับ)" name="doorsOpen" error={state.errors?.doorsOpen}>
+          <input id="doorsOpen" name="doorsOpen" type="time" defaultValue={event?.doorsOpen ?? ""} className={inputClass} />
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="สถานที่จัดงาน" name="venueName" error={state.errors?.venueName} hint="เช่น NINETY 9 GARDEN นครปฐม หรือ หอประชุมโรงเรียน">
+          <input id="venueName" name="venueName" maxLength={120} defaultValue={event?.venueName ?? ""} className={inputClass} />
+        </Field>
+        <Field label="ลิงก์แผนที่ (ไม่บังคับ)" name="venueMapUrl" error={state.errors?.venueMapUrl} hint="เช่น ลิงก์ Google Maps">
+          <input id="venueMapUrl" name="venueMapUrl" type="url" maxLength={500} placeholder="https://maps.app.goo.gl/..." defaultValue={event?.venueMapUrl ?? ""} className={inputClass} />
+        </Field>
+      </div>
+      <Field label="ที่อยู่สถานที่ (ไม่บังคับ)" name="venueAddress" error={state.errors?.venueAddress}>
+        <textarea id="venueAddress" name="venueAddress" rows={2} maxLength={300} defaultValue={event?.venueAddress ?? ""} className={inputClass} />
+      </Field>
+      <Field label="โปสเตอร์งาน (ไม่บังคับ)" name="poster" error={state.errors?.poster} hint="JPG, PNG หรือ WebP ไม่เกิน 2 MB">
+        <input id="poster" name="poster" type="file" accept="image/jpeg,image/png,image/webp" className={`${inputClass} py-2`} />
+      </Field>
+      {posterUrl && <Image src={posterUrl} alt={`โปสเตอร์ ${event?.title ?? ""}`} width={480} height={600} unoptimized className="max-h-64 w-auto rounded-xl border border-zinc-200 object-contain" />}
+      {event?.hasPoster && <Check name="removePoster" label="ลบโปสเตอร์" defaultChecked={false} />}
+      {!event && (
+        <div className="grid gap-2 rounded-xl bg-zinc-50 p-3">
+          <p className="text-base font-medium">โซนแรก (เพิ่มโซนอื่นได้หลังสร้างงาน)</p>
+          <ZoneFields state={state} />
+        </div>
+      )}
+      <Check name="active" label="เปิดให้ลูกค้าเห็นและจอง" defaultChecked={event?.active ?? true} />
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton>{event ? "บันทึก" : "เพิ่มงาน"}</SubmitButton>
+        <FormMessage state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function ZoneForm({ slug, eventId, zone }: { slug: string; eventId: string; zone?: ZoneFormValues }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveZone, {});
+  const [deleteState, deleteAction] = useActionState<ActionState, FormData>(deleteZone, {});
+  return (
+    <div className={card}>
+      <form action={action} className="grid gap-4">
+        <input type="hidden" name="slug" value={slug} />
+        <input type="hidden" name="eventId" value={eventId} />
+        {zone && <input type="hidden" name="id" value={zone.id} />}
+        <ZoneFields state={state} zone={zone} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton>{zone ? "บันทึกโซน" : "เพิ่มโซน"}</SubmitButton>
+          <FormMessage state={state} />
+        </div>
+      </form>
+      {zone && (
+        <form action={deleteAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="id" value={zone.id} />
+          <button className="min-h-11 rounded-xl border border-red-300 px-3 text-base font-medium text-red-600">ลบโซน</button>
+          <FormMessage state={deleteState} />
+        </form>
+      )}
+    </div>
+  );
+}
+
+const NEXT: Record<string, [string, string][]> = {
+  pending_payment: [["confirmed", "ยืนยัน (รับเงินแล้ว)"], ["cancelled", "ยกเลิก"]],
+  confirmed: [["arrived", "เข้างานแล้ว"], ["no_show", "ไม่มา"], ["cancelled", "ยกเลิก"]],
+  arrived: [["confirmed", "ย้อนกลับ"]],
+  no_show: [["confirmed", "ย้อนกลับ"]],
+  cancelled: [],
+};
+
+export function ReservationActions({ slug, id, status, tableLabel }: { slug: string; id: string; status: string; tableLabel: string | null }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string>();
+  const [table, setTable] = useState(tableLabel ?? "");
+  const run = (task: () => Promise<{ ok: true } | { ok: false; message: string }>) =>
+    start(async () => {
+      const r = await task();
+      setMessage(r.ok ? undefined : r.message);
+      router.refresh();
+    });
+  return (
+    <div className="grid gap-2">
+      {status !== "cancelled" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={`table-${id}`} className="text-base">เลขโต๊ะ</label>
+          <input id={`table-${id}`} value={table} maxLength={20} onChange={(e) => setTable(e.target.value)} className="h-11 w-28 rounded-xl border border-zinc-300 px-3 text-base" />
+          <button type="button" disabled={pending || table === (tableLabel ?? "")} className="min-h-11 rounded-xl border border-zinc-300 px-3 text-base font-medium disabled:opacity-50" onClick={() => run(() => setReservationTable(slug, id, table))}>
+            บันทึกโต๊ะ
+          </button>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {(NEXT[status] ?? []).map(([next, label]) => (
+          <button
+            key={next}
+            type="button"
+            disabled={pending}
+            className={`min-h-11 rounded-xl border px-3 text-base font-medium disabled:opacity-50 ${next === "cancelled" ? "border-red-300 text-red-600" : "border-zinc-300"}`}
+            onClick={() => run(() => setReservationStatus(slug, id, next))}
+          >
+            {label}
+          </button>
+        ))}
+        {message && <span className="text-base text-red-600">{message}</span>}
+      </div>
+    </div>
+  );
+}

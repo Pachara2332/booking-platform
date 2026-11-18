@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getShopAccess: state.getShopAccess }));
 vi.mock("@/lib/shop-image", () => ({ validateShopImage: vi.fn() }));
-vi.mock("@/lib/shop-access", () => ({ canManageShop: () => true }));
+vi.mock("@/lib/shop-access", () => ({ canManageShop: () => true, isAppointmentShop: (type: string) => type === "salon" || type === "barber" }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { deleteService, removeShopPaymentQr, saveOwnerBarberServices, updateShopInfo, uploadShopPaymentQr } from "./actions";

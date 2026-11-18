@@ -173,3 +173,39 @@ export async function getFoodCatalog(shop: PublicShop) {
   });
   return { menu: menu ?? [], slots };
 }
+
+export type PublicZone = { id: string; name: string; max_party_size: number; deposit_satang: number; tables_left: number };
+export type PublicEvent = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_url: string | null; zones: PublicZone[] };
+
+type EventCatalogRow = Omit<PublicEvent, "zones" | "poster_url"> & {
+  poster_path: string | null;
+  event_zones: (Omit<PublicZone, "tables_left"> & { table_count: number; sort: number })[];
+  event_reservations: { zone_id: string; status: string; hold_expires_at: string | null }[];
+};
+
+export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> {
+  await connection();
+  const db = supabaseAdmin();
+  const now = new Date();
+  const { data } = await db
+    .from("events")
+    .select("id, title, description, starts_at, doors_open_at, venue_name, venue_address, venue_map_url, poster_path, event_zones(id, name, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, hold_expires_at)")
+    .eq("shop_id", shop.id)
+    .eq("active", true)
+    .gt("starts_at", now.toISOString())
+    .order("starts_at")
+    .limit(30);
+  return ((data ?? []) as EventCatalogRow[]).map(({ poster_path, event_zones, event_reservations, ...event }) => ({
+    ...event,
+    poster_url: poster_path ? db.storage.from("event-posters").getPublicUrl(poster_path).data.publicUrl : null,
+    zones: [...event_zones]
+      .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
+      .map((zone) => ({
+        id: zone.id,
+        name: zone.name,
+        max_party_size: zone.max_party_size,
+        deposit_satang: zone.deposit_satang,
+        tables_left: Math.max(zone.table_count - event_reservations.filter((r) => r.zone_id === zone.id && r.status !== "cancelled" && !(r.status === "pending_payment" && r.hold_expires_at && new Date(r.hold_expires_at) < now)).length, 0),
+      })),
+  }));
+}

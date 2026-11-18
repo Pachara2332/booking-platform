@@ -13,6 +13,13 @@ describe("Messenger shop cards", () => {
     expect(messengerCardKind(null, "สวัสดี")).toBeNull();
   });
 
+  it("lists upcoming events for event shops", () => {
+    const text = buildMessengerShopCard("services", { ...shop, type: "event" }, [{ name: "แมตช์แดงเดือด", price_satang: 0, detail: "อา. 22 พ.ย. 23:30" }], [], "https://example.test/s/match").attachment.payload.text;
+    expect(text).toContain("งานที่จะมาถึง");
+    expect(text).toContain("• แมตช์แดงเดือด · อา. 22 พ.ย. 23:30");
+    expect(text).not.toContain("เวลาเปิด");
+  });
+
   it("builds a button template with the shop link and map buttons", () => {
     const card = buildMessengerShopCard("services", shop, [{ name: "ตัดผม", price_satang: 35050, duration_min: 45 }], [{ weekday: 1, opens: "10:00:00", closes: "20:00:00", is_24_hours: false }], "https://example.test/s/mali-hair");
     const payload = card.attachment.payload;

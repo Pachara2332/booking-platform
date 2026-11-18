@@ -47,13 +47,15 @@ async function context(slug: string) {
   return { shop, customer, promptpay: data?.promptpay_id ?? null };
 }
 
-export async function startPayment(slug: string, kind: "booking" | "order" | "balance", refId: string): Promise<{ ok: true; data: PaymentInfo } | { ok: false; message: string }> {
+export async function startPayment(slug: string, kind: "booking" | "order" | "balance" | "event", refId: string): Promise<{ ok: true; data: PaymentInfo } | { ok: false; message: string }> {
   const ctx = await context(slug);
   if (!ctx || (!ctx.promptpay && !ctx.shop.payment_qr_path) || !uuid.safeParse(refId).success) return { ok: false, message: "ร้านยังไม่ได้ตั้งค่า QR รับเงิน" };
   if (!await slipProviderReady()) return { ok: false, message: "ร้านยังไม่พร้อมรับชำระออนไลน์ กรุณาติดต่อร้าน" };
   const db = supabaseAdmin();
   const request = kind === "balance"
     ? db.rpc("begin_balance_payment", { p_customer: ctx.customer.id, p_booking: refId })
+    : kind === "event"
+    ? db.rpc("begin_event_payment", { p_customer: ctx.customer.id, p_reservation: refId })
     : db.rpc("begin_payment", { p_customer: ctx.customer.id, p_booking: kind === "booking" ? refId : null, p_order: kind === "order" ? refId : null });
   const { data: payment, error } = await request
     .single<{ id: string; expected_satang: number; purpose: "deposit" | "balance" | "order"; review_requested_at: string | null; reported_paid_satang: number | null; reported_trans_ref: string | null; reject_reason: string | null }>();
@@ -61,7 +63,7 @@ export async function startPayment(slug: string, kind: "booking" | "order" | "ba
     return { ok: false, message: error?.code === "P0012" ? "หมดเวลาชำระแล้ว กรุณาทำรายการใหม่" : customerErrorMessage(error) };
   }
   const { data: ref } = kind === "balance" ? { data: null } : await db
-    .from(kind === "booking" ? "bookings" : "orders")
+    .from(kind === "booking" ? "bookings" : kind === "event" ? "event_reservations" : "orders")
     .select("hold_expires_at")
     .eq("id", refId)
     .single<{ hold_expires_at: string | null }>();

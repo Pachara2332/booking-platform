@@ -28,6 +28,7 @@ export async function addMember(_: ActionState, formData: FormData): Promise<Act
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   if (parsed.data.role === "owner" && !access.isAdmin) return { errors: { role: "เพิ่มเจ้าของร้านได้เฉพาะผู้ดูแลระบบ" } };
   if (access.shop.type === "food" && parsed.data.role === "staff") return { errors: { role: "ร้านอาหารใช้หน้าที่ครัว" } };
+  if (access.shop.type === "event" && parsed.data.role === "kitchen") return { errors: { role: "ร้านจองโต๊ะไม่มีหน้าที่ครัว" } };
 
   let account;
   try {

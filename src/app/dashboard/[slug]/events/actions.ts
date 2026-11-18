@@ -1,0 +1,161 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getShopAccess } from "@/lib/auth";
+import { canManageShop } from "@/lib/shop-access";
+import { dbErrorMessage, type ActionState } from "@/lib/action";
+import { zonedTime } from "@/lib/booking/availability";
+import { validateShopImage } from "@/lib/shop-image";
+import { addDays } from "@/lib/shop-public";
+import { eventSchema, eventZoneSchema, fieldErrors } from "@/lib/validation";
+
+const uuid = z.string().uuid();
+const RESERVATION_STATUSES = ["confirmed", "arrived", "no_show", "cancelled"] as const;
+const POSTER_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+type OpsResult = { ok: true } | { ok: false; message: string };
+
+async function owner(formData: FormData) {
+  const access = await getShopAccess(String(formData.get("slug") ?? ""));
+  if (!canManageShop(access.role) || access.shop.type !== "event") return { denied: { message: "ไม่มีสิทธิ์จัดการร้านนี้" } as ActionState, access };
+  return { denied: null, access };
+}
+
+function refresh(slug: string) {
+  revalidatePath(`/dashboard/${slug}/events`);
+  revalidatePath(`/s/${slug}`);
+  revalidatePath(`/s/${slug}/me`);
+}
+
+function optionalId(formData: FormData, key: string) {
+  const value = formData.get(key);
+  if (!value) return { ok: true as const, id: null };
+  const parsed = uuid.safeParse(value);
+  return parsed.success ? { ok: true as const, id: parsed.data } : { ok: false as const, id: null };
+}
+
+export async function saveEvent(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = optionalId(formData, "id");
+  if (!id.ok) return { message: "ข้อมูลไม่ถูกต้อง" };
+  const fields = Object.fromEntries(formData);
+  const parsed = eventSchema.safeParse(fields);
+  const zone = id.id ? null : eventZoneSchema.safeParse(fields);
+  if (!parsed.success || (zone && !zone.success)) return { errors: { ...(parsed.success ? {} : fieldErrors(parsed.error)), ...(zone && !zone.success ? fieldErrors(zone.error) : {}) } };
+  const checked = await validateShopImage(formData.get("poster"), "poster");
+  if (checked.error) return { errors: { poster: checked.error } };
+  const d = parsed.data;
+  const tz = access.shop.timezone;
+  const startsAt = zonedTime(d.date, d.startTime, tz);
+  const doorsOpenAt = d.doorsOpen === null ? null : zonedTime(d.doorsOpen <= d.startTime ? d.date : addDays(d.date, -1), d.doorsOpen, tz);
+  if (!id.id && startsAt.getTime() <= Date.now()) return { errors: { date: "เวลาเริ่มงานต้องอยู่ในอนาคต" } };
+  if (zone?.success && zone.data.deposit > 0 && !access.shop.deposits_enabled) return { errors: { deposit: "เปิดรับมัดจำผ่าน QR ที่หน้าข้อมูลร้านก่อน" } };
+
+  const storage = access.supabase.storage.from("event-posters");
+  const posterPath = checked.file ? `${access.shop.id}/${randomUUID()}.${POSTER_TYPES[checked.file.type]}` : null;
+  if (checked.file && posterPath) {
+    const { error: uploadError } = await storage.upload(posterPath, checked.file, { contentType: checked.file.type, cacheControl: "31536000", upsert: false });
+    if (uploadError) return { message: "อัปโหลดโปสเตอร์ไม่สำเร็จ" };
+  }
+  const removePoster = formData.get("removePoster") === "on";
+  const row = {
+    title: d.title,
+    description: d.description,
+    starts_at: startsAt.toISOString(),
+    doors_open_at: doorsOpenAt?.toISOString() ?? null,
+    venue_name: d.venueName,
+    venue_address: d.venueAddress,
+    venue_map_url: d.venueMapUrl,
+    active: d.active,
+    ...(posterPath ? { poster_path: posterPath } : removePoster ? { poster_path: null } : {}),
+  };
+
+  if (id.id) {
+    const { data: before } = await access.supabase.from("events").select("poster_path").eq("id", id.id).eq("shop_id", access.shop.id).maybeSingle<{ poster_path: string | null }>();
+    const { error } = await access.supabase.from("events").update(row).eq("id", id.id).eq("shop_id", access.shop.id);
+    if (error) {
+      if (posterPath) await storage.remove([posterPath]);
+      return { message: dbErrorMessage(error) };
+    }
+    if (before?.poster_path && (posterPath || removePoster)) await storage.remove([before.poster_path]);
+    refresh(access.shop.slug);
+    return { ok: true, message: "บันทึกแล้ว" };
+  }
+
+  const { data: created, error } = await access.supabase.from("events").insert({ ...row, shop_id: access.shop.id }).select("id").single<{ id: string }>();
+  if (error || !created) {
+    if (posterPath) await storage.remove([posterPath]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (!zone?.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  const { error: zoneError } = await access.supabase.from("event_zones").insert({
+    shop_id: access.shop.id,
+    event_id: created.id,
+    name: zone.data.zoneName,
+    table_count: zone.data.tableCount,
+    max_party_size: zone.data.maxPartySize,
+    deposit_satang: zone.data.deposit,
+  });
+  if (zoneError) {
+    await access.supabase.from("events").delete().eq("id", created.id).eq("shop_id", access.shop.id);
+    if (posterPath) await storage.remove([posterPath]);
+    return { message: dbErrorMessage(zoneError) };
+  }
+  refresh(access.shop.slug);
+  return { ok: true, message: "เพิ่มงานแล้ว" };
+}
+
+export async function saveZone(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = optionalId(formData, "id");
+  const eventId = uuid.safeParse(formData.get("eventId"));
+  if (!id.ok || !eventId.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  const parsed = eventZoneSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const z0 = parsed.data;
+  if (z0.deposit > 0 && !access.shop.deposits_enabled) return { errors: { deposit: "เปิดรับมัดจำผ่าน QR ที่หน้าข้อมูลร้านก่อน" } };
+  const row = { name: z0.zoneName, table_count: z0.tableCount, max_party_size: z0.maxPartySize, deposit_satang: z0.deposit };
+  const { error } = id.id
+    ? await access.supabase.from("event_zones").update(row).eq("id", id.id).eq("event_id", eventId.data).eq("shop_id", access.shop.id)
+    : await access.supabase.from("event_zones").insert({ ...row, shop_id: access.shop.id, event_id: eventId.data });
+  if (error) return { message: dbErrorMessage(error) };
+  refresh(access.shop.slug);
+  return { ok: true, message: id.id ? "บันทึกแล้ว" : "เพิ่มโซนแล้ว" };
+}
+
+export async function deleteZone(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = uuid.safeParse(formData.get("id"));
+  if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  const { error, count } = await access.supabase.from("event_zones").delete({ count: "exact" }).eq("id", id.data).eq("shop_id", access.shop.id);
+  if (error) return { message: error.code === "23503" ? "โซนนี้มีการจองแล้ว ลบไม่ได้ ลดจำนวนโต๊ะหรือซ่อนงานแทน" : dbErrorMessage(error) };
+  if (!count) return { message: "ไม่พบโซน" };
+  refresh(access.shop.slug);
+  return { ok: true, message: "ลบโซนแล้ว" };
+}
+
+export async function setReservationStatus(slug: string, id: string, status: string): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  const s = z.enum(RESERVATION_STATUSES).safeParse(status);
+  if (shop.type !== "event" || role === "kitchen" || !uuid.safeParse(id).success || !s.success) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const { error, count } = await supabase.from("event_reservations").update({ status: s.data }, { count: "exact" }).eq("id", id).eq("shop_id", shop.id);
+  if (error) return { ok: false, message: error.code === "P0001" ? "เปลี่ยนเป็นสถานะนี้ไม่ได้" : dbErrorMessage(error) };
+  if (!count) return { ok: false, message: "ไม่พบรายการ" };
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function setReservationTable(slug: string, id: string, label: string): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  const value = label.trim();
+  if (shop.type !== "event" || role === "kitchen" || !uuid.safeParse(id).success || value.length > 20) return { ok: false, message: "เลขโต๊ะยาวไม่เกิน 20 ตัวอักษร" };
+  const { error, count } = await supabase.from("event_reservations").update({ table_label: value || null }, { count: "exact" }).eq("id", id).eq("shop_id", shop.id);
+  if (error) return { ok: false, message: dbErrorMessage(error) };
+  if (!count) return { ok: false, message: "ไม่พบรายการ" };
+  refresh(slug);
+  return { ok: true };
+}

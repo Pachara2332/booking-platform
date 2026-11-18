@@ -37,7 +37,7 @@ export const createShopSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "ใช้ a-z 0-9 และ - ยาว 3–40 ตัว ไม่ขึ้นต้น/ลงท้ายด้วย -"),
-  type: z.enum(["salon", "barber", "food"], { message: "เลือกประเภทร้าน" }),
+  type: z.enum(["salon", "barber", "food", "event"], { message: "เลือกประเภทร้าน" }),
   name: text(100),
   ownerEmail: z.string().trim().toLowerCase().email("อีเมลเจ้าของร้านไม่ถูกต้อง"),
 });
@@ -132,6 +132,34 @@ export const orderSchema = contactSchema.extend({
     .array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(50) }))
     .min(1, "เลือกอย่างน้อย 1 เมนู")
     .max(30),
+});
+
+export const eventSchema = z.object({
+  title: text(120),
+  description: optionalText(2000),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "เลือกวันที่"),
+  startTime: time,
+  doorsOpen: z.union([time, z.literal("").transform(() => null)]),
+  venueName: z.preprocess((v) => v ?? "", optionalText(120)),
+  venueAddress: z.preprocess((v) => v ?? "", optionalText(300)),
+  venueMapUrl: z.preprocess(
+    (v) => v ?? "",
+    z.string().trim().max(500, "ยาวไม่เกิน 500 ตัวอักษร").refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "ใส่ลิงก์ที่ขึ้นต้นด้วย https://").transform((v) => (v === "" ? null : v)),
+  ),
+  active: checkbox,
+});
+
+export const eventZoneSchema = z.object({
+  zoneName: text(60),
+  tableCount: intIn(1, 500),
+  maxPartySize: intIn(1, 50),
+  deposit: baht,
+});
+
+export const reserveTableSchema = contactSchema.extend({
+  eventId: z.string().uuid(),
+  zoneId: z.string().uuid(),
+  partySize: z.number().int().min(1, "อย่างน้อย 1 คน").max(50, "สูงสุด 50 คน"),
 });
 
 export type FieldErrors = Record<string, string>;

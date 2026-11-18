@@ -12,4 +12,4 @@ export function formatDate(isoOrDate: string, timeZone: string) {
   }).format(d);
 }
 
-export const BRAND = { salon: "#db2777", barber: "#1e3a8a", food: "#ea580c" } as const;
+export const BRAND = { salon: "#db2777", barber: "#1e3a8a", food: "#ea580c", event: "#047857" } as const;

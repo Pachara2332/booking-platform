@@ -16,6 +16,7 @@ vi.mock("@/lib/shop-public", () => ({
   getHours: async () => ({ hours: [], closed: new Set() }),
   getBookingCatalog: async () => ({ services: [], staff: [] }),
   getFoodCatalog: async () => ({ menu: [], slots: [] }),
+  getEventCatalog: async () => [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", tables_left: 3 }] }],
   bookableDates: async () => [],
 }));
 vi.mock("@/lib/shop-hours-display", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/shop-hours-display", () => ({
 vi.mock("@/lib/customer", () => ({ savedContactFor: async () => state.saved }));
 vi.mock("./booking-flow", () => ({ BookingFlow: (props: Record<string, unknown>) => (state.flowProps.push(props), createElement("p", null, "FLOW")) }));
 vi.mock("./order-flow", () => ({ OrderFlow: (props: Record<string, unknown>) => (state.flowProps.push(props), createElement("p", null, "FLOW")) }));
+vi.mock("./event-flow", () => ({ EventFlow: (props: Record<string, unknown>) => (state.flowProps.push(props), createElement("p", null, "FLOW")) }));
 
 import ShopPage from "./page";
 
@@ -73,6 +75,15 @@ describe("customer shop header", () => {
     state.saved = { name: "May", phoneMasked: "••• ••• 4187", phoneVerified: true, canForget: false };
     await render();
     expect(state.flowProps.at(-1)?.saved).toEqual(state.saved);
+  });
+
+  it("shows upcoming events and the saved contact for event shops", async () => {
+    state.shop = { ...state.shop, type: "event", cancel_before_hours: 2 };
+    state.saved = { name: "May", phoneMasked: "••• ••• 4187", phoneVerified: true, canForget: false };
+    const out = await render();
+    expect(out).toContain("จองโต๊ะร่วมงาน");
+    expect(out).toContain("การจองของฉัน");
+    expect(state.flowProps.at(-1)).toMatchObject({ events: [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", tables_left: 3 }] }], cancelHours: 2, saved: state.saved });
   });
 
   it("passes no saved contact when the customer has not opted in", async () => {

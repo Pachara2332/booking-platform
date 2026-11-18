@@ -8,13 +8,14 @@ const TYPE: Record<string, [string, IconName, string]> = {
   salon: ["ร้านเสริมสวย", "scissors", "bg-pink-50 text-pink-700"],
   barber: ["บาร์เบอร์", "scissors", "bg-blue-50 text-blue-700"],
   food: ["ร้านอาหาร", "utensils", "bg-orange-50 text-orange-700"],
+  event: ["จองโต๊ะ/อีเวนต์", "calendar", "bg-emerald-50 text-emerald-700"],
 };
 
 export default async function AdminPage(props: PageProps<"/admin">) {
   const { supabase } = await requireAdmin();
   const search = await props.searchParams;
   const query = typeof search.q === "string" ? search.q.trim().slice(0, 100) : "";
-  const selectedType = ["salon", "barber", "food"].includes(String(search.type)) ? String(search.type) : "";
+  const selectedType = ["salon", "barber", "food", "event"].includes(String(search.type)) ? String(search.type) : "";
   const selectedStatus = search.status === "active" || search.status === "inactive" ? search.status : "";
   const { data: shops } = await supabase.from("shops").select("id, slug, name, type, active, created_at").order("created_at", { ascending: false });
   const list = shops ?? [];
@@ -67,6 +68,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
                 <option value="salon">ร้านเสริมสวย</option>
                 <option value="barber">บาร์เบอร์</option>
                 <option value="food">ร้านอาหาร</option>
+                <option value="event">จองโต๊ะ/งานอีเวนต์</option>
               </select>
             </label>
             <label className="grid gap-1.5 text-sm font-medium text-zinc-700">

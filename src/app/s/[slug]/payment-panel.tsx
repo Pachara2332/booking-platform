@@ -46,7 +46,7 @@ export function PaymentPanel({
   onPaid,
 }: {
   slug: string;
-  kind: "booking" | "order" | "balance";
+  kind: "booking" | "order" | "balance" | "event";
   refId: string;
   title: string;
   onPaid: () => void;

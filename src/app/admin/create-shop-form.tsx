@@ -21,6 +21,7 @@ export function CreateShopForm() {
           <option value="salon">ร้านเสริมสวย</option>
           <option value="barber">บาร์เบอร์</option>
           <option value="food">ร้านอาหารสั่งล่วงหน้า</option>
+          <option value="event">จองโต๊ะ/งานอีเวนต์</option>
         </select>
       </Field>
       <Field label="slug (ใช้ในลิงก์ร้าน)" name="slug" error={state.errors?.slug} hint="เช่น mali-hair → /s/mali-hair">

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: vi.fn() }));
 
-import { lineMessage, pushLine } from "./outbox";
+import { eventReservationMessage, lineMessage, pushLine } from "./outbox";
 
 const shop = { name: "ร้านตัวอย่าง", timezone: "Asia/Bangkok" };
 const start = "2032-01-01T10:00:00Z";
@@ -17,6 +17,18 @@ const row = {
 };
 
 describe("LINE notification delivery", () => {
+  it("words event reservation messages and drops stale ones", () => {
+    const reservation = { status: "confirmed", party_size: 4, table_label: "A5", events: { title: "แมตช์แดงเดือด", starts_at: start, venue_name: "NINETY 9 GARDEN" }, event_zones: { name: "หน้าจอใหญ่" } };
+    const event = (template: string) => ({ ...row, template, payload: { reservationId: "r1", startsAt: start } });
+    expect(eventReservationMessage(event("event_reservation_confirmed"), shop, reservation)).toMatch(/ยืนยันการจองโต๊ะ\nแมตช์แดงเดือด[\s\S]*NINETY 9 GARDEN\nหน้าจอใหญ่ · โต๊ะ A5 · 4 คน/);
+    expect(eventReservationMessage(event("shop_event_reservation_new"), shop, reservation)).toContain("มีการจองโต๊ะใหม่");
+    expect(eventReservationMessage(event("event_reservation_table"), shop, reservation)).toContain("ร้านจัดโต๊ะให้แล้ว");
+    expect(eventReservationMessage(event("event_reservation_reminder"), shop, reservation, Date.parse(start) + 1)).toBeNull();
+    expect(eventReservationMessage(event("event_reservation_confirmed"), shop, { ...reservation, status: "cancelled" })).toBeNull();
+    expect(eventReservationMessage(event("event_reservation_cancelled"), shop, { ...reservation, status: "cancelled" })).toContain("ยกเลิกการจองโต๊ะแล้ว");
+    expect(eventReservationMessage(event("event_reservation_confirmed"), shop, null)).toBeNull();
+  });
+
   it("skips reminders for cancelled or moved bookings", () => {
     expect(lineMessage(row, shop, { status: "cancelled", starts_at: start, code: "ABC123" }, null, 0)).toBeNull();
     expect(lineMessage(row, shop, { status: "confirmed", starts_at: "2032-01-02T10:00:00Z", code: "ABC123" }, null, 0)).toBeNull();

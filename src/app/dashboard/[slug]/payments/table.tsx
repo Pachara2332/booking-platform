@@ -25,6 +25,7 @@ type Payment = {
   slip_trans_ref: string | null;
   bookings: { code: string; starts_at: string; customers: Customer } | null;
   orders: { queue_no: number; pickup_at: string; customers: Customer } | null;
+  event_reservations: { table_label: string | null; events: { title: string; starts_at: string }; customers: Customer } | null;
 };
 
 const STATUS: Record<string, [string, string]> = {
@@ -101,7 +102,7 @@ export function PaymentsTable({
       )}
       <div className="grid gap-2">
         {payments.map((p) => {
-          const ref = p.bookings ?? p.orders;
+          const ref = p.bookings ?? p.orders ?? p.event_reservations;
           const who = ref?.customers;
           const [baseLabel, cls] = STATUS[p.status] ?? [p.status, "bg-zinc-100"];
           const label = p.review_requested_at ? "รอตรวจสลิป" : baseLabel;
@@ -114,7 +115,7 @@ export function PaymentsTable({
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>
                   <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-800">{purpose}</span>
                   <span className="text-zinc-500">
-                    {p.bookings ? `นัด ${p.bookings.code} · ${formatDate(p.bookings.starts_at, timeZone)} ${formatTime(p.bookings.starts_at, timeZone)}` : p.orders ? `ออเดอร์คิว ${p.orders.queue_no} · รับ ${formatTime(p.orders.pickup_at, timeZone)}` : ""}
+                    {p.bookings ? `นัด ${p.bookings.code} · ${formatDate(p.bookings.starts_at, timeZone)} ${formatTime(p.bookings.starts_at, timeZone)}` : p.orders ? `ออเดอร์คิว ${p.orders.queue_no} · รับ ${formatTime(p.orders.pickup_at, timeZone)}` : p.event_reservations ? `จองโต๊ะ ${p.event_reservations.events.title} · ${formatDate(p.event_reservations.events.starts_at, timeZone)} ${formatTime(p.event_reservations.events.starts_at, timeZone)}${p.event_reservations.table_label ? ` · โต๊ะ ${p.event_reservations.table_label}` : ""}` : ""}
                   </span>
                 </div>
                 <div className="text-zinc-600">

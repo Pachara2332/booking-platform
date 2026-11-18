@@ -1,3 +1,5 @@
+import type { ShopType } from "@/lib/auth";
+
 export type ShopMemberRole = "owner" | "staff" | "kitchen";
 export type ShopAccessRole = ShopMemberRole | "platform_admin";
 
@@ -11,4 +13,8 @@ export function canManageShop(role: ShopAccessRole): boolean {
 
 export function canAccessShopSetup(role: ShopAccessRole): boolean {
   return canManageShop(role);
+}
+
+export function isAppointmentShop(type: ShopType): boolean {
+  return type === "salon" || type === "barber";
 }

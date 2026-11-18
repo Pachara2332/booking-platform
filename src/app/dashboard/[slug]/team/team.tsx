@@ -75,8 +75,8 @@ export function Team({ slug, shopType, me, isAdmin, members }: { slug: string; s
           </Field>
           <Field label="หน้าที่" name="role" error={state.errors?.role}>
             <select id="role" name="role" className={inputClass} defaultValue={shopType === "food" ? "kitchen" : "staff"}>
-              {shopType !== "food" && <option value="staff">พนักงาน (ดูตารางนัด เปลี่ยนสถานะ เพิ่ม walk-in)</option>}
-              <option value="kitchen">ครัว (หน้าจอครัว ปิดเมนูหมด)</option>
+              {shopType !== "food" && <option value="staff">{shopType === "event" ? "พนักงาน (ดูรายชื่อจอง เช็คอิน กำหนดโต๊ะ)" : "พนักงาน (ดูตารางนัด เปลี่ยนสถานะ เพิ่ม walk-in)"}</option>}
+              {shopType !== "event" && <option value="kitchen">ครัว (หน้าจอครัว ปิดเมนูหมด)</option>}
               {isAdmin && <option value="owner">เจ้าของร้าน</option>}
             </select>
           </Field>
