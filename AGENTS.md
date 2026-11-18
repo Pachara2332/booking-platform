@@ -52,7 +52,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 ### Database
 - `supabase/migrations/` append-only, timestamped; business rules live in SQL (`security definer` RPCs, triggers, `bookings_no_overlap` exclusion constraint, RLS on every tenant table keyed by `shop_id`).
 - `tests/db/*.test.ts` run migrations in PGlite (`tests/db/harness.ts` stubs `auth`/`storage`); every DB change gets a test here.
-- `supabase/seed.sql` sample shops; `scripts/create-admin.mjs`, `scripts/seed-demo.mjs`.
+- `supabase/seed.sql` sample shops; `scripts/create-admin.mjs`, `scripts/seed-demo.mjs` (demo salon, barber, food and the `demo-nr-sports` event organizer; `--nr-poster=<file>` uploads its Match Day poster).
 
 ### Where to change what
 - New customer-facing write: SQL RPC in a new migration + test in `tests/db`, then a server action in `src/app/s/[slug]` calling it with `supabaseAdmin()`.
