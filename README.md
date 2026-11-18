@@ -98,6 +98,17 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 | `npm run typecheck` | ตรวจ type |
 | `npm run lint` | ตรวจ lint |
 
+## Monitoring และ backup
+
+- **Uptime:** ตั้งบริการตรวจ uptime (เช่น UptimeRobot หรือ Better Stack) ให้เรียก `GET {APP_BASE_URL}/api/health` ทุก 5 นาที และแจ้งเตือนเข้า LINE หรืออีเมลเมื่อไม่ได้ 200 endpoint นี้ตอบ `{ ok, database, worker }` และขึ้น 503 เมื่อ DB ตอบไม่ได้ หรือมีแจ้งเตือน LINE ค้างเกิน 15 นาที (แปลว่า cron worker ไม่ทำงาน) ไม่มีข้อมูลลับในคำตอบ
+- **Backup ฐานข้อมูล:** ตรวจว่าแผน Supabase ของ project มี daily backup หรือ PITR หรือไม่ ถ้าไม่มี ให้ dump เองอย่างน้อยวันละครั้งก่อนรับข้อมูลร้านจริง แล้วเก็บไฟล์นอกเครื่อง (เข้ารหัสไว้ เพราะมีข้อมูลลูกค้า)
+  ```bash
+  npx supabase db dump --linked -f backup-schema.sql
+  npx supabase db dump --linked --data-only -f backup-data.sql
+  ```
+  ไฟล์ใน Storage (โลโก้ โปสเตอร์ สลิป) ไม่อยู่ใน dump ต้องสำรองแยก
+- **ซ้อม restore:** อย่างน้อยหนึ่งครั้งก่อน pilot ให้ restore dump เข้า Supabase project เปล่าแล้วเปิดหน้าร้านดูว่าข้อมูลครบ
+
 ## หมายเหตุ
 
 ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน และ anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ประกาศความเป็นส่วนตัวอยู่ที่ `/privacy` (บัญชีหลังร้าน) และ `/s/{slug}/privacy` (ลูกค้าของแต่ละร้าน) อ่านชื่อและอีเมลติดต่อจาก env ข้อความยังเป็นร่าง ต้องให้ผู้รู้ PDPA ตรวจก่อนเปิด pilot

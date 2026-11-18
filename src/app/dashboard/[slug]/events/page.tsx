@@ -226,7 +226,10 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
         </section>
       )}
       <section className="grid gap-2">
-        <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
+          {reservations.length > 0 && <a href={`/dashboard/${slug}/events/export?event=${selected.id}`} download className="inline-flex min-h-11 items-center rounded-xl border border-zinc-300 px-3 text-base font-medium">ดาวน์โหลดรายชื่อ (CSV)</a>}
+        </div>
         {reservations.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีการจอง</p>}
         {reservations.map((r, i) => (
           <div key={r.id} className={`grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 ${r.status === "cancelled" ? "opacity-60" : ""}`}>
