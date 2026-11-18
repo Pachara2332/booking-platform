@@ -28,6 +28,10 @@ export function customerErrorMessage(error: { code?: string } | null | undefined
       return "ร้านยังไม่เปิดรับมัดจำออนไลน์ เลือกโซนอื่นหรือติดต่อร้าน";
     case "P0015":
       return "จำนวนคนเกินที่โซนนี้รับต่อการจอง";
+    case "P0023":
+      return "โค้ดส่วนลดใช้ไม่ได้ หรือหมดอายุแล้ว";
+    case "P0024":
+      return "โค้ดส่วนลดถูกใช้ครบแล้ว";
     case "P0016":
       return "คุณจองงานนี้ไว้แล้ว ดูได้ที่การจองของฉัน";
     case "P0017":

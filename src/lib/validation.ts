@@ -167,6 +167,15 @@ export const reserveTableSchema = contactSchema.extend({
   eventId: z.string().uuid(),
   zoneId: z.string().uuid(),
   partySize: z.number().int().min(1, "อย่างน้อย 1 คน").max(50, "สูงสุด 50 คน"),
+  discountCode: z.string().trim().toUpperCase().max(20, "โค้ดยาวไม่เกิน 20 ตัว").optional().default(""),
+});
+
+export const discountCodeSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/, "ใช้ A-Z 0-9 และ - ยาว 3–20 ตัว"),
+  kind: z.enum(["percent", "amount"]),
+  value: z.coerce.number().positive("ต้องมากกว่า 0"),
+  maxUses: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "อย่างน้อย 1 ครั้ง").max(100000)]),
+  expires: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา")]),
 });
 
 export type FieldErrors = Record<string, string>;

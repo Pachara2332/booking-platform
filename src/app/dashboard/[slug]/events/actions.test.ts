@@ -24,7 +24,7 @@ vi.mock("@/lib/shop-public", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { addEventWalkIn, cancelEvent, checkInReservation, moveReservation, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, checkInReservation, moveReservation, saveDiscountCode, setDiscountActive, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 const SHOP = { id: "s1", slug: "match-day", type: "event", timezone: "Asia/Bangkok", deposits_enabled: false };
 const ID = "6f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -248,5 +248,35 @@ describe("booking changes", () => {
     f.set("id", ID);
     f.set("confirm", "on");
     expect(await cancelEvent({}, f)).toEqual({ message: "งานเริ่มไปแล้ว ยกเลิกทั้งงานไม่ได้" });
+  });
+});
+
+describe("discount codes", () => {
+  function codeForm(values: Record<string, string>) {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ slug: "match-day", eventId: ID, code: "early20", kind: "percent", value: "20", maxUses: "", expires: "", ...values })) f.set(k, v);
+    return f;
+  }
+
+  it("saves percent and baht codes in the shop time zone", async () => {
+    expect(await saveDiscountCode({}, codeForm({}))).toMatchObject({ ok: true });
+    expect(state.insert).toHaveBeenCalledWith("event_discount_codes", { shop_id: "s1", event_id: ID, code: "EARLY20", kind: "percent", value: 20, max_uses: null, expires_at: null });
+    await saveDiscountCode({}, codeForm({ code: "MINUS", kind: "amount", value: "99.50", maxUses: "10", expires: "2099-11-20T18:00" }));
+    expect(state.insert).toHaveBeenLastCalledWith("event_discount_codes", { shop_id: "s1", event_id: ID, code: "MINUS", kind: "amount", value: 9950, max_uses: 10, expires_at: "2099-11-20T11:00:00.000Z" });
+  });
+
+  it("rejects bad codes and values before inserting", async () => {
+    for (const values of [{ code: "a b" }, { value: "150" }, { value: "12.5" }, { kind: "amount", value: "1.234" }, { value: "0" }] as Record<string, string>[]) {
+      expect((await saveDiscountCode({}, codeForm(values))).errors).toBeTruthy();
+    }
+    expect(state.insert).not.toHaveBeenCalled();
+    state.getShopAccess.mockResolvedValue(access("staff"));
+    expect(await saveDiscountCode({}, codeForm({}))).toMatchObject({ message: expect.any(String) });
+    expect((await setDiscountActive("match-day", ID, false)).ok).toBe(false);
+  });
+
+  it("turns a code off for the owner", async () => {
+    expect(await setDiscountActive("match-day", ID, false)).toEqual({ ok: true });
+    expect(state.update).toHaveBeenCalledWith("event_discount_codes", { active: false });
   });
 });

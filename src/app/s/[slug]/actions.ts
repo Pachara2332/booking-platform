@@ -255,6 +255,25 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
   return { ok: true, data: { id: data.id, queueNo: data.queue_no, status: data.status } };
 }
 
+const discountPreviewSchema = z.object({
+  eventId: z.string().uuid(),
+  zoneId: z.string().uuid(),
+  partySize: z.number().int().min(1).max(50),
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/),
+});
+
+export async function previewDiscount(slug: string, input: unknown): Promise<Result<{ code: string; discount: number }>> {
+  const shop = await shopOf(slug, "event");
+  if (!shop) return { ok: false, message: "ไม่พบร้าน" };
+  const parsed = discountPreviewSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "โค้ดส่วนลดใช้ไม่ได้ หรือหมดอายุแล้ว" };
+  if (!(await allow("change"))) return { ok: false, message: RATE_LIMITED };
+  const d = parsed.data;
+  const { data, error } = await supabaseAdmin().rpc("preview_event_discount", { p_shop: shop.id, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_code: d.code }).single<{ base: number; discount: number }>();
+  if (error || !data) return { ok: false, message: customerErrorMessage(error) };
+  return { ok: true, data: { code: d.code, discount: data.discount } };
+}
+
 export async function joinWaitlist(slug: string, input: unknown): Promise<Result> {
   const shop = await shopOf(slug, "event");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
@@ -306,7 +325,7 @@ export async function reserveTable(slug: string, input: unknown): Promise<Result
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
-    .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize })
+    .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_code: d.discountCode || null })
     .single<{ id: string; status: string; ticket_code: string }>();
   if (error || !data) return { ok: false, message: error?.code === "P0006" ? "งานหรือโซนนี้ไม่เปิดรับจองแล้ว" : customerErrorMessage(error) };
   await rememberContact(shop.id, fields.rememberContact === true);

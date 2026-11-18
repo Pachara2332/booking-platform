@@ -9,7 +9,7 @@ import type { SavedContact } from "@/lib/customer";
 import type { PublicEvent, PublicZone } from "@/lib/shop-public";
 import { maxParty, payWord, unit, Venue, when, type BookingWindow } from "./event-shared";
 import { formatBaht } from "@/lib/money";
-import { joinWaitlist, reserveTable } from "./actions";
+import { joinWaitlist, previewDiscount, reserveTable } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 import { EventTicket } from "./event-ticket";
@@ -28,11 +28,29 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
   const [pending, start] = useTransition();
   const [reserved, setReserved] = useState<{ id: string; status: string; ticketCode: string; qr: string | null; event: PublicEvent; zone: PublicZone }>();
   const [waitlisted, setWaitlisted] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [discount, setDiscount] = useState<{ code: string; amount: number; key: string }>();
+  const [codeMessage, setCodeMessage] = useState<string>();
   const zone = selected.zones.find((z) => z.id === zoneId);
   const waiting = zone?.left === 0;
   const partyMax = (z: PublicZone) => (z.left === 0 ? z.max_party_size : maxParty(z));
   const index = STEPS.findIndex(([key]) => key === step);
-  const total = zone ? (zone.kind === "ticket" ? zone.deposit_satang * partySize : zone.deposit_satang) : 0;
+  const base = zone ? (zone.kind === "ticket" ? zone.deposit_satang * partySize : zone.deposit_satang) : 0;
+  const applied = discount && discount.key === `${zoneId}:${partySize}` ? discount : undefined;
+  const total = Math.max(base - (applied?.amount ?? 0), 0);
+
+  function applyCode() {
+    if (!zone) return;
+    setCodeMessage(undefined);
+    start(async () => {
+      const r = await previewDiscount(slug, { eventId: selected.id, zoneId: zone.id, partySize, code: codeInput });
+      if (r.ok) setDiscount({ code: r.data.code, amount: r.data.discount, key: `${zone.id}:${partySize}` });
+      else {
+        setDiscount(undefined);
+        setCodeMessage(r.message);
+      }
+    });
+  }
 
   function go(next: Step) {
     setStep(next);
@@ -64,7 +82,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
       return;
     }
     start(async () => {
-      const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
+      const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember, discountCode: applied?.code ?? "" });
       if (r.ok) {
         setReserved({ ...r.data, event: selected, zone });
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -167,12 +185,24 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
       {step === "contact" && zone && (
         <div className="grid gap-3">
           <h2 className="text-xl font-bold">{waiting ? "เข้าคิวรอในชื่อใคร" : "จองในชื่อใคร"}</h2>
+          {base > 0 && !waiting && (
+            <div className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
+              <label htmlFor="discount-code" className="text-base font-semibold">โค้ดส่วนลด (ถ้ามี)</label>
+              <div className="flex gap-2">
+                <input id="discount-code" value={codeInput} maxLength={20} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCodeInput(e.target.value.toUpperCase())} className="h-12 min-w-0 flex-1 rounded-xl border border-zinc-300 px-3 text-base uppercase" />
+                <button type="button" disabled={pending || codeInput.trim().length < 3} onClick={applyCode} className="min-h-12 shrink-0 rounded-xl border-2 border-[var(--brand)] px-4 font-semibold text-[var(--brand)] disabled:opacity-50">ใช้โค้ด</button>
+              </div>
+              {applied && <p className="text-base text-green-700">ใช้โค้ด {applied.code} ลด {formatBaht(applied.amount)}</p>}
+              {codeMessage && <p role="alert" className="text-base text-red-600">{codeMessage}</p>}
+            </div>
+          )}
           <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
           <dl className="grid gap-2 rounded-2xl bg-white p-4 text-base shadow-sm">
             <div className="flex justify-between gap-3"><dt className="text-zinc-500">งาน</dt><dd className="text-right font-semibold">{selected.title}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-zinc-500">โซน</dt><dd className="text-right">{zone.name}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-zinc-500">จำนวน</dt><dd className="text-right">{partySize} {zone.kind === "ticket" ? "ที่นั่ง" : "คน"}</dd></div>
-            <div className="flex justify-between gap-3 border-t border-zinc-100 pt-2"><dt className="text-zinc-500">{total ? `${payWord(zone.kind)}ที่ต้องชำระ` : "ค่าใช้จ่าย"}</dt><dd className="text-right font-bold">{total ? formatBaht(total) : "ฟรี"}</dd></div>
+            {applied && <div className="flex justify-between gap-3"><dt className="text-zinc-500">ส่วนลด {applied.code}</dt><dd className="text-right text-green-700">−{formatBaht(applied.amount)}</dd></div>}
+            <div className="flex justify-between gap-3 border-t border-zinc-100 pt-2"><dt className="text-zinc-500">{base ? `${payWord(zone.kind)}ที่ต้องชำระ` : "ค่าใช้จ่าย"}</dt><dd className="text-right font-bold">{base ? formatBaht(total) : "ฟรี"}</dd></div>
             <p className="text-sm text-zinc-500">ยกเลิกเองได้ก่อนเริ่มงาน {cancelHours} ชม.</p>
           </dl>
         </div>
