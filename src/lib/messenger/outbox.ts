@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadShopCard } from "@/lib/line/shop-card-reply";
-import { eventReservationMessage, lineMessage } from "@/lib/line/outbox";
+import { eventReservationMessage, lineMessage, loadWaitlistMessage } from "@/lib/line/outbox";
 import { buildMessengerShopCard } from "./cards";
 import { sendMessenger } from "./graph";
 
@@ -40,6 +40,7 @@ export async function messengerNotificationText(row: NotificationRow) {
   const { data: shop, error } = await db.from("shops").select("name, timezone").eq("id", row.shop_id).maybeSingle<{ name: string; timezone: string }>();
   if (error || !shop) throw new Error("shop unavailable");
   const target = { ...row, to_line_user_id: row.psid };
+  if (row.template === "event_waitlist_open") return loadWaitlistMessage(row.shop_id, row.payload.waitlistId, shop.name);
   if (row.template.startsWith("event_reservation_")) {
     const result = await db.from("event_reservations").select("status, party_size, table_label, deposit_satang, events(title, starts_at, venue_name, cancelled_at), event_zones(name, kind)").eq("id", row.payload.reservationId).eq("shop_id", row.shop_id).maybeSingle<NonNullable<Parameters<typeof eventReservationMessage>[2]>>();
     if (result.error) throw new Error("reservation unavailable");

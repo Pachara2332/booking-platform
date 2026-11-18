@@ -89,7 +89,7 @@ describe("customer shop header", () => {
     expect(out).toContain("การจองของฉัน");
     expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e1"[^>]*>[\s\S]*แมตช์แดงเดือด[\s\S]*NINETY 9 GARDEN[\s\S]*เหลือ 3 โต๊ะ/);
     expect(out).toContain("งานเต็ม");
-    expect(out).not.toContain('href="/s/mali/e/e2"');
+    expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e2"[^>]*>[\s\S]*งานเต็ม[\s\S]*เต็มแล้ว · เข้าคิวรอได้/);
     expect(out).toMatch(/<a[^>]*href="\/s\/mali\/e\/e3"[^>]*>[\s\S]*งานเปิดจองทีหลัง[\s\S]*เปิดจอง /);
     expect(out).toContain("ปิดรับจองแล้ว");
     expect(out).not.toContain('href="/s/mali/e/e4"');

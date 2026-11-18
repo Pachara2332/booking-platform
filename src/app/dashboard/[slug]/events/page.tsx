@@ -14,7 +14,7 @@ import { summarizeEvent, type SummaryPayment } from "@/lib/event-summary";
 import { EventSummaryPanel } from "./summary";
 import { hasTicket, ticketQrDataUrl, ticketToShow } from "@/lib/event-ticket";
 import { EventTicket } from "@/app/s/[slug]/event-ticket";
-import { CancelEventForm, EventForm, ReservationActions, WalkInForm, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
+import { CancelEventForm, DiscountCodeForm, DiscountToggle, EventForm, ReservationActions, WalkInForm, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: "รอมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่มา", cancelled: "ยกเลิก" };
 
@@ -22,7 +22,7 @@ type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max
 type Booked = { zone_id: string; status: string; party_size: number };
 type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
-type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; arrived_count: number; customers: { display_name: string | null; phone: string | null } | null };
+type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; arrived_count: number; discount_code_id: string | null; customers: { display_name: string | null; phone: string | null } | null };
 type Access = Awaited<ReturnType<typeof getShopAccess>>;
 
 const live = (r: { status: string }) => r.status !== "cancelled";
@@ -140,11 +140,24 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
 
   const { data: reservationData } = await supabase
     .from("event_reservations")
-    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, ticket_code, arrived_count, customers(display_name, phone)")
+    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, ticket_code, arrived_count, discount_code_id, customers(display_name, phone)")
     .eq("shop_id", shop.id)
     .eq("event_id", selected.id)
     .order("created_at");
   const reservations = (reservationData ?? []) as unknown as ReservationRow[];
+  const { data: waitData } = await supabase
+    .from("event_waitlist")
+    .select("id, party_size, status, notified_at, zone_id, customers(display_name, phone)")
+    .eq("shop_id", shop.id)
+    .eq("event_id", selected.id)
+    .in("status", ["waiting", "notified"])
+    .order("created_at");
+  const { data: codeData } = owner
+    ? await supabase.from("event_discount_codes").select("id, code, kind, value, max_uses, expires_at, active").eq("shop_id", shop.id).eq("event_id", selected.id).order("created_at")
+    : { data: null };
+  const codes = (codeData ?? []) as { id: string; code: string; kind: "percent" | "amount"; value: number; max_uses: number | null; expires_at: string | null; active: boolean }[];
+  const codeUses = (id: string) => reservations.filter((r) => r.discount_code_id === id && r.status !== "cancelled").length;
+  const waitlist = (waitData ?? []) as unknown as { id: string; party_size: number; status: string; notified_at: string | null; zone_id: string; customers: { display_name: string | null; phone: string | null } | null }[];
   const summary = summarizeEvent(selected.event_zones, reservations, owner ? (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? [] : []);
   const open = reservations.filter((r) => r.status === "pending_payment" || r.status === "confirmed");
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
@@ -225,6 +238,23 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
           ))}
         </section>
       )}
+      {waitlist.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">คิวรอ {waitlist.length} รายการ</h2>
+          <p className="text-sm text-zinc-500">มีคนยกเลิกเมื่อไหร่ ระบบแจ้งคิวแรกที่ที่ว่างพอทาง LINE/Messenger ให้เอง คนที่ไม่ได้เชื่อม LINE ให้โทรแจ้งตามเบอร์</p>
+          <ol className="grid gap-2">
+            {waitlist.map((w, i) => (
+              <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-3">
+                <span className="text-base">{i + 1}. <span className="font-semibold">{w.customers?.display_name ?? "ลูกค้า"}</span> · {w.party_size} คน · {zoneOf(w.zone_id)?.name}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {w.customers?.phone && <a href={`tel:${w.customers.phone}`} className="text-base text-brand underline">{w.customers.phone}</a>}
+                  <span className={`rounded-full px-2 py-0.5 text-sm ${w.status === "notified" ? "bg-amber-50 text-amber-900" : "bg-zinc-100"}`}>{w.status === "notified" && w.notified_at ? `แจ้งแล้ว ${formatTime(w.notified_at, tz)} น.` : "รอ"}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <section className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
@@ -263,6 +293,16 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
             ))}
             <h3 className="text-base font-semibold">เพิ่มโซน</h3>
             <ZoneForm slug={slug} eventId={selected.id} />
+          </section>
+          <section className="grid gap-2">
+            <h2 className="text-lg font-semibold">โค้ดส่วนลด</h2>
+            {codes.map((c) => (
+              <div key={c.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-3 ${c.active ? "" : "opacity-60"}`}>
+                <span className="text-base"><span className="font-mono font-bold">{c.code}</span> · ลด {c.kind === "percent" ? `${c.value}%` : formatBaht(c.value)} · ใช้แล้ว {codeUses(c.id)}{c.max_uses ? `/${c.max_uses}` : ""}{c.expires_at ? ` · หมดอายุ ${formatDate(c.expires_at, tz)} ${formatTime(c.expires_at, tz)} น.` : ""}{c.active ? "" : " · ปิดอยู่"}</span>
+                <DiscountToggle slug={slug} id={c.id} active={c.active} />
+              </div>
+            ))}
+            <DiscountCodeForm slug={slug} eventId={selected.id} />
           </section>
           <section className="grid gap-2">
             <h2 className="text-lg font-semibold">แก้ไขงาน</h2>

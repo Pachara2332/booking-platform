@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { addEventWalkIn, cancelEvent, deleteZone, moveReservation, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { addEventWalkIn, cancelEvent, deleteZone, moveReservation, saveDiscountCode, saveEvent, saveZone, setDiscountActive, setReservationStatus, setReservationTable } from "./actions";
 
 export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; bookingOpens: string; bookingCloses: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
 export type ZoneKind = "table" | "ticket";
@@ -287,5 +287,59 @@ export function WalkInForm({ slug, eventId, zones }: { slug: string; eventId: st
         {message && <p role={message.ok ? "status" : "alert"} className={`text-base ${message.ok ? "text-green-700" : "text-red-700"}`}>{message.text}</p>}
       </div>
     </form>
+  );
+}
+
+export function DiscountCodeForm({ slug, eventId }: { slug: string; eventId: string }) {
+  const [state, action] = useActionState<ActionState, FormData>(saveDiscountCode, {});
+  const [kind, setKind] = useState("percent");
+  return (
+    <form action={action} className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="eventId" value={eventId} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="โค้ด" name="code" error={state.errors?.code} hint="A-Z 0-9 และ - เช่น EARLY20">
+          <input id="code" name="code" required maxLength={20} autoCapitalize="characters" autoComplete="off" className={`${inputClass} uppercase`} />
+        </Field>
+        <Field label="ลดแบบ" name="kind">
+          <Select id="kind" name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="percent">เปอร์เซ็นต์</option>
+            <option value="amount">จำนวนเงิน (บาท)</option>
+          </Select>
+        </Field>
+        <Field label={kind === "percent" ? "ลดกี่ %" : "ลดกี่บาท"} name="value" error={state.errors?.value}>
+          <input id="value" name="value" required inputMode="decimal" className={inputClass} />
+        </Field>
+        <Field label="ใช้ได้กี่ครั้ง (ไม่บังคับ)" name="maxUses" error={state.errors?.maxUses} hint="ว่างไว้ = ไม่จำกัด">
+          <input id="maxUses" name="maxUses" type="number" min={1} inputMode="numeric" className={inputClass} />
+        </Field>
+        <Field label="หมดอายุ (ไม่บังคับ)" name="expires" error={state.errors?.expires}>
+          <input id="expires" name="expires" type="datetime-local" className={inputClass} />
+        </Field>
+      </div>
+      <p className="text-sm text-zinc-500">ส่วนลดใช้กับมัดจำหรือค่าบัตรที่ลูกค้าจ่ายผ่านระบบเท่านั้น โซนฟรีไม่มีผล</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton>เพิ่มโค้ด</SubmitButton>
+        <FormMessage state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function DiscountToggle({ slug, id, active }: { slug: string; id: string; active: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<string>();
+  return (
+    <span className="flex items-center gap-2">
+      <button type="button" disabled={pending} className={`min-h-11 rounded-xl border px-3 text-base font-medium disabled:opacity-50 ${active ? "border-red-300 text-red-600" : "border-zinc-300"}`} onClick={() => start(async () => {
+        const r = await setDiscountActive(slug, id, !active);
+        setMessage(r.ok ? undefined : r.message);
+        router.refresh();
+      })}>
+        {active ? "ปิดโค้ด" : "เปิดโค้ด"}
+      </button>
+      {message && <span className="text-sm text-red-600">{message}</span>}
+    </span>
   );
 }

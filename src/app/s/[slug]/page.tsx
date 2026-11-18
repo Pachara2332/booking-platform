@@ -78,7 +78,7 @@ async function EventSection({ shop }: { shop: PublicShop }) {
       {events.map((e) => {
         const full = e.zones.every((z) => z.left === 0);
         const win = bookingWindow(e, shop.timezone, now);
-        const locked = full || win.closed;
+        const locked = win.closed;
         const body = (
           <>
             {e.poster_url && <Image src={e.poster_url} alt={`โปสเตอร์ ${e.title}`} width={640} height={800} unoptimized className="h-auto w-full bg-zinc-100 object-contain" />}
@@ -87,7 +87,7 @@ async function EventSection({ shop }: { shop: PublicShop }) {
               <span className="text-base">{when(e, shop.timezone)}</span>
               {(e.venue_name || e.venue_address) && <span className="text-base text-zinc-600">{e.venue_name ?? e.venue_address}</span>}
               <span className="mt-2 flex items-center justify-between gap-3">
-                <span className={`text-sm font-semibold ${locked ? "text-zinc-500" : "text-[var(--brand)]"}`}>{win.closed ? win.label : leftLabel(e.zones)}</span>
+                <span className={`text-sm font-semibold ${locked ? "text-zinc-500" : "text-[var(--brand)]"}`}>{win.closed ? win.label : full ? "เต็มแล้ว · เข้าคิวรอได้" : leftLabel(e.zones)}</span>
                 {!locked && (win.open
                   ? <span className="rounded-xl bg-[var(--brand)] px-4 py-2 text-base font-semibold text-white">จอง</span>
                   : <span className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{win.label}</span>)}

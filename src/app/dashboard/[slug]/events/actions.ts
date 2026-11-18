@@ -10,7 +10,7 @@ import { zonedTime } from "@/lib/booking/availability";
 import { validateShopImage } from "@/lib/shop-image";
 import { addDays } from "@/lib/shop-public";
 import { normalizeCustomerPhone } from "@/lib/phone";
-import { eventSchema, eventZoneSchema, fieldErrors } from "@/lib/validation";
+import { discountCodeSchema, eventSchema, eventZoneSchema, fieldErrors } from "@/lib/validation";
 
 const uuid = z.string().uuid();
 const RESERVATION_STATUSES = ["confirmed", "arrived", "no_show", "cancelled"] as const;
@@ -154,6 +154,34 @@ export async function cancelEvent(_: ActionState, formData: FormData): Promise<A
   if (error) return { message: error.code === "P0002" ? "งานเริ่มไปแล้ว ยกเลิกทั้งงานไม่ได้" : dbErrorMessage(error) };
   refresh(access.shop.slug);
   return { ok: true, message: `ยกเลิกงานแล้ว ยกเลิกการจอง ${Number(data ?? 0)} รายการ` };
+}
+
+export async function saveDiscountCode(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const eventId = uuid.safeParse(formData.get("eventId"));
+  const parsed = discountCodeSchema.safeParse(Object.fromEntries(formData));
+  if (!eventId.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const d = parsed.data;
+  if (d.kind === "percent" && (!Number.isInteger(d.value) || d.value > 100)) return { errors: { value: "เปอร์เซ็นต์ต้องเป็นจำนวนเต็ม 1–100" } };
+  const value = d.kind === "percent" ? d.value : Math.round(d.value * 100);
+  if (d.kind === "amount" && (Math.abs(d.value * 100 - value) > 1e-6 || value > 100_000_000)) return { errors: { value: "กรอกจำนวนเงินไม่เกิน 2 ตำแหน่งทศนิยมและไม่เกิน 1,000,000 บาท" } };
+  const expiresAt = d.expires ? zonedTime(d.expires.slice(0, 10), d.expires.slice(11), access.shop.timezone).toISOString() : null;
+  const { error } = await access.supabase.from("event_discount_codes").insert({ shop_id: access.shop.id, event_id: eventId.data, code: d.code, kind: d.kind, value, max_uses: d.maxUses, expires_at: expiresAt });
+  if (error) return error.code === "23505" ? { errors: { code: "งานนี้มีโค้ดนี้แล้ว" } } : { message: dbErrorMessage(error) };
+  refresh(access.shop.slug);
+  return { ok: true, message: `เพิ่มโค้ด ${d.code} แล้ว` };
+}
+
+export async function setDiscountActive(slug: string, id: string, active: boolean): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type !== "event" || !canManageShop(role) || !uuid.safeParse(id).success) return { ok: false, message: "ไม่มีสิทธิ์" };
+  const { error, count } = await supabase.from("event_discount_codes").update({ active }, { count: "exact" }).eq("id", id).eq("shop_id", shop.id);
+  if (error) return { ok: false, message: dbErrorMessage(error) };
+  if (!count) return { ok: false, message: "ไม่พบโค้ด" };
+  refresh(slug);
+  return { ok: true };
 }
 
 export async function deleteZone(_: ActionState, formData: FormData): Promise<ActionState> {

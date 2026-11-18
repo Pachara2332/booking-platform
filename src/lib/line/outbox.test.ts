@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: vi.fn() }));
 
-import { eventReservationMessage, lineMessage, pushLine, paymentReviewMessage } from "./outbox";
+import { eventReservationMessage, lineMessage, pushLine, paymentReviewMessage, waitlistMessage } from "./outbox";
 
 const shop = { name: "ร้านตัวอย่าง", timezone: "Asia/Bangkok" };
 const start = "2032-01-01T10:00:00Z";
@@ -73,5 +73,14 @@ describe("LINE notification delivery", () => {
     expect(paymentReviewMessage(shop, { status: "verified", review_requested_at: "2026-11-19T03:00:00Z", reported_paid_satang: 50000 })).toBeNull();
     expect(paymentReviewMessage(shop, { status: "pending", review_requested_at: null, reported_paid_satang: null })).toBeNull();
     expect(paymentReviewMessage(shop, null)).toBeNull();
+  });
+
+  it("words the waitlist notice with a link and drops it when stale", () => {
+    const w = { status: "notified", party_size: 2, event_id: "e1", events: { title: "แมตช์", starts_at: "2099-01-01T00:00:00Z", cancelled_at: null }, event_zones: { name: "VIP" }, shops: { slug: "nr" } };
+    expect(waitlistMessage("NR", w, "https://q.example")).toBe("NR\nมีที่ว่างแล้ว แมตช์\nโซน VIP · 2 คน\nใครจองก่อนได้ก่อน รีบจองได้เลย\nhttps://q.example/s/nr/e/e1");
+    expect(waitlistMessage("NR", w, undefined)).not.toContain("https://");
+    expect(waitlistMessage("NR", { ...w, status: "booked" }, "https://q.example")).toBeNull();
+    expect(waitlistMessage("NR", { ...w, events: { ...w.events, cancelled_at: "2026-01-01T00:00:00Z" } }, "https://q.example")).toBeNull();
+    expect(waitlistMessage("NR", { ...w, events: { ...w.events, starts_at: "2020-01-01T00:00:00Z" } }, "https://q.example")).toBeNull();
   });
 });
