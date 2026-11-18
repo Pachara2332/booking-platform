@@ -13,7 +13,7 @@ type OutboxRow = {
 type Shop = { name: string; timezone: string };
 type Booking = { status: string; starts_at: string; code: string };
 type Order = { status: string; pickup_at: string; queue_no: number };
-type Reservation = { status: string; party_size: number; table_label: string | null; events: { title: string; starts_at: string; venue_name: string | null } | null; event_zones: { name: string } | null };
+type Reservation = { status: string; party_size: number; table_label: string | null; deposit_satang: number; events: { title: string; starts_at: string; venue_name: string | null; cancelled_at: string | null } | null; event_zones: { name: string; kind: string } | null };
 type Outcome = "sent" | "retry" | "failed" | "cancelled";
 type DeliveryOutcome = Exclude<Outcome, "cancelled">;
 type ReplyRow = { id: string; shop_id: string; to_line_user_id: string; body: string; lease_token: string };
@@ -57,11 +57,17 @@ export function lineMessage(row: OutboxRow, shop: Shop, booking: Booking | null,
 export function eventReservationMessage(row: OutboxRow, shop: Shop, reservation: Reservation | null, now = Date.now()) {
   const event = reservation?.events;
   if (!reservation || !event) return null;
-  const where = `${event.title}\n${dateLabel(event.starts_at, shop.timezone)}${event.venue_name ? `\n${event.venue_name}` : ""}\n${reservation.event_zones?.name ?? ""}${reservation.table_label ? ` · โต๊ะ ${reservation.table_label}` : ""} · ${reservation.party_size} คน`;
-  if (row.template === "event_reservation_cancelled") return reservation.status === "cancelled" ? `${shop.name}\nยกเลิกการจองโต๊ะแล้ว\n${event.title}` : null;
+  const ticket = reservation.event_zones?.kind === "ticket";
+  const unit = ticket ? "ที่นั่ง" : "โต๊ะ";
+  const where = `${event.title}\n${dateLabel(event.starts_at, shop.timezone)}${event.venue_name ? `\n${event.venue_name}` : ""}\n${reservation.event_zones?.name ?? ""}${reservation.table_label ? ` · โต๊ะ ${reservation.table_label}` : ""} · ${reservation.party_size} ${ticket ? "ที่นั่ง" : "คน"}`;
+  if (row.template === "event_reservation_cancelled") {
+    if (reservation.status !== "cancelled") return null;
+    if (!event.cancelled_at) return `${shop.name}\nยกเลิกการจอง${unit}แล้ว\n${event.title}`;
+    return `${shop.name}\nร้านยกเลิกงาน ${event.title}\nการจอง${unit}ของคุณถูกยกเลิกแล้ว${reservation.deposit_satang > 0 ? `\nหากชำระ${ticket ? "ค่าบัตร" : "มัดจำ"}แล้ว ร้านจะติดต่อเรื่องคืนเงิน` : ""}`;
+  }
   if (reservation.status !== "confirmed") return null;
-  if (row.template === "event_reservation_confirmed") return `${shop.name}\nยืนยันการจองโต๊ะ\n${where}`;
-  if (row.template === "shop_event_reservation_new") return `${shop.name}\nมีการจองโต๊ะใหม่\n${where}`;
+  if (row.template === "event_reservation_confirmed") return `${shop.name}\nยืนยันการจอง${unit}\n${where}`;
+  if (row.template === "shop_event_reservation_new") return `${shop.name}\nมีการจอง${unit}ใหม่\n${where}`;
   if (row.template === "event_reservation_table") return reservation.table_label ? `${shop.name}\nร้านจัดโต๊ะให้แล้ว\n${where}` : null;
   if (row.template === "event_reservation_reminder") return new Date(event.starts_at).getTime() > now ? `${shop.name}\nเตือนงานพรุ่งนี้\n${where}` : null;
   return null;
@@ -98,7 +104,7 @@ async function deliver(row: OutboxRow) {
     let message: string | null = null;
     const isEventReservation = row.template.startsWith("event_reservation_") || row.template === "shop_event_reservation_new";
     if (isEventReservation) {
-      const result = await db.from("event_reservations").select("status, party_size, table_label, events(title, starts_at, venue_name), event_zones(name)").eq("id", row.payload.reservationId).eq("shop_id", row.shop_id).maybeSingle<Reservation>();
+      const result = await db.from("event_reservations").select("status, party_size, table_label, deposit_satang, events(title, starts_at, venue_name, cancelled_at), event_zones(name, kind)").eq("id", row.payload.reservationId).eq("shop_id", row.shop_id).maybeSingle<Reservation>();
       if (result.error) throw new Error("reservation unavailable");
       message = eventReservationMessage(row, shop, result.data);
     } else if (row.template.startsWith("booking_") || row.template === "shop_booking_new") {

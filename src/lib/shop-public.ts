@@ -23,6 +23,7 @@ export type PublicShop = {
   payment_qr_path: string | null;
   liff_id: string | null;
   liff_channel_id: string | null;
+  theme?: { brand?: string } | null;
 };
 
 export type Hours = { weekday: number; opens: string; closes: string; is_24_hours: boolean };
@@ -31,7 +32,7 @@ export const getPublicShop = cache(async (slug: string) => {
   await connection();
   const { data } = await supabaseAdmin()
     .from("shops")
-    .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, payment_qr_path, cancel_before_hours, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled, liff_id, liff_channel_id")
+    .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, payment_qr_path, cancel_before_hours, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled, liff_id, liff_channel_id, theme")
     .eq("slug", slug)
     .eq("active", true)
     .maybeSingle<PublicShop>();
@@ -174,13 +175,14 @@ export async function getFoodCatalog(shop: PublicShop) {
   return { menu: menu ?? [], slots };
 }
 
-export type PublicZone = { id: string; name: string; max_party_size: number; deposit_satang: number; tables_left: number };
+export type ZoneKind = "table" | "ticket";
+export type PublicZone = { id: string; name: string; kind: ZoneKind; max_party_size: number; deposit_satang: number; left: number };
 export type PublicEvent = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_url: string | null; zones: PublicZone[] };
 
 type EventCatalogRow = Omit<PublicEvent, "zones" | "poster_url"> & {
   poster_path: string | null;
-  event_zones: (Omit<PublicZone, "tables_left"> & { table_count: number; sort: number })[];
-  event_reservations: { zone_id: string; status: string; hold_expires_at: string | null }[];
+  event_zones: (Omit<PublicZone, "left"> & { table_count: number; sort: number })[];
+  event_reservations: { zone_id: string; party_size: number; status: string; hold_expires_at: string | null }[];
 };
 
 export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> {
@@ -189,7 +191,7 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
   const now = new Date();
   const { data } = await db
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, venue_name, venue_address, venue_map_url, poster_path, event_zones(id, name, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, hold_expires_at)")
+    .select("id, title, description, starts_at, doors_open_at, venue_name, venue_address, venue_map_url, poster_path, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, party_size, status, hold_expires_at)")
     .eq("shop_id", shop.id)
     .eq("active", true)
     .gt("starts_at", now.toISOString())
@@ -203,9 +205,12 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
       .map((zone) => ({
         id: zone.id,
         name: zone.name,
+        kind: zone.kind,
         max_party_size: zone.max_party_size,
         deposit_satang: zone.deposit_satang,
-        tables_left: Math.max(zone.table_count - event_reservations.filter((r) => r.zone_id === zone.id && r.status !== "cancelled" && !(r.status === "pending_payment" && r.hold_expires_at && new Date(r.hold_expires_at) < now)).length, 0),
+        left: Math.max(zone.table_count - event_reservations
+          .filter((r) => r.zone_id === zone.id && r.status !== "cancelled" && !(r.status === "pending_payment" && r.hold_expires_at && new Date(r.hold_expires_at) < now))
+          .reduce((n, r) => n + (zone.kind === "ticket" ? r.party_size : 1), 0), 0),
       })),
   }));
 }

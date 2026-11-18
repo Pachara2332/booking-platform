@@ -18,7 +18,7 @@ const row = {
 
 describe("LINE notification delivery", () => {
   it("words event reservation messages and drops stale ones", () => {
-    const reservation = { status: "confirmed", party_size: 4, table_label: "A5", events: { title: "แมตช์แดงเดือด", starts_at: start, venue_name: "NINETY 9 GARDEN" }, event_zones: { name: "หน้าจอใหญ่" } };
+    const reservation = { status: "confirmed", party_size: 4, table_label: "A5", deposit_satang: 50000, events: { title: "แมตช์แดงเดือด", starts_at: start, venue_name: "NINETY 9 GARDEN", cancelled_at: null }, event_zones: { name: "หน้าจอใหญ่", kind: "table" } };
     const event = (template: string) => ({ ...row, template, payload: { reservationId: "r1", startsAt: start } });
     expect(eventReservationMessage(event("event_reservation_confirmed"), shop, reservation)).toMatch(/ยืนยันการจองโต๊ะ\nแมตช์แดงเดือด[\s\S]*NINETY 9 GARDEN\nหน้าจอใหญ่ · โต๊ะ A5 · 4 คน/);
     expect(eventReservationMessage(event("shop_event_reservation_new"), shop, reservation)).toContain("มีการจองโต๊ะใหม่");
@@ -27,6 +27,11 @@ describe("LINE notification delivery", () => {
     expect(eventReservationMessage(event("event_reservation_confirmed"), shop, { ...reservation, status: "cancelled" })).toBeNull();
     expect(eventReservationMessage(event("event_reservation_cancelled"), shop, { ...reservation, status: "cancelled" })).toContain("ยกเลิกการจองโต๊ะแล้ว");
     expect(eventReservationMessage(event("event_reservation_confirmed"), shop, null)).toBeNull();
+    const seats = { ...reservation, table_label: null, event_zones: { name: "หอประชุม", kind: "ticket" } };
+    expect(eventReservationMessage(event("event_reservation_confirmed"), shop, seats)).toMatch(/ยืนยันการจองที่นั่ง[\s\S]*หอประชุม · 4 ที่นั่ง$/);
+    const called = eventReservationMessage(event("event_reservation_cancelled"), shop, { ...seats, status: "cancelled", events: { ...reservation.events, cancelled_at: start } });
+    expect(called).toContain("ร้านยกเลิกงาน แมตช์แดงเดือด");
+    expect(called).toContain("หากชำระค่าบัตรแล้ว ร้านจะติดต่อเรื่องคืนเงิน");
   });
 
   it("skips reminders for cancelled or moved bookings", () => {

@@ -345,7 +345,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
 
 const RESERVATION_LABEL: Record<string, string> = { pending_payment: "รอชำระมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่ได้มา", cancelled: "ยกเลิกแล้ว" };
 
-type Reservation = { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; changeable: boolean; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null }; event_zones: { name: string } };
+type Reservation = { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; changeable: boolean; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: "table" | "ticket" } };
 
 export function MyReservations({ slug, timeZone, reservations }: { slug: string; timeZone: string; reservations: Reservation[] }) {
   const router = useRouter();
@@ -359,17 +359,17 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
         <div key={r.id} className="grid gap-2 rounded-2xl bg-white p-4 text-base shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <span className="font-bold">{r.events.title}</span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-sm ${r.status === "cancelled" ? "bg-zinc-100 text-zinc-500" : "bg-[var(--brand)] text-white"}`}>{RESERVATION_LABEL[r.status] ?? r.status}</span>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-sm ${r.status === "cancelled" ? "bg-zinc-100 text-zinc-500" : "bg-[var(--brand)] text-white"}`}>{r.events.cancelled_at && r.status === "cancelled" ? "งานถูกยกเลิก" : RESERVATION_LABEL[r.status] ?? r.status}</span>
           </div>
           <p>{formatDate(r.events.starts_at, timeZone)} · เริ่ม {formatTime(r.events.starts_at, timeZone)} น.{r.events.doors_open_at && ` · ประตูเปิด ${formatTime(r.events.doors_open_at, timeZone)} น.`}</p>
           {r.events.venue_name && <p>สถานที่: {r.events.venue_name}</p>}
-          <p>{r.event_zones.name}{r.table_label ? ` · โต๊ะ ${r.table_label}` : ""} · {r.party_size} คน{r.deposit_satang > 0 ? ` · มัดจำ ${formatBaht(r.deposit_satang)}` : ""}</p>
+          <p>{r.event_zones.name}{r.table_label ? ` · โต๊ะ ${r.table_label}` : ""} · {r.party_size} {r.event_zones.kind === "ticket" ? "ที่นั่ง" : "คน"}{r.deposit_satang > 0 ? ` · ${r.event_zones.kind === "ticket" ? "ค่าบัตร" : "มัดจำ"} ${formatBaht(r.deposit_satang)}` : ""}</p>
           {r.status === "pending_payment" &&
             (paying === r.id ? (
-              <PaymentPanel slug={slug} kind="event" refId={r.id} title={`มัดจำโต๊ะ ${r.events.title}`} onPaid={() => { setPaying(null); router.refresh(); }} />
+              <PaymentPanel slug={slug} kind="event" refId={r.id} title={`${r.event_zones.kind === "ticket" ? "ค่าบัตร" : "มัดจำโต๊ะ"} ${r.events.title}`} onPaid={() => { setPaying(null); router.refresh(); }} />
             ) : (
               <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(r.id)}>
-                ชำระมัดจำเพื่อยืนยันโต๊ะ
+                {r.event_zones.kind === "ticket" ? "ชำระค่าบัตรเพื่อยืนยันที่นั่ง" : "ชำระมัดจำเพื่อยืนยันโต๊ะ"}
               </button>
             ))}
           {r.changeable && (

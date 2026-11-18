@@ -5,10 +5,11 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
-import { deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
-export type ZoneFormValues = { id: string; name: string; tableCount: number; maxPartySize: number; deposit: number };
+export type ZoneKind = "table" | "ticket";
+export type ZoneFormValues = { id: string; name: string; kind: ZoneKind; tableCount: number; maxPartySize: number; deposit: number; booked: number; locked: boolean };
 
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
 
@@ -23,18 +24,27 @@ function Check({ name, label, defaultChecked }: { name: string; label: string; d
 
 function ZoneFields({ state, zone }: { state: ActionState; zone?: ZoneFormValues }) {
   const fid = (name: string) => (zone ? `${name}-${zone.id}` : name);
+  const [kind, setKind] = useState<ZoneKind>(zone?.kind ?? "table");
+  const ticket = kind === "ticket";
   return (
-    <div className="grid gap-4 sm:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
       <Field label="ชื่อโซน" name={fid("zoneName")} error={state.errors?.zoneName}>
         <input id={fid("zoneName")} name="zoneName" maxLength={60} defaultValue={zone?.name ?? "ทั่วไป"} required className={inputClass} />
       </Field>
-      <Field label="จำนวนโต๊ะ" name={fid("tableCount")} error={state.errors?.tableCount}>
-        <input id={fid("tableCount")} name="tableCount" type="number" min={1} max={500} defaultValue={zone?.tableCount ?? 20} required className={inputClass} />
+      <Field label="ประเภท" name={fid("kind")} error={state.errors?.kind} hint={zone?.locked ? "มีการจองแล้ว เปลี่ยนไม่ได้" : undefined}>
+        <select id={fid("kind")} name="kind" value={kind} disabled={zone?.locked} onChange={(e) => setKind(e.target.value as ZoneKind)} className={inputClass}>
+          <option value="table">จองเป็นโต๊ะ</option>
+          <option value="ticket">ที่นั่ง/บัตรต่อคน</option>
+        </select>
       </Field>
-      <Field label="นั่งได้สูงสุดต่อโต๊ะ" name={fid("maxPartySize")} error={state.errors?.maxPartySize}>
+      {zone?.locked && <input type="hidden" name="kind" value={kind} />}
+      <Field label={ticket ? "จำนวนที่นั่งทั้งหมด" : "จำนวนโต๊ะ"} name={fid("tableCount")} error={state.errors?.tableCount} hint={zone?.booked ? `จองแล้ว ${zone.booked} ${ticket ? "ที่นั่ง" : "โต๊ะ"}` : undefined}>
+        <input id={fid("tableCount")} name="tableCount" type="number" min={1} max={ticket ? 5000 : 500} defaultValue={zone?.tableCount ?? 20} required className={inputClass} />
+      </Field>
+      <Field label={ticket ? "บัตรสูงสุดต่อการจอง" : "นั่งได้สูงสุดต่อโต๊ะ"} name={fid("maxPartySize")} error={state.errors?.maxPartySize}>
         <input id={fid("maxPartySize")} name="maxPartySize" type="number" min={1} max={50} defaultValue={zone?.maxPartySize ?? 6} required className={inputClass} />
       </Field>
-      <Field label="มัดจำต่อโต๊ะ (บาท)" name={fid("deposit")} error={state.errors?.deposit} hint="0 = จองฟรี">
+      <Field label={ticket ? "ค่าบัตรต่อคน (บาท)" : "มัดจำต่อโต๊ะ (บาท)"} name={fid("deposit")} error={state.errors?.deposit} hint="0 = จองฟรี">
         <input id={fid("deposit")} name="deposit" type="number" min={0} step="0.01" defaultValue={zone ? zone.deposit / 100 : 0} required className={inputClass} />
       </Field>
     </div>
@@ -130,7 +140,7 @@ const NEXT: Record<string, [string, string][]> = {
   cancelled: [],
 };
 
-export function ReservationActions({ slug, id, status, tableLabel }: { slug: string; id: string; status: string; tableLabel: string | null }) {
+export function ReservationActions({ slug, id, status, tableLabel, tables }: { slug: string; id: string; status: string; tableLabel: string | null; tables: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
@@ -143,7 +153,7 @@ export function ReservationActions({ slug, id, status, tableLabel }: { slug: str
     });
   return (
     <div className="grid gap-2">
-      {status !== "cancelled" && (
+      {tables && status !== "cancelled" && (
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={`table-${id}`} className="text-base">เลขโต๊ะ</label>
           <input id={`table-${id}`} value={table} maxLength={20} onChange={(e) => setTable(e.target.value)} className="h-11 w-28 rounded-xl border border-zinc-300 px-3 text-base" />
@@ -167,5 +177,27 @@ export function ReservationActions({ slug, id, status, tableLabel }: { slug: str
         {message && <span className="text-base text-red-600">{message}</span>}
       </div>
     </div>
+  );
+}
+
+export function CancelEventForm({ slug, eventId, summary }: { slug: string; eventId: string; summary: string[] }) {
+  const [state, action] = useActionState<ActionState, FormData>(cancelEvent, {});
+  return (
+    <form action={action} className="grid gap-3 rounded-2xl border border-red-200 bg-red-50 p-5">
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="id" value={eventId} />
+      <ul className="grid gap-1 text-base text-red-900">
+        {summary.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      <label className="flex min-h-11 items-center gap-3 text-base">
+        <input type="checkbox" name="confirm" required className="size-5 accent-red-600" />
+        ยืนยันยกเลิกงานนี้ ย้อนกลับไม่ได้
+      </label>
+      {state.errors?.confirm && <p className="text-base font-medium text-red-700">{state.errors.confirm}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="min-h-11 rounded-xl bg-red-600 px-4 text-base font-semibold text-white">ยกเลิกงาน</button>
+        <FormMessage state={state} />
+      </div>
+    </form>
   );
 }

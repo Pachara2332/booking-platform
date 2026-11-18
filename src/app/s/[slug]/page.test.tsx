@@ -16,7 +16,7 @@ vi.mock("@/lib/shop-public", () => ({
   getHours: async () => ({ hours: [], closed: new Set() }),
   getBookingCatalog: async () => ({ services: [], staff: [] }),
   getFoodCatalog: async () => ({ menu: [], slots: [] }),
-  getEventCatalog: async () => [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", tables_left: 3 }] }],
+  getEventCatalog: async () => [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", left: 3 }] }],
   bookableDates: async () => [],
 }));
 vi.mock("@/lib/shop-hours-display", () => ({
@@ -83,7 +83,7 @@ describe("customer shop header", () => {
     const out = await render();
     expect(out).toContain("จองโต๊ะร่วมงาน");
     expect(out).toContain("การจองของฉัน");
-    expect(state.flowProps.at(-1)).toMatchObject({ events: [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", tables_left: 3 }] }], cancelHours: 2, saved: state.saved });
+    expect(state.flowProps.at(-1)).toMatchObject({ events: [{ id: "e1", title: "แมตช์แดงเดือด", zones: [{ id: "z1", name: "ทั่วไป", left: 3 }] }], cancelHours: 2, saved: state.saved });
   });
 
   it("passes no saved contact when the customer has not opted in", async () => {

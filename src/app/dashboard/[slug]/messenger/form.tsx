@@ -31,6 +31,8 @@ export function MessengerChannelForm({ slug, pageId, hasToken, hasAppSecret, web
         <code className="break-all rounded-lg bg-white p-3 text-sm">{webhookUrl}</code>
         <p>Verify token</p>
         <code className="break-all rounded-lg bg-white p-3 text-sm">{verifyToken ?? "บันทึกการเชื่อมเพจก่อน ระบบจะสร้างให้"}</code>
+        <p>Webhook fields: messages, messaging_postbacks, messaging_referrals</p>
+        <p>ลูกค้ากดรับแจ้งเตือนทาง Messenger ได้จากหน้ารายการของฉัน Meta ให้ส่งแจ้งเตือนได้เฉพาะภายใน 24 ชั่วโมงหลังลูกค้าทักเพจล่าสุด เกินนั้นระบบจะข้ามไป</p>
         <p>แอปที่ยังไม่ผ่าน App Review อาจรับแชทได้เฉพาะคนที่มีบทบาทในแอป ทดสอบกับบัญชีอื่นก่อนเปิดใช้จริง</p>
         <p>ระบบเก็บข้อความแชท 180 วัน แล้วลบข้อความเก่าอัตโนมัติ</p>
       </div>

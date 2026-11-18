@@ -3,14 +3,16 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { readBody } from "@/lib/read-body";
 import { messengerVerifyToken, safeEqual, verifyMessengerSignature } from "@/lib/messenger/signature";
 import { messengerCardKind } from "@/lib/messenger/cards";
-import { replyMessengerShopCard } from "@/lib/messenger/outbox";
+import { replyMessengerLinked, replyMessengerShopCard } from "@/lib/messenger/outbox";
+import { messengerLinkSecret, verifyMessengerLink } from "@/lib/messenger/link-token";
 
-type Shop = { id: string; messenger_page_id: string | null };
+type Shop = { id: string; name: string; messenger_page_id: string | null };
 type Messaging = {
   sender?: { id?: unknown };
   timestamp?: unknown;
   message?: { mid?: unknown; text?: unknown; is_echo?: unknown; quick_reply?: { payload?: unknown }; attachments?: unknown };
-  postback?: { mid?: unknown; title?: unknown; payload?: unknown };
+  postback?: { mid?: unknown; title?: unknown; payload?: unknown; referral?: { ref?: unknown } };
+  referral?: { ref?: unknown };
 };
 
 const mediaLabels: Record<string, string> = {
@@ -24,11 +26,11 @@ const mediaLabels: Record<string, string> = {
 
 async function loadShop(slug: string) {
   const db = supabaseAdmin();
-  const { data: shop } = await db.from("shops").select("id, messenger_page_id").eq("slug", slug).eq("active", true).maybeSingle<Shop>();
+  const { data: shop } = await db.from("shops").select("id, name, messenger_page_id").eq("slug", slug).eq("active", true).maybeSingle<Shop>();
   if (!shop?.messenger_page_id) return null;
   const { data: secret, error } = await db.rpc("messenger_app_secret", { p_shop: shop.id });
   if (error || typeof secret !== "string" || !secret) return null;
-  return { id: shop.id, pageId: shop.messenger_page_id, secret };
+  return { id: shop.id, name: shop.name, pageId: shop.messenger_page_id, secret };
 }
 
 function text(value: unknown, max: number) {
@@ -93,15 +95,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       if (typeof psid !== "string" || !/^\d{5,30}$/.test(psid) || psid === shop.pageId
         || typeof event.timestamp !== "number" || !Number.isSafeInteger(event.timestamp) || event.timestamp < 1) continue;
       const parsed = readEvent(event);
-      if (!parsed) continue;
+      const ref = event.postback?.referral?.ref ?? event.referral?.ref;
+      if (!parsed && ref === undefined) continue;
       const { data: inserted, error } = await db.rpc("process_messenger_event", {
         p_shop: shop.id,
         p_psid: psid,
-        p_mid: parsed.mid,
-        p_body: parsed.body,
+        p_mid: parsed?.mid ?? null,
+        p_body: parsed?.body ?? null,
         p_event_timestamp: event.timestamp,
       });
       if (error) return NextResponse.json({ error: "event_processing_failed" }, { status: 503 });
+      const linkSecret = ref === undefined ? null : messengerLinkSecret();
+      const requestId = linkSecret ? verifyMessengerLink(linkSecret, shop.id, ref) : null;
+      if (requestId) {
+        const { data: linked, error: linkError } = await db.rpc("link_messenger_customer", { p_shop: shop.id, p_request: requestId, p_psid: psid });
+        if (linkError) return NextResponse.json({ error: "event_processing_failed" }, { status: 503 });
+        if (linked === true) after(() => replyMessengerLinked(shop.id, psid, shop.name).catch(() => undefined));
+      }
+      if (!parsed) continue;
       const kind = messengerCardKind(parsed.payload, parsed.payload ? null : parsed.body);
       if (inserted === true && kind) after(() => replyMessengerShopCard(shop.id, psid, kind).catch(() => undefined));
     }

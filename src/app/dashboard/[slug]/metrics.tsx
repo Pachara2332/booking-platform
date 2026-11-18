@@ -46,7 +46,7 @@ export function ShopMetrics({
           <p className="text-xs text-amber-900">{pendingCount} รายการ · ยังไม่นับเป็นยอดยืนยัน</p>
         </article>
         <article className="grid content-start gap-1 rounded-2xl bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-medium text-zinc-600">ลูกค้าที่มีนัดหรือออเดอร์</h2>
+          <h2 className="text-sm font-medium text-zinc-600">ลูกค้าที่มีนัด ออเดอร์ หรือจองงาน</h2>
           <p className="text-2xl font-bold">{customerCount.toLocaleString("th-TH")} คน</p>
           <p className="text-xs text-zinc-500">นับลูกค้าไม่ซ้ำในช่วงเวลานี้</p>
         </article>

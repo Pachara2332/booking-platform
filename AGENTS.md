@@ -22,18 +22,19 @@ Three audiences, three entry points. Find which one a request touches before rea
 |---|---|---|---|
 | Customer | `src/app/s/[slug]` (shop page, booking/order flow), `src/app/s/[slug]/me` (my bookings, phone OTP membership, data export, delete) | signed guest cookie or LINE LIFF (`src/lib/customer.ts`), optional phone OTP | server actions in `src/app/s/[slug]/actions.ts`, `pay-actions.ts` call `security definer` RPCs via `supabaseAdmin()` |
 | Shop back office | `src/app/dashboard/[slug]/*` | Supabase login, `getShopAccess(slug)` in `src/lib/auth.ts` | cookie-session client, RLS applies; owner-only checks via `canManageShop()` in `src/lib/shop-access.ts` |
-| Platform admin | `src/app/admin` (create shop, auth log) | `requireAdmin()` | `platform_admins` table; `is_member()` in SQL also lets platform admins act on any shop |
+| Platform admin | `src/app/admin` (create shop, shop brand color, auth log) | `requireAdmin()` | `platform_admins` table; `is_member()` in SQL also lets platform admins act on any shop |
 
 Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolved separately. Shop types: `salon`, `barber`, `food`, `event` (`ShopType` in `src/lib/auth.ts`, `isAppointmentShop()` in `src/lib/shop-access.ts` is true only for salon/barber); food shops take pre-orders with queue numbers, salon/barber take timed bookings with staff, event shops are organizers (no fixed opening hours) that publish events, each with its own venue and zones (tables, seats per table, optional deposit through the normal payment/slip flow) and customers reserve one table per event; staff assign a table number and check guests in.
 
 ### `src/app`
 - `s/[slug]/page.tsx` customer shop page; `booking-flow.tsx` (salon/barber), `order-flow.tsx` (food), `event-flow.tsx` (event table reservation), `payment-panel.tsx` (deposit, slip upload), `liff-gate.tsx` (LINE LIFF login).
 - `dashboard/[slug]/` one folder per back-office page. `page.tsx` owner overview. Salon/barber: `bookings` (schedule, walk-in), `staff` (stylists/barbers and their hours), `services`. Food: `kitchen` (live order screen), `menu`, `pickup` (pickup time slots). Event: `events` (create/edit events with poster and zones, reservation list with table number and check-in; `events/actions.ts`). `setup` is salon/barber only. All types: `settings` (shop info, logo, banner, payment QR, LIFF), `hours`, `team` (back-office accounts), `setup` (first-run checklist), `line` (LINE OA channel + Rich Menu), `messenger` (Facebook Page connection + Persistent Menu), `inbox` (LINE and Messenger chat, `?channel=messenger`). `chat-metrics.tsx` chat counts on the owner overview and inbox. Shared: `layout.tsx` + `nav.tsx` (shell), `actions.ts` (shop settings, staff, hours), `ops-actions.ts` (booking/order status, walk-in, reschedule), `forms.tsx`.
-- `admin/` platform admin. `login/` (with remember-me checkbox), `account/password/` staff auth.
+- `admin/` platform admin. `shops/[id]` shop detail with brand color (`admin_set_shop_theme` RPC, stored in `shops.theme`, only service role may change it; customer pages read it via `brandColor()` in `src/lib/format.ts`). `login/` (with remember-me checkbox), `account/password/` staff auth.
 - `privacy/` back-office privacy notice; `s/[slug]/privacy` customer privacy notice per shop (both read `privacyEnv()`); `s/[slug]/forget-device.tsx` "not me" button clearing the guest and saved-contact cookies.
 - `api/customer/phone-otp` customer OTP send/verify; `api/customer/data-export` PDPA export.
 - `api/auth/send-sms` Supabase Send SMS hook to ThaiBulkSMS (Standard Webhooks signature).
-- `api/messenger/webhook/[slug]` per-shop Messenger webhook (GET verify token, POST `X-Hub-Signature-256` with the shop app secret).
+- `api/messenger/webhook/[slug]` per-shop Messenger webhook (GET verify token, POST `X-Hub-Signature-256` with the shop app secret; `referral`/`postback.referral` with a signed ref links the PSID to a customer).
+- `api/messenger/link/[slug]` signs a 30 minute ref for the current customer and redirects to `m.me/<page>`; shown on `s/[slug]/me` by `me/messenger-opt-in.tsx` when the shop has a page and `MESSENGER_LINK_SECRET` is set.
 - `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session; `api/line/shop-logo/[slug]` LINE-compatible shop logo.
 - `api/cron/line-notifications` the one minute worker: LINE outbox, LINE and Messenger replies, photo/slip cleanup, inbox purge, customer anonymization. Needs `CRON_SECRET`.
 
@@ -43,7 +44,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `safe-next.ts` post-login redirect target (rejects external URLs and `/login` loops).
 - `booking/availability.ts` slot generation; `booking/reference-photo*` hair reference photos and retention.
 - `line/` channel token check, LIFF id token, outbox push, webhook signature, inbox profile lookup (`profile.ts`), shop information cards (`shop-cards.ts`, `shop-card-reply.ts`), Rich Menu config (`rich-menu.ts`, three fixed buttons per shop type, images in `public/rich-menu/`) and LINE API calls (`rich-menu-api.ts`).
-- `messenger/` webhook signature and verify token, Graph API client (`graph.ts`, pinned `v27.0`), shop cards and Persistent Menu, reply queue delivery (`outbox.ts`).
+- `messenger/` webhook signature and verify token, Graph API client (`graph.ts`, pinned `v27.0`), shop cards and Persistent Menu, reply queue and customer notification delivery (`outbox.ts`, reuses the LINE message text; `messenger_notifications` table, sent only inside the 24 hour window), opt-in ref token (`link-token.ts`).
 - `slip/` + `payments/` payment slip provider (manual review) and slip retention. `promptpay.ts` QR payload.
 - `money.ts` satang helpers, `phone.ts` E.164 normalize, `rate-limit.ts` per-action limits, `action.ts` (`ActionState`, `dbErrorMessage`), `validation.ts`, `read-body.ts` (size-limited webhook body), `format.ts` (`BRAND` colors), `branding.ts`, `env.ts`, `standard-webhook.ts`.
 - `src/components/` shared UI: `form.tsx` (Field, SubmitButton, FormMessage), `icons.tsx`, `customer.tsx`, `brand.tsx`, `shell.tsx` (back-office and admin page frame: slate top bar, white nav panel, canvas content panel).

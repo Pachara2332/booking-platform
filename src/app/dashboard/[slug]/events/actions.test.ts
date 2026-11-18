@@ -6,7 +6,8 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   upload: vi.fn(),
-  zoneError: null as { code: string } | null,
+  zoneError: null as { code: string; details?: string } | null,
+  rpc: vi.fn(),
   deleteError: null as { code: string } | null,
   poster: {} as { file?: File; error?: string },
 }));
@@ -23,7 +24,7 @@ vi.mock("@/lib/shop-public", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
+import { cancelEvent, deleteZone, saveEvent, saveZone, setReservationStatus, setReservationTable } from "./actions";
 
 const SHOP = { id: "s1", slug: "match-day", type: "event", timezone: "Asia/Bangkok", deposits_enabled: false };
 const ID = "6f1c3f7e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -40,10 +41,11 @@ function access(role = "owner", shop: Partial<typeof SHOP> = {}) {
           const result = { error: table === "event_zones" ? state.zoneError : null };
           return { ...result, then: (resolve: (value: unknown) => void) => resolve(result), select: () => ({ single: async () => ({ data: { id: "e1" }, error: null }) }) };
         },
-        update: (row: unknown) => (state.update(table, row), chain({ error: null, count: 1 })),
+        update: (row: unknown) => (state.update(table, row), chain({ error: table === "event_zones" ? state.zoneError : null, count: 1 })),
         delete: () => chain(table === "event_zones" ? { error: state.deleteError, count: state.deleteError ? null : 1 } : { error: null }),
         select: () => chain({ data: null }),
       }),
+      rpc: state.rpc,
       storage: { from: () => ({ upload: async (path: string) => (state.upload(path), { error: null }), remove: async (paths: string[]) => (state.remove(paths), { error: null }) }) },
     },
   };
@@ -56,7 +58,7 @@ function form(values: Record<string, string>) {
 }
 
 beforeEach(() => {
-  for (const fn of [state.insert, state.update, state.remove, state.upload]) fn.mockReset();
+  for (const fn of [state.insert, state.update, state.remove, state.upload, state.rpc]) fn.mockReset();
   state.zoneError = null;
   state.deleteError = null;
   state.poster = {};
@@ -67,7 +69,7 @@ describe("saveEvent", () => {
   it("stores kickoff and doors open in the shop time zone with the first zone", async () => {
     expect(await saveEvent({}, form({ venueName: "NINETY 9 GARDEN นครปฐม", venueMapUrl: "https://maps.app.goo.gl/abc" }))).toMatchObject({ ok: true });
     expect(state.insert).toHaveBeenCalledWith("events", expect.objectContaining({ shop_id: "s1", starts_at: "2099-11-22T16:30:00.000Z", doors_open_at: "2099-11-22T12:00:00.000Z", description: null, venue_name: "NINETY 9 GARDEN นครปฐม", venue_address: null, venue_map_url: "https://maps.app.goo.gl/abc", active: true }));
-    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: "e1", name: "หน้าจอใหญ่", table_count: 40, max_party_size: 6, deposit_satang: 0 });
+    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: "e1", name: "หน้าจอใหญ่", kind: "table", table_count: 40, max_party_size: 6, deposit_satang: 0 });
   });
 
   it("puts doors open on the previous day when it is later than the start time", async () => {
@@ -118,12 +120,49 @@ describe("zones", () => {
   it("adds a zone to an event and explains why a booked zone cannot be deleted", async () => {
     const f = form({ eventId: ID, zoneName: "VIP", tableCount: "5", maxPartySize: "8" });
     expect(await saveZone({}, f)).toMatchObject({ ok: true });
-    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: ID, name: "VIP", table_count: 5, max_party_size: 8, deposit_satang: 0 });
+    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: ID, name: "VIP", kind: "table", table_count: 5, max_party_size: 8, deposit_satang: 0 });
     state.deleteError = { code: "23503" };
     const d = new FormData();
     d.set("slug", "match-day");
     d.set("id", ID);
     expect(await deleteZone({}, d)).toMatchObject({ message: expect.stringContaining("มีการจองแล้ว") });
+  });
+});
+
+describe("ticket zones", () => {
+  it("allows more seats than tables and checks the per booking total", async () => {
+    expect(await saveZone({}, form({ eventId: ID, kind: "table", tableCount: "800" }))).toMatchObject({ errors: { tableCount: expect.any(String) } });
+    expect(await saveZone({}, form({ eventId: ID, kind: "ticket", tableCount: "800", maxPartySize: "4" }))).toMatchObject({ ok: true });
+    expect(state.insert).toHaveBeenLastCalledWith("event_zones", expect.objectContaining({ kind: "ticket", table_count: 800, max_party_size: 4 }));
+    state.getShopAccess.mockResolvedValue(access("owner", { deposits_enabled: true }));
+    expect(await saveZone({}, form({ eventId: ID, kind: "ticket", maxPartySize: "50", deposit: "30000" }))).toMatchObject({ errors: { deposit: expect.any(String) } });
+  });
+
+  it("explains why capacity or kind cannot change after booking", async () => {
+    state.zoneError = { code: "P0018", details: "12" };
+    expect(await saveZone({}, form({ eventId: ID, id: ID, kind: "ticket", tableCount: "5" }))).toEqual({ errors: { tableCount: "จองแล้ว 12 ที่นั่ง ลดจำนวนให้ต่ำกว่านี้ไม่ได้" } });
+    state.zoneError = { code: "P0019" };
+    expect(await saveZone({}, form({ eventId: ID, id: ID }))).toMatchObject({ errors: { kind: expect.stringContaining("เปลี่ยนประเภทไม่ได้") } });
+    state.zoneError = { code: "P0007" };
+    expect(await saveZone({}, form({ eventId: ID, id: ID }))).toEqual({ message: "งานนี้ยกเลิกแล้ว แก้ไขไม่ได้" });
+  });
+});
+
+describe("cancelEvent", () => {
+  it("needs the owner and the confirm checkbox before calling cancel_event", async () => {
+    const f = (values: Record<string, string>) => {
+      const d = new FormData();
+      for (const [k, v] of Object.entries({ slug: "match-day", id: ID, ...values })) d.set(k, v);
+      return d;
+    };
+    expect(await cancelEvent({}, f({}))).toMatchObject({ errors: { confirm: expect.any(String) } });
+    expect(state.rpc).not.toHaveBeenCalled();
+    state.rpc.mockResolvedValue({ data: 3, error: null });
+    expect(await cancelEvent({}, f({ confirm: "on" }))).toMatchObject({ ok: true, message: expect.stringContaining("3 รายการ") });
+    expect(state.rpc).toHaveBeenCalledWith("cancel_event", { p_event: ID });
+    state.getShopAccess.mockResolvedValue(access("staff"));
+    expect(await cancelEvent({}, f({ confirm: "on" }))).toMatchObject({ message: "ไม่มีสิทธิ์จัดการร้านนี้" });
+    expect(state.rpc).toHaveBeenCalledTimes(1);
   });
 });
 

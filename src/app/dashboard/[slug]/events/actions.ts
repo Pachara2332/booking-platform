@@ -15,6 +15,7 @@ const uuid = z.string().uuid();
 const RESERVATION_STATUSES = ["confirmed", "arrived", "no_show", "cancelled"] as const;
 const POSTER_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 type OpsResult = { ok: true } | { ok: false; message: string };
+const CANCELLED = "งานนี้ยกเลิกแล้ว แก้ไขไม่ได้";
 
 async function owner(formData: FormData) {
   const access = await getShopAccess(String(formData.get("slug") ?? ""));
@@ -26,6 +27,13 @@ function refresh(slug: string) {
   revalidatePath(`/dashboard/${slug}/events`);
   revalidatePath(`/s/${slug}`);
   revalidatePath(`/s/${slug}/me`);
+}
+
+function zoneFailure(error: { code?: string; details?: string } | null, kind: string): ActionState {
+  if (error?.code === "P0018") return { errors: { tableCount: `จองแล้ว ${error.details} ${kind === "ticket" ? "ที่นั่ง" : "โต๊ะ"} ลดจำนวนให้ต่ำกว่านี้ไม่ได้` } };
+  if (error?.code === "P0019") return { errors: { kind: "โซนนี้มีการจองแล้ว เปลี่ยนประเภทไม่ได้ เพิ่มโซนใหม่แทน" } };
+  if (error?.code === "P0007") return { message: CANCELLED };
+  return { message: dbErrorMessage(error) };
 }
 
 function optionalId(formData: FormData, key: string) {
@@ -77,7 +85,7 @@ export async function saveEvent(_: ActionState, formData: FormData): Promise<Act
     const { error } = await access.supabase.from("events").update(row).eq("id", id.id).eq("shop_id", access.shop.id);
     if (error) {
       if (posterPath) await storage.remove([posterPath]);
-      return { message: dbErrorMessage(error) };
+      return { message: error.code === "P0007" ? CANCELLED : dbErrorMessage(error) };
     }
     if (before?.poster_path && (posterPath || removePoster)) await storage.remove([before.poster_path]);
     refresh(access.shop.slug);
@@ -94,6 +102,7 @@ export async function saveEvent(_: ActionState, formData: FormData): Promise<Act
     shop_id: access.shop.id,
     event_id: created.id,
     name: zone.data.zoneName,
+    kind: zone.data.kind,
     table_count: zone.data.tableCount,
     max_party_size: zone.data.maxPartySize,
     deposit_satang: zone.data.deposit,
@@ -117,13 +126,25 @@ export async function saveZone(_: ActionState, formData: FormData): Promise<Acti
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const z0 = parsed.data;
   if (z0.deposit > 0 && !access.shop.deposits_enabled) return { errors: { deposit: "เปิดรับมัดจำผ่าน QR ที่หน้าข้อมูลร้านก่อน" } };
-  const row = { name: z0.zoneName, table_count: z0.tableCount, max_party_size: z0.maxPartySize, deposit_satang: z0.deposit };
+  const row = { name: z0.zoneName, kind: z0.kind, table_count: z0.tableCount, max_party_size: z0.maxPartySize, deposit_satang: z0.deposit };
   const { error } = id.id
     ? await access.supabase.from("event_zones").update(row).eq("id", id.id).eq("event_id", eventId.data).eq("shop_id", access.shop.id)
     : await access.supabase.from("event_zones").insert({ ...row, shop_id: access.shop.id, event_id: eventId.data });
-  if (error) return { message: dbErrorMessage(error) };
+  if (error) return zoneFailure(error, z0.kind);
   refresh(access.shop.slug);
   return { ok: true, message: id.id ? "บันทึกแล้ว" : "เพิ่มโซนแล้ว" };
+}
+
+export async function cancelEvent(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const id = uuid.safeParse(formData.get("id"));
+  if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  if (formData.get("confirm") !== "on") return { errors: { confirm: "ติ๊กยืนยันก่อนยกเลิกงาน" } };
+  const { data, error } = await access.supabase.rpc("cancel_event", { p_event: id.data });
+  if (error) return { message: dbErrorMessage(error) };
+  refresh(access.shop.slug);
+  return { ok: true, message: `ยกเลิกงานแล้ว ยกเลิกการจอง ${Number(data ?? 0)} รายการ` };
 }
 
 export async function deleteZone(_: ActionState, formData: FormData): Promise<ActionState> {

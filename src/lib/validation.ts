@@ -149,12 +149,16 @@ export const eventSchema = z.object({
   active: checkbox,
 });
 
-export const eventZoneSchema = z.object({
-  zoneName: text(60),
-  tableCount: intIn(1, 500),
-  maxPartySize: intIn(1, 50),
-  deposit: baht,
-});
+export const eventZoneSchema = z
+  .object({
+    zoneName: text(60),
+    kind: z.enum(["table", "ticket"]).default("table"),
+    tableCount: intIn(1, 5000),
+    maxPartySize: intIn(1, 50),
+    deposit: baht,
+  })
+  .refine((d) => d.kind === "ticket" || d.tableCount <= 500, { path: ["tableCount"], message: "สูงสุด 500 โต๊ะ" })
+  .refine((d) => d.kind === "table" || d.deposit * d.maxPartySize <= 100_000_000, { path: ["deposit"], message: "ค่าบัตรรวมต่อการจองต้องไม่เกิน 1,000,000 บาท" });
 
 export const reserveTableSchema = contactSchema.extend({
   eventId: z.string().uuid(),

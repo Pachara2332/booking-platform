@@ -32,12 +32,12 @@ async function graphRequest(url: URL, token: string, init: RequestInit, fetcher:
   throw new Error(`Messenger API failed (${response.status}${code === null ? "" : ` code ${code}`})`);
 }
 
-export async function sendMessenger(token: string, appSecret: string, psid: string, message: unknown, fetcher: typeof fetch = fetch): Promise<Outcome> {
+export async function sendMessenger(token: string, appSecret: string, psid: string, message: unknown, fetcher: typeof fetch = fetch, messagingType: "RESPONSE" | "UPDATE" = "RESPONSE"): Promise<Outcome> {
   try {
     const response = await fetcher(graphUrl("me/messages", token, appSecret), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { id: psid }, messaging_type: "RESPONSE", message }),
+      body: JSON.stringify({ recipient: { id: psid }, messaging_type: messagingType, message }),
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
@@ -65,7 +65,7 @@ export async function verifyPageToken(token: string, appSecret: string, pageId: 
 }
 
 export async function subscribePage(token: string, appSecret: string, pageId: string, fetcher: typeof fetch = fetch) {
-  await graphRequest(graphUrl(`${encodeURIComponent(pageId)}/subscribed_apps`, token, appSecret, { subscribed_fields: "messages,messaging_postbacks" }), token, { method: "POST" }, fetcher, 10000);
+  await graphRequest(graphUrl(`${encodeURIComponent(pageId)}/subscribed_apps`, token, appSecret, { subscribed_fields: "messages,messaging_postbacks,messaging_referrals" }), token, { method: "POST" }, fetcher, 10000);
 }
 
 export async function setMessengerProfile(token: string, appSecret: string, profile: unknown, fetcher: typeof fetch = fetch) {
