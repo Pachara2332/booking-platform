@@ -9,7 +9,7 @@ import { brandColor } from "@/lib/format";
 import { getShopHoursDisplay } from "@/lib/shop-hours-display";
 import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
-import { EventFlow } from "./event-flow";
+import { leftLabel, when } from "./event-shared";
 
 export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   const { slug } = await props.params;
@@ -69,8 +69,33 @@ async function FoodSection({ shop }: { shop: PublicShop }) {
 }
 
 async function EventSection({ shop }: { shop: PublicShop }) {
-  const [events, saved] = await Promise.all([getEventCatalog(shop), savedContactFor(shop.id)]);
-  return <EventFlow slug={shop.slug} timeZone={shop.timezone} events={events} cancelHours={shop.cancel_before_hours} saved={saved} />;
+  const events = await getEventCatalog(shop);
+  if (!events.length) return <p className="rounded-2xl bg-white p-4 text-base text-zinc-500 shadow-sm">ยังไม่มีงานที่เปิดให้จอง ติดตามงานถัดไปได้เร็ว ๆ นี้</p>;
+  return (
+    <section className="grid gap-3 pb-6">
+      <h2 className="text-lg font-bold">งานที่เปิดจอง</h2>
+      {events.map((e) => {
+        const full = e.zones.every((z) => z.left === 0);
+        const body = (
+          <>
+            {e.poster_url && <Image src={e.poster_url} alt={`โปสเตอร์ ${e.title}`} width={640} height={800} unoptimized className="h-auto w-full bg-zinc-100 object-contain" />}
+            <span className="grid gap-1 p-4">
+              <span className="text-lg font-bold">{e.title}</span>
+              <span className="text-base">{when(e, shop.timezone)}</span>
+              {(e.venue_name || e.venue_address) && <span className="text-base text-zinc-600">{e.venue_name ?? e.venue_address}</span>}
+              <span className="mt-2 flex items-center justify-between gap-3">
+                <span className={`text-sm font-semibold ${full ? "text-zinc-500" : "text-[var(--brand)]"}`}>{leftLabel(e.zones)}</span>
+                {!full && <span className="rounded-xl bg-[var(--brand)] px-4 py-2 text-base font-semibold text-white">จอง</span>}
+              </span>
+            </span>
+          </>
+        );
+        return full
+          ? <div key={e.id} className="grid overflow-hidden rounded-2xl bg-white opacity-60 shadow-sm">{body}</div>
+          : <Link key={e.id} href={`/s/${shop.slug}/e/${e.id}`} className="grid overflow-hidden rounded-2xl bg-white shadow-sm">{body}</Link>;
+      })}
+    </section>
+  );
 }
 
 export const instant = false;
