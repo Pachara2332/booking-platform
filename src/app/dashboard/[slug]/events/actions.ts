@@ -9,6 +9,7 @@ import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { zonedTime } from "@/lib/booking/availability";
 import { validateShopImage } from "@/lib/shop-image";
 import { addDays } from "@/lib/shop-public";
+import { normalizeCustomerPhone } from "@/lib/phone";
 import { eventSchema, eventZoneSchema, fieldErrors } from "@/lib/validation";
 
 const uuid = z.string().uuid();
@@ -174,6 +175,40 @@ export async function setReservationStatus(slug: string, id: string, status: str
   const { error, count } = await supabase.from("event_reservations").update({ status: s.data }, { count: "exact" }).eq("id", id).eq("shop_id", shop.id);
   if (error) return { ok: false, message: error.code === "P0001" ? "เปลี่ยนเป็นสถานะนี้ไม่ได้" : dbErrorMessage(error) };
   if (!count) return { ok: false, message: "ไม่พบรายการ" };
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function checkInReservation(slug: string, id: string, people: number): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type !== "event" || role === "kitchen" || !uuid.safeParse(id).success || !Number.isInteger(people) || people < 1 || people > 50) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const { error } = await supabase.rpc("check_in_event_reservation", { p_reservation: id, p_people: people });
+  if (error) return { ok: false, message: error.code === "P0020" ? "จำนวนคนเกินที่จองไว้ อาจมีคนเช็คอินจากอีกเครื่องไปแล้ว" : error.code === "P0001" ? "ตั๋วนี้เช็คอินไม่ได้" : dbErrorMessage(error) };
+  refresh(slug);
+  return { ok: true };
+}
+
+const walkInSchema = z.object({
+  eventId: z.string().uuid(),
+  zoneId: z.string().uuid(),
+  partySize: z.coerce.number().int().min(1).max(50),
+  name: z.string().trim().min(1, "กรอกชื่อ").max(60, "ยาวไม่เกิน 60 ตัวอักษร"),
+  phone: z.string().trim().max(20).default(""),
+});
+
+export async function addEventWalkIn(slug: string, input: unknown): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type !== "event" || role === "kitchen") return { ok: false, message: "ไม่มีสิทธิ์" };
+  const parsed = walkInSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" };
+  const d = parsed.data;
+  const phone = d.phone ? normalizeCustomerPhone(d.phone) : null;
+  if (d.phone && !phone) return { ok: false, message: "เบอร์โทรไม่ถูกต้อง" };
+  const { error } = await supabase.rpc("create_event_walk_in", { p_shop: shop.id, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_name: d.name, p_phone: phone });
+  if (error) {
+    const known: Record<string, string> = { P0017: "โซนนี้เต็มแล้ว", P0015: "จำนวนคนเกินที่โซนนี้รับได้ต่อการจอง", P0006: "งานหรือโซนนี้รับ walk-in ไม่ได้แล้ว" };
+    return { ok: false, message: known[error.code] ?? dbErrorMessage(error) };
+  }
   refresh(slug);
   return { ok: true };
 }

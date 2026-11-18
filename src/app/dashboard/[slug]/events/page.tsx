@@ -14,7 +14,7 @@ import { summarizeEvent, type SummaryPayment } from "@/lib/event-summary";
 import { EventSummaryPanel } from "./summary";
 import { hasTicket, ticketQrDataUrl, ticketToShow } from "@/lib/event-ticket";
 import { EventTicket } from "@/app/s/[slug]/event-ticket";
-import { CancelEventForm, EventForm, ReservationActions, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
+import { CancelEventForm, EventForm, ReservationActions, WalkInForm, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: "รอมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่มา", cancelled: "ยกเลิก" };
 
@@ -22,7 +22,7 @@ type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max
 type Booked = { zone_id: string; status: string; party_size: number };
 type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
-type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; customers: { display_name: string | null; phone: string | null } | null };
+type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; arrived_count: number; customers: { display_name: string | null; phone: string | null } | null };
 type Access = Awaited<ReturnType<typeof getShopAccess>>;
 
 const live = (r: { status: string }) => r.status !== "cancelled";
@@ -140,7 +140,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
 
   const { data: reservationData } = await supabase
     .from("event_reservations")
-    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, ticket_code, customers(display_name, phone)")
+    .select("id, zone_id, party_size, status, table_label, deposit_satang, created_at, ticket_code, arrived_count, customers(display_name, phone)")
     .eq("shop_id", shop.id)
     .eq("event_id", selected.id)
     .order("created_at");
@@ -150,6 +150,14 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
   const zoneOf = (id: string) => selected.event_zones.find((z) => z.id === id);
   const shown = ticketToShow(reservations, search.ticket);
+  const walkInOpen = !selected.cancelled_at && new Date(selected.starts_at).getTime() > new Date().getTime() - 86_400_000;
+  const tableZones = selected.event_zones.filter((z) => z.kind === "table").map((z) => {
+    const live = reservations.filter((r) => r.zone_id === z.id && r.status !== "cancelled");
+    const labels = live.filter((r) => r.table_label).sort((a, b) => (a.table_label ?? "").localeCompare(b.table_label ?? "", "th", { numeric: true }));
+    const count = new Map<string, number>();
+    for (const r of labels) count.set(r.table_label!, (count.get(r.table_label!) ?? 0) + 1);
+    return { zone: z, labels, unassigned: live.length - labels.length, duplicate: (label: string) => (count.get(label) ?? 0) > 1 };
+  }).filter((t) => t.labels.length || t.unassigned);
   const shownZone = shown && zoneOf(shown.zone_id);
   const { data: theme } = shown ? await supabase.from("shops").select("theme").eq("id", shop.id).maybeSingle<{ theme: { brand?: string } | null }>() : { data: null };
   const shownQr = shown?.status === "confirmed" ? await ticketQrDataUrl(slug, shown.ticket_code) : null;
@@ -193,6 +201,30 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
           <Link href={`?event=${selected.id}`} scroll={false} className="inline-flex min-h-11 w-fit items-center rounded-xl border border-zinc-300 px-4 text-base font-medium">ปิดตั๋ว</Link>
         </section>
       )}
+      {walkInOpen && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">เพิ่ม walk-in หน้างาน</h2>
+          <p className="text-sm text-zinc-500">ลูกค้าที่มาหน้างานโดยไม่ได้จอง เพิ่มแล้วนับว่าเช็คอินทันที ไม่เก็บมัดจำผ่านระบบ</p>
+          <WalkInForm slug={slug} eventId={selected.id} zones={selected.event_zones.map((z) => ({ id: z.id, name: z.name, kind: z.kind, maxPartySize: z.max_party_size, left: Math.max(z.table_count - zoneBooked(z, reservations), 0) }))} />
+        </section>
+      )}
+      {tableZones.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">ภาพรวมโต๊ะ</h2>
+          {tableZones.map(({ zone, labels, unassigned, duplicate }) => (
+            <div key={zone.id} className="grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4">
+              <p className="text-base font-semibold">{zone.name} · กำหนดโต๊ะแล้ว {labels.length}{unassigned ? ` · ยังไม่กำหนด ${unassigned}` : ""}</p>
+              <ul className="flex flex-wrap gap-2">
+                {labels.map((r) => (
+                  <li key={r.id} className={`rounded-xl border px-3 py-1.5 text-sm ${duplicate(r.table_label!) ? "border-red-300 bg-red-50 text-red-700" : r.status === "arrived" ? "border-green-200 bg-green-50 text-green-800" : "border-zinc-200 bg-zinc-50"}`}>
+                    <span className="font-bold">{r.table_label}</span> {r.customers?.display_name ?? "ลูกค้า"}{duplicate(r.table_label!) ? " · ซ้ำ" : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
       <section className="grid gap-2">
         <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
         {reservations.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีการจอง</p>}
@@ -200,7 +232,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
           <div key={r.id} className={`grid gap-2 rounded-2xl border border-zinc-200 bg-white p-4 ${r.status === "cancelled" ? "opacity-60" : ""}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-base font-semibold">{i + 1}. {r.customers?.display_name ?? "ลูกค้า"} · {r.party_size} คน</p>
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-sm">{STATUS_LABEL[r.status] ?? r.status}</span>
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-sm">{r.status === "arrived" ? `เข้าแล้ว ${r.arrived_count}/${r.party_size}` : STATUS_LABEL[r.status] ?? r.status}</span>
             </div>
             <p className="text-base text-zinc-700">{zoneOf(r.zone_id)?.name}{r.table_label && ` · โต๊ะ ${r.table_label}`}{r.deposit_satang > 0 && ` · ${zoneOf(r.zone_id)?.kind === "ticket" ? "ค่าบัตร" : "มัดจำ"} ${formatBaht(r.deposit_satang)}`}</p>
             {r.customers?.phone && <a href={`tel:${r.customers.phone}`} className="w-fit text-base text-brand underline">{r.customers.phone}</a>}
