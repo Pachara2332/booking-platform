@@ -75,6 +75,18 @@ describe("createShop branding uploads", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
 
+  it("creates the owner from a username instead of an email", async () => {
+    const data = form();
+    data.set("ownerEmail", "Mali.Owner");
+
+    const result = await createShop({}, data);
+
+    expect(state.provisionAccount).toHaveBeenCalledWith("mali.owner@users.queuedesk.invalid", "admin-1");
+    expect(result).toMatchObject({ ok: true, secret: { email: "mali.owner@users.queuedesk.invalid", password: "temporary" } });
+    data.set("ownerEmail", "mali owner");
+    expect((await createShop({}, data)).errors?.ownerEmail).toBeTruthy();
+  });
+
   it("rejects an invalid image before creating the owner or shop", async () => {
     const svg = new File(["<svg></svg>"], "logo.svg", { type: "image/svg+xml" });
 

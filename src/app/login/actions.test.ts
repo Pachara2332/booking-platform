@@ -57,6 +57,17 @@ describe("login remember choice", () => {
     expect(state.store.set).not.toHaveBeenCalled();
   });
 
+  it("signs in with a username through the internal account email", async () => {
+    const signInWithPassword = vi.fn(async () => ({ data: { user: { id: "u1" } }, error: null }));
+    state.supabaseServer.mockImplementation(async () => ({ ...client(), auth: { ...client().auth, signInWithPassword } }));
+    const data = form(true);
+    data.set("email", " NR.Owner ");
+    await expect(signIn({}, data)).rejects.toThrow("redirect:/dashboard/shop-a");
+    expect(signInWithPassword).toHaveBeenCalledWith({ email: "nr.owner@users.queuedesk.invalid", password: "correct horse battery" });
+    data.set("email", "ไม่ใช่ชื่อ");
+    expect((await signIn({}, data)).errors?.email).toBeTruthy();
+  });
+
   it("clears the marker on sign out", async () => {
     await expect(signOut()).rejects.toThrow("redirect:/login");
     expect(state.store.delete).toHaveBeenCalledWith("remember_login");

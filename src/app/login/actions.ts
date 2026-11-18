@@ -23,7 +23,7 @@ export async function signIn(_: ActionState, formData: FormData): Promise<Action
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     await logAuthEvent("login_failed", email, { error });
-    return { message: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" };
+    return { message: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" };
   }
   await logAuthEvent("login_success", email, { userId: data.user.id });
   const store = await cookies();

@@ -11,8 +11,8 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form action={action} className="grid gap-4">
       <input type="hidden" name="next" value={next} />
-      <Field label="อีเมล" name="email" error={state.errors?.email}>
-        <input id="email" name="email" type="email" autoComplete="username" required className={inputClass} />
+      <Field label="ชื่อผู้ใช้หรืออีเมล" name="email" error={state.errors?.email}>
+        <input id="email" name="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required className={inputClass} />
       </Field>
       <Field label="รหัสผ่าน" name="password" error={state.errors?.password}>
         <PasswordInput id="password" name="password" autoComplete="current-password" required />
