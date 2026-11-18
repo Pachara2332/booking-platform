@@ -9,6 +9,8 @@ import { zonedTime } from "@/lib/booking/availability";
 import { dashboardDateRange, type DashboardPeriod } from "@/lib/dashboard-period";
 import { localDate } from "@/lib/shop-public";
 import { ShopMetrics } from "../metrics";
+import { summarizeEvent, type SummaryPayment } from "@/lib/event-summary";
+import { EventSummaryPanel } from "./summary";
 import { CancelEventForm, EventForm, ReservationActions, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 
 const STATUS_LABEL: Record<string, string> = { pending_payment: "รอมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่มา", cancelled: "ยกเลิก" };
@@ -43,6 +45,24 @@ async function loadMetrics(supabase: Access["supabase"], shop: Access["shop"], p
     .single<Metrics>();
 }
 
+async function loadPayments(supabase: Access["supabase"], shopId: string, eventIds: string[]) {
+  if (!eventIds.length) return new Map<string, SummaryPayment[]>();
+  const { data } = await supabase
+    .from("payments")
+    .select("status, paid_satang, reported_paid_satang, review_requested_at, event_reservations!inner(event_id)")
+    .eq("shop_id", shopId)
+    .in("event_reservations.event_id", eventIds);
+  const byEvent = new Map<string, SummaryPayment[]>();
+  for (const row of (data ?? []) as unknown as (SummaryPayment & { event_reservations: { event_id: string } })[]) {
+    byEvent.set(row.event_reservations.event_id, [...(byEvent.get(row.event_reservations.event_id) ?? []), row]);
+  }
+  return byEvent;
+}
+
+function zonePrice(z: Zone) {
+  return z.deposit_satang ? `${z.kind === "ticket" ? "บัตร" : "มัดจำ"} ${formatBaht(z.deposit_satang)}${z.kind === "ticket" ? "/คน" : "/โต๊ะ"}` : "ฟรี";
+}
+
 async function loadEvents(supabase: Access["supabase"], shopId: string) {
   const now = Date.now();
   const { data } = await supabase
@@ -72,7 +92,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
   if (!selected) {
     const requested = search.period;
     const period: DashboardPeriod = requested === "week" || requested === "month" || requested === "year" ? requested : "day";
-    const metrics = owner ? await loadMetrics(supabase, shop, period) : null;
+    const [metrics, payments] = await Promise.all([owner ? loadMetrics(supabase, shop, period) : null, loadPayments(supabase, shop.id, events.map((e) => e.id))]);
     return (
       <div className="grid gap-4">
         <h1 className="text-xl font-bold">งานและการจองโต๊ะ</h1>
@@ -90,12 +110,18 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
         )}
         {events.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีงาน</p>}
         {events.map((e) => {
-          const booked = e.event_reservations.filter(live);
+          const s = summarizeEvent(e.event_zones, e.event_reservations, payments.get(e.id) ?? []);
           return (
             <Link key={e.id} href={`/dashboard/${slug}/events?event=${e.id}`} className={`grid gap-1 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-brand ${e.past || !e.active ? "opacity-60" : ""}`}>
               <span className="text-base font-semibold">{e.title}{e.cancelled_at ? " · ยกเลิกแล้ว" : !e.active && " · ซ่อนอยู่"}{e.past && " · จบแล้ว"}</span>
               <span className="text-base text-zinc-600">{formatDate(e.starts_at, tz)} · {formatTime(e.starts_at, tz)} น.{e.venue_name && ` · ${e.venue_name}`}</span>
-              <span className="text-base">จองแล้ว {capacityLine(e.event_zones, e.event_reservations)} · {booked.reduce((n, r) => n + r.party_size, 0)} คน · {e.event_zones.length} โซน</span>
+              <span className="text-base">จองแล้ว {capacityLine(e.event_zones, e.event_reservations)} · {s.peopleBooked} คน · {e.event_zones.length} โซน</span>
+              <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-600 tabular-nums">
+                <span>เข้างาน {s.peopleArrived} คน ({s.attendance}%)</span>
+                <span>ยกเลิก {s.count.cancelled}</span>
+                <span>รับเงิน {formatBaht(s.money.received)}</span>
+                {s.money.awaitingReviewCount > 0 && <span className="font-semibold text-amber-800">รอตรวจสลิป {s.money.awaitingReviewCount}</span>}
+              </span>
             </Link>
           );
         })}
@@ -116,7 +142,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     .eq("event_id", selected.id)
     .order("created_at");
   const reservations = (reservationData ?? []) as unknown as ReservationRow[];
-  const active = reservations.filter(live);
+  const summary = summarizeEvent(selected.event_zones, reservations, (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? []);
   const open = reservations.filter((r) => r.status === "pending_payment" || r.status === "confirmed");
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
   const zoneOf = (id: string) => selected.event_zones.find((z) => z.id === id);
@@ -148,15 +174,8 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
         <h1 className="text-xl font-bold">{selected.title}{selected.cancelled_at && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 align-middle text-sm font-semibold text-red-700">ยกเลิกแล้ว</span>}</h1>
         <p className="text-base">{formatDate(selected.starts_at, tz)} · เริ่ม {formatTime(selected.starts_at, tz)} น.{selected.doors_open_at && ` · ประตูเปิด ${formatTime(selected.doors_open_at, tz)} น.`}</p>
         {selected.venue_name && <p className="text-base">สถานที่: {selected.venue_name}</p>}
-        <p className="text-base">จองแล้ว {capacityLine(selected.event_zones, reservations)} · {active.reduce((n, r) => n + r.party_size, 0)} คน · เข้างานแล้ว {active.filter((r) => r.status === "arrived").length} รายการ</p>
-        <ul className="grid gap-1 pt-2 text-base text-zinc-700">
-          {selected.event_zones.map((z) => (
-            <li key={z.id}>
-              {z.name}: {zoneBooked(z, reservations)}/{z.table_count} {unit(z.kind)} · {z.kind === "ticket" ? `≤${z.max_party_size} ที่นั่ง/การจอง` : `${z.max_party_size} คน/โต๊ะ`} · {z.deposit_satang ? `${z.kind === "ticket" ? "ค่าบัตร" : "มัดจำ"} ${formatBaht(z.deposit_satang)}${z.kind === "ticket" ? "/คน" : ""}` : "จองฟรี"}
-            </li>
-          ))}
-        </ul>
       </section>
+      <EventSummaryPanel summary={summary} zonePrices={Object.fromEntries(selected.event_zones.map((z) => [z.id, zonePrice(z)]))} />
       <section className="grid gap-2">
         <h2 className="text-lg font-semibold">รายชื่อการจอง</h2>
         {reservations.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีการจอง</p>}
