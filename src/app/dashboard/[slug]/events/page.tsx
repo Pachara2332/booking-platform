@@ -95,7 +95,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
   if (!selected) {
     const requested = search.period;
     const period: DashboardPeriod = requested === "week" || requested === "month" || requested === "year" ? requested : "day";
-    const [metrics, payments] = await Promise.all([owner ? loadMetrics(supabase, shop, period) : null, loadPayments(supabase, shop.id, events.map((e) => e.id))]);
+    const [metrics, payments] = await Promise.all([owner ? loadMetrics(supabase, shop, period) : null, owner ? loadPayments(supabase, shop.id, events.map((e) => e.id)) : new Map<string, SummaryPayment[]>()]);
     return (
       <div className="grid gap-4">
         <h1 className="text-xl font-bold">งานและการจองโต๊ะ</h1>
@@ -145,7 +145,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     .eq("event_id", selected.id)
     .order("created_at");
   const reservations = (reservationData ?? []) as unknown as ReservationRow[];
-  const summary = summarizeEvent(selected.event_zones, reservations, (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? []);
+  const summary = summarizeEvent(selected.event_zones, reservations, owner ? (await loadPayments(supabase, shop.id, [selected.id])).get(selected.id) ?? [] : []);
   const open = reservations.filter((r) => r.status === "pending_payment" || r.status === "confirmed");
   const paid = open.filter((r) => r.status === "confirmed" && r.deposit_satang > 0);
   const zoneOf = (id: string) => selected.event_zones.find((z) => z.id === id);
@@ -192,7 +192,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
         <p className="text-base">{formatDate(selected.starts_at, tz)} · เริ่ม {formatTime(selected.starts_at, tz)} น.{selected.doors_open_at && ` · ประตูเปิด ${formatTime(selected.doors_open_at, tz)} น.`}</p>
         {selected.venue_name && <p className="text-base">สถานที่: {selected.venue_name}</p>}
       </section>
-      <EventSummaryPanel summary={summary} zonePrices={Object.fromEntries(selected.event_zones.map((z) => [z.id, zonePrice(z)]))} />
+      <EventSummaryPanel showMoney={owner} summary={summary} zonePrices={Object.fromEntries(selected.event_zones.map((z) => [z.id, zonePrice(z)]))} />
       {shown && shownZone && (
         <section id="ticket" className="grid w-full max-w-sm gap-2" style={{ "--brand": brandColor({ type: shop.type, theme: theme?.theme }) } as CSSProperties}>
           <h2 className="text-lg font-semibold">ตั๋วของ {shown.customers?.display_name ?? "ลูกค้า"}</h2>
