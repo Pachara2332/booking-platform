@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({ eq: [] as [string, unknown][], or: [] as unkno
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => createElement("a", { href }, children) }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not found"); } }));
 vi.mock("./check-in-button", () => ({ CheckInButton: () => createElement("button", null, "CHECK-IN") }));
+vi.mock("./scanner", () => ({ TicketScanner: () => createElement("button", null, "SCAN") }));
 vi.mock("@/lib/auth", () => ({
   getShopAccess: async () => {
     const query = {
@@ -52,6 +53,10 @@ describe("check-in page", () => {
     const html = await render("A1B2C3D4E5");
     expect(html).toContain("ยกเลิกแล้ว");
     expect(html).not.toContain("CHECK-IN");
+  });
+
+  it("offers the camera scanner on the page", async () => {
+    expect(await render()).toContain("SCAN");
   });
 
   it("says when a code is unknown", async () => {
