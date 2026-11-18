@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { createShop, setShopTheme, updateShopIdentity } from "./actions";
+import { createShop, setShopTheme, updateShopIdentity, setShopBilling } from "./actions";
 
 function form(logo?: File, banner?: File) {
   const data = new FormData();
@@ -220,6 +220,33 @@ describe("updateShopIdentity", () => {
     state.requireAdmin.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
 
     await expect(updateShopIdentity({}, identityForm({ slug: "mali-hair", active: "on" }))).rejects.toThrow();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("setShopBilling", () => {
+  const SHOP = "11111111-1111-4111-8111-111111111111";
+  const billingForm = (fields: Record<string, string>) => {
+    const data = new FormData();
+    for (const [k, v] of Object.entries({ shopId: SHOP, plan: "monthly_plus_booking", monthly: "499", booking: "5.50", ...fields })) data.set(k, v);
+    return data;
+  };
+
+  beforeEach(() => {
+    state.requireAdmin.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
+    state.revalidatePath.mockReset();
+    state.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  });
+
+  it("saves the plan in satang through the admin RPC", async () => {
+    expect(await setShopBilling({}, billingForm({}))).toMatchObject({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("admin_set_shop_billing", { p_shop: SHOP, p_actor: "admin-1", p_plan: "monthly_plus_booking", p_monthly: 49900, p_booking: 550 });
+  });
+
+  it("rejects unknown plans and bad amounts before calling the database", async () => {
+    expect((await setShopBilling({}, billingForm({ plan: "free" }))).errors?.plan).toBeTruthy();
+    expect((await setShopBilling({}, billingForm({ monthly: "1.234" }))).errors?.monthly).toBeTruthy();
+    expect((await setShopBilling({}, billingForm({ booking: "abc" }))).errors?.booking).toBeTruthy();
     expect(state.rpc).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,10 @@ import { Icon } from "@/components/icons";
 import { BRAND } from "@/lib/format";
 import { ShopThemeForm } from "./theme-form";
 import { ShopIdentityForm } from "./identity-form";
+import { ShopBillingForm } from "./billing-form";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { BILLING_LABEL, estimateBill, monthRange, type BillingPlan } from "@/lib/billing";
+import { formatBaht } from "@/lib/money";
 
 const TYPE_LABEL: Record<ShopType, string> = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" };
 
@@ -15,11 +19,15 @@ export default async function AdminShopPage(props: PageProps<"/admin/shops/[id]"
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, slug, name, type, active, theme")
+    .select("id, slug, name, type, active, theme, billing_plan, monthly_fee_satang, booking_fee_satang")
     .eq("id", id)
-    .maybeSingle<{ id: string; slug: string; name: string; type: ShopType; active: boolean; theme: { brand?: string } | null }>();
+    .maybeSingle<{ id: string; slug: string; name: string; type: ShopType; active: boolean; theme: { brand?: string } | null; billing_plan: BillingPlan; monthly_fee_satang: number; booking_fee_satang: number }>();
   if (!shop) notFound();
   const custom = shop.theme?.brand ?? null;
+  const month = monthRange(new Date());
+  const { data: usageData } = await supabaseAdmin().rpc("admin_shop_usage", { p_start: month.start.toISOString(), p_end: month.end.toISOString() });
+  const usage = ((usageData ?? []) as { shop_id: string; bookings: number; orders: number; reservations: number; paid_satang: number }[]).find((u) => u.shop_id === shop.id);
+  const count = usage ? Number(usage.bookings) + Number(usage.orders) + Number(usage.reservations) : 0;
 
   return (
     <AdminShell active="shops">
@@ -50,6 +58,11 @@ export default async function AdminShopPage(props: PageProps<"/admin/shops/[id]"
             <p className="text-sm text-zinc-500">เจ้าของร้านลืมรหัสผ่าน รีเซ็ตให้ได้ที่หน้าทีมงาน ระบบสร้างรหัสชั่วคราวและบังคับตั้งใหม่ตอนเข้าครั้งแรก</p>
           </div>
           <Link href={`/dashboard/${shop.slug}/team`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ทีมงาน</Link>
+        </section>
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+          <h2 className="mb-1 text-lg font-semibold">ค่าบริการแพลตฟอร์ม</h2>
+          <p className="mb-4 text-sm text-zinc-500">{BILLING_LABEL[shop.billing_plan]} · เดือนนี้ {count} การจอง · ร้านรับเงินผ่านระบบ {formatBaht(Number(usage?.paid_satang ?? 0))} · ค่าบริการประมาณ {formatBaht(estimateBill(shop.billing_plan, shop.monthly_fee_satang, shop.booking_fee_satang, count))} (ระบบยังไม่เรียกเก็บเงินอัตโนมัติ)</p>
+          <ShopBillingForm shopId={shop.id} plan={shop.billing_plan} monthly={shop.monthly_fee_satang} booking={shop.booking_fee_satang} />
         </section>
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
           <h2 className="mb-1 text-lg font-semibold">สีแบรนด์หน้าลูกค้า</h2>

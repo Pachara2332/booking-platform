@@ -9,6 +9,7 @@ import { provisionAccount } from "@/lib/accounts";
 import { createShopSchema, fieldErrors } from "@/lib/validation";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import { validateShopImage } from "@/lib/shop-image";
+import { parseBahtToSatang } from "@/lib/money";
 
 export async function createShop(_: ActionState, formData: FormData): Promise<ActionState> {
   const { user } = await requireAdmin();
@@ -123,4 +124,26 @@ export async function updateShopIdentity(_: ActionState, formData: FormData): Pr
   revalidatePath(`/s/${before.slug}`, "layout");
   revalidatePath(`/s/${slug}`, "layout");
   return { ok: true, message: before.slug === slug ? "บันทึกแล้ว" : `เปลี่ยนลิงก์ร้านเป็น /s/${slug} แล้ว` };
+}
+
+const shopBillingSchema = z.object({
+  shopId: z.string().uuid(),
+  plan: z.enum(["trial", "monthly", "per_booking", "monthly_plus_booking"]),
+  monthly: z.string().trim().default("0"),
+  booking: z.string().trim().default("0"),
+});
+
+export async function setShopBilling(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { user } = await requireAdmin();
+  const parsed = shopBillingSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const monthly = parseBahtToSatang(parsed.data.monthly || "0");
+  const booking = parseBahtToSatang(parsed.data.booking || "0");
+  if (monthly === null || monthly > 100_000_000) return { errors: { monthly: "กรอกจำนวนเงินไม่เกิน 2 ตำแหน่งทศนิยม" } };
+  if (booking === null || booking > 10_000_000) return { errors: { booking: "กรอกจำนวนเงินไม่เกิน 2 ตำแหน่งทศนิยม" } };
+  const { error } = await supabaseAdmin().rpc("admin_set_shop_billing", { p_shop: parsed.data.shopId, p_actor: user.id, p_plan: parsed.data.plan, p_monthly: monthly, p_booking: booking });
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath("/admin");
+  revalidatePath(`/admin/shops/${parsed.data.shopId}`);
+  return { ok: true, message: "บันทึกค่าบริการแล้ว" };
 }

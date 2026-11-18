@@ -4,6 +4,9 @@ import { AdminShell } from "@/components/admin-header";
 import { Icon, type IconName } from "@/components/icons";
 import { CreateShopForm } from "./create-shop-form";
 import { Select } from "@/components/form";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { estimateBill, monthRange, type BillingPlan } from "@/lib/billing";
+import { formatBaht } from "@/lib/money";
 
 const TYPE: Record<string, [string, IconName, string]> = {
   salon: ["ร้านเสริมสวย", "scissors", "bg-pink-50 text-pink-700"],
@@ -18,7 +21,11 @@ export default async function AdminPage(props: PageProps<"/admin">) {
   const query = typeof search.q === "string" ? search.q.trim().slice(0, 100) : "";
   const selectedType = ["salon", "barber", "food", "event"].includes(String(search.type)) ? String(search.type) : "";
   const selectedStatus = search.status === "active" || search.status === "inactive" ? search.status : "";
-  const { data: shops } = await supabase.from("shops").select("id, slug, name, type, active, created_at").order("created_at", { ascending: false });
+  const { data: shops } = await supabase.from("shops").select("id, slug, name, type, active, created_at, billing_plan, monthly_fee_satang, booking_fee_satang").order("created_at", { ascending: false });
+  const month = monthRange(new Date());
+  const { data: usageData } = await supabaseAdmin().rpc("admin_shop_usage", { p_start: month.start.toISOString(), p_end: month.end.toISOString() });
+  const usage = new Map(((usageData ?? []) as { shop_id: string; bookings: number; orders: number; reservations: number }[]).map((u) => [u.shop_id, Number(u.bookings) + Number(u.orders) + Number(u.reservations)]));
+  const billOf = (s: { id: string; billing_plan: BillingPlan; monthly_fee_satang: number; booking_fee_satang: number }) => estimateBill(s.billing_plan, s.monthly_fee_satang, s.booking_fee_satang, usage.get(s.id) ?? 0);
   const list = shops ?? [];
   const searchTerm = query.toLocaleLowerCase("th-TH");
   const filtered = list.filter((shop) => {
@@ -95,13 +102,14 @@ export default async function AdminPage(props: PageProps<"/admin">) {
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}>{label}</span>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${s.active ? "bg-green-50 text-green-800" : "bg-zinc-100 text-zinc-600"}`}>{s.active ? "เปิดใช้งาน" : "ปิดใช้งาน"}</span>
+                      <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700">เดือนนี้ {usage.get(s.id) ?? 0} การจอง · ค่าบริการ {formatBaht(billOf(s))}</span>
                     </div>
                   </div>
                 </div>
                 <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end sm:text-sm">
                   <Link href={`/dashboard/${s.slug}`} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand px-4 font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">เปิดหลังร้าน</Link>
                   <Link href={`/dashboard/${s.slug}/team`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">จัดการทีม / รีเซ็ตรหัส</Link>
-                  <Link href={`/admin/shops/${s.id}`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">สีแบรนด์</Link>
+                  <Link href={`/admin/shops/${s.id}`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ตั้งค่าร้าน</Link>
                   <a href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ดูหน้าลูกค้า</a>
                 </div>
               </article>
