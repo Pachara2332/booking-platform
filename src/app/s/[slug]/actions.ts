@@ -10,6 +10,7 @@ import { customerErrorMessage } from "@/lib/customer-errors";
 import { addDays, bookableDates, getBookingCatalog, getPublicShop, localDate, slotsFor } from "@/lib/shop-public";
 import { allow, RATE_LIMITED } from "@/lib/rate-limit";
 import { isAppointmentShop } from "@/lib/shop-access";
+import { ticketQrDataUrl } from "@/lib/event-ticket";
 import { bookSchema, fieldErrors, orderSchema, reserveTableSchema, type FieldErrors } from "@/lib/validation";
 import { readReferencePhoto } from "@/lib/booking/reference-photo";
 
@@ -277,7 +278,7 @@ export async function cancelOrder(slug: string, orderId: string): Promise<Result
   return { ok: true, data: undefined };
 }
 
-export async function reserveTable(slug: string, input: unknown): Promise<Result<{ id: string; status: string }>> {
+export async function reserveTable(slug: string, input: unknown): Promise<Result<{ id: string; status: string; ticketCode: string; qr: string | null }>> {
   const shop = await shopOf(slug, "event");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
   const fields: Record<string, unknown> = typeof input === "object" && input ? { ...input } : {};
@@ -289,13 +290,13 @@ export async function reserveTable(slug: string, input: unknown): Promise<Result
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
     .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize })
-    .single<{ id: string; status: string }>();
+    .single<{ id: string; status: string; ticket_code: string }>();
   if (error || !data) return { ok: false, message: error?.code === "P0006" ? "งานหรือโซนนี้ไม่เปิดรับจองแล้ว" : customerErrorMessage(error) };
   await rememberContact(shop.id, fields.rememberContact === true);
   revalidatePath(`/s/${slug}`);
   revalidatePath(`/s/${slug}/me`);
   revalidatePath(`/dashboard/${slug}/events`);
-  return { ok: true, data: { id: data.id, status: data.status } };
+  return { ok: true, data: { id: data.id, status: data.status, ticketCode: data.ticket_code, qr: data.status === "confirmed" ? await ticketQrDataUrl(slug, data.ticket_code) : null } };
 }
 
 export async function cancelReservation(slug: string, reservationId: string): Promise<Result> {

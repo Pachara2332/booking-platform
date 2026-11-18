@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { customerIdentity, findCustomer } from "@/lib/customer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { ticketQrDataUrl } from "@/lib/event-ticket";
 import { getPublicShop, type PublicShop, type ZoneKind } from "@/lib/shop-public";
 import { brandColor } from "@/lib/format";
 import { MyBookings, MyOrders, MyReservations } from "./lists";
@@ -19,13 +20,14 @@ async function loadMine(shop: PublicShop, customerId: string) {
   if (shop.type === "event") {
     const { data } = await db
       .from("event_reservations")
-      .select("id, party_size, status, table_label, deposit_satang, events(title, starts_at, doors_open_at, venue_name, cancelled_at), event_zones(name, kind)")
+      .select("id, party_size, status, table_label, deposit_satang, ticket_code, events(title, starts_at, doors_open_at, venue_name, cancelled_at), event_zones(name, kind)")
       .eq("customer_id", customerId)
       .order("created_at", { ascending: false })
       .limit(50);
-    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: ZoneKind } }[])
+    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; ticket_code: string; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: ZoneKind } }[])
       .filter((r) => new Date(r.events.starts_at).getTime() >= now - 86_400_000)
-      .map((r) => ({ ...r, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
+      .map((r) => ({ ...r, qr: null as string | null, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
+    await Promise.all(reservations.filter((r) => r.status === "confirmed").map(async (r) => { r.qr = await ticketQrDataUrl(shop.slug, r.ticket_code); }));
     return { orders: [], bookings: [], reservations };
   }
   if (shop.type === "food") {

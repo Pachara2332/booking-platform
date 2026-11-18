@@ -25,6 +25,7 @@ async function owner(formData: FormData) {
 
 function refresh(slug: string) {
   revalidatePath(`/dashboard/${slug}/events`);
+  revalidatePath(`/dashboard/${slug}/check-in`);
   revalidatePath(`/s/${slug}`);
   revalidatePath(`/s/${slug}/me`);
 }

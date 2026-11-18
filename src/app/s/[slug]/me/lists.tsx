@@ -8,6 +8,7 @@ import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { cancelBooking, cancelOrder, cancelReservation, confirmServiceCompleted, fetchSlots, reschedule } from "../actions";
 import { PaymentPanel } from "../payment-panel";
+import { EventTicket } from "../event-ticket";
 
 type Booking = {
   id: string;
@@ -345,7 +346,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
 
 const RESERVATION_LABEL: Record<string, string> = { pending_payment: "รอชำระมัดจำ", confirmed: "จองแล้ว", arrived: "เข้างานแล้ว", no_show: "ไม่ได้มา", cancelled: "ยกเลิกแล้ว" };
 
-type Reservation = { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; changeable: boolean; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: "table" | "ticket" } };
+type Reservation = { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; ticket_code: string; qr: string | null; changeable: boolean; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: "table" | "ticket" } };
 
 export function MyReservations({ slug, timeZone, reservations }: { slug: string; timeZone: string; reservations: Reservation[] }) {
   const router = useRouter();
@@ -364,6 +365,9 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
           <p>{formatDate(r.events.starts_at, timeZone)} · เริ่ม {formatTime(r.events.starts_at, timeZone)} น.{r.events.doors_open_at && ` · ประตูเปิด ${formatTime(r.events.doors_open_at, timeZone)} น.`}</p>
           {r.events.venue_name && <p>สถานที่: {r.events.venue_name}</p>}
           <p>{r.event_zones.name}{r.table_label ? ` · โต๊ะ ${r.table_label}` : ""} · {r.party_size} {r.event_zones.kind === "ticket" ? "ที่นั่ง" : "คน"}{r.deposit_satang > 0 ? ` · ${r.event_zones.kind === "ticket" ? "ค่าบัตร" : "มัดจำ"} ${formatBaht(r.deposit_satang)}` : ""}</p>
+          {(r.status === "confirmed" || r.status === "arrived") && (
+            <EventTicket timeZone={timeZone} ticket={{ title: r.events.title, startsAt: r.events.starts_at, doorsOpenAt: r.events.doors_open_at, venueName: r.events.venue_name, zoneName: r.event_zones.name, kind: r.event_zones.kind, tableLabel: r.table_label, partySize: r.party_size, code: r.ticket_code, qr: r.qr, checkedIn: r.status === "arrived" }} />
+          )}
           {r.status === "pending_payment" &&
             (paying === r.id ? (
               <PaymentPanel slug={slug} kind="event" refId={r.id} title={`${r.event_zones.kind === "ticket" ? "ค่าบัตร" : "มัดจำโต๊ะ"} ${r.events.title}`} onPaid={() => { setPaying(null); router.refresh(); }} />
