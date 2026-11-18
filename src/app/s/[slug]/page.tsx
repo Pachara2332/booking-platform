@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { savedContactFor } from "@/lib/customer";
 import { bookableDates, getBookingCatalog, getEventCatalog, getFoodCatalog, getHours, getPublicShop, localDate, type PublicShop } from "@/lib/shop-public";
-import { BRAND } from "@/lib/format";
+import { brandColor } from "@/lib/format";
 import { getShopHoursDisplay } from "@/lib/shop-hours-display";
 import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
@@ -25,7 +25,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   }
 
   return (
-    <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
+    <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4 pt-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
       {bannerUrl && <Image src={bannerUrl} alt={`ภาพปกร้าน ${shop.name}`} width={640} height={200} unoptimized className="mb-3 h-32 w-full rounded-2xl object-cover" />}
       <header className="mb-4 grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex items-center gap-3">

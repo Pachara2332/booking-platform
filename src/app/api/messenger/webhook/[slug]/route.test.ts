@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 
 const state = vi.hoisted(() => ({ shop: vi.fn(), rpc: vi.fn(), after: [] as (() => unknown)[] }));
 vi.mock("next/server", async (original) => ({ ...await original<typeof import("next/server")>(), after: (task: () => unknown) => { state.after.push(task); } }));
-vi.mock("@/lib/messenger/outbox", () => ({ replyMessengerShopCard: vi.fn() }));
+vi.mock("@/lib/messenger/outbox", () => ({ replyMessengerShopCard: vi.fn(), replyMessengerLinked: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: () => ({
     from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: state.shop }) }) }) }),
@@ -13,13 +13,16 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { GET, POST } from "./route";
-import { replyMessengerShopCard } from "@/lib/messenger/outbox";
+import { replyMessengerLinked, replyMessengerShopCard } from "@/lib/messenger/outbox";
+import { signMessengerLink } from "@/lib/messenger/link-token";
 import { messengerVerifyToken } from "@/lib/messenger/signature";
 
 const secret = "0123456789abcdef0123456789abcdef";
 const shopId = "11111111-1111-4111-8111-111111111111";
 const pageId = "100200300400";
 const psid = "2345678901234567";
+const customerId = "33333333-3333-4333-8333-333333333333";
+const linkSecret = "l".repeat(32);
 const params = { params: Promise.resolve({ slug: "mali-hair" }) };
 
 function post(payload: unknown, signature?: string | null) {
@@ -43,8 +46,10 @@ async function runAfter() {
 describe("Messenger webhook route", () => {
   beforeEach(() => {
     state.after.length = 0;
+    vi.stubEnv("MESSENGER_LINK_SECRET", linkSecret);
     vi.mocked(replyMessengerShopCard).mockReset().mockResolvedValue(undefined);
-    state.shop.mockReset().mockResolvedValue({ data: { id: shopId, messenger_page_id: pageId } });
+    vi.mocked(replyMessengerLinked).mockReset().mockResolvedValue(undefined);
+    state.shop.mockReset().mockResolvedValue({ data: { id: shopId, name: "ร้านมะลิ", messenger_page_id: pageId } });
     state.rpc.mockReset().mockImplementation((name: string) => Promise.resolve(name === "messenger_app_secret" ? { data: secret, error: null } : { data: true, error: null }));
   });
 
@@ -129,6 +134,45 @@ describe("Messenger webhook route", () => {
     state.rpc.mockImplementation((name: string) => Promise.resolve(name === "messenger_app_secret" ? { data: secret, error: null } : { data: null, error: { message: "db" } }));
     const response = await POST(post(page([{ sender: { id: psid }, timestamp: 1, message: { mid: "m_db", text: "x" } }])), params);
     expect(response.status).toBe(503);
+  });
+
+  it("links the customer from a Get Started referral and from an m.me referral on an existing thread", async () => {
+    const ref = signMessengerLink(linkSecret, shopId, customerId);
+    const response = await POST(post(page([
+      { sender: { id: psid }, timestamp: 1, postback: { payload: "GET_STARTED", referral: { ref, source: "SHORTLINK", type: "OPEN_THREAD" } } },
+      { sender: { id: psid }, timestamp: 2, referral: { ref, source: "SHORTLINK", type: "OPEN_THREAD" } },
+    ])), params);
+    expect(response.status).toBe(200);
+    expect(eventCalls().map(([, args]) => [args.p_mid, args.p_body, args.p_event_timestamp])).toEqual([[null, null, 1], [null, null, 2]]);
+    expect(state.rpc.mock.calls.filter(([name]) => name === "link_messenger_customer").map(([, args]) => args)).toEqual([
+      { p_shop: shopId, p_request: customerId, p_psid: psid },
+      { p_shop: shopId, p_request: customerId, p_psid: psid },
+    ]);
+    await runAfter();
+    expect(vi.mocked(replyMessengerLinked).mock.calls).toEqual([[shopId, psid, "ร้านมะลิ"], [shopId, psid, "ร้านมะลิ"]]);
+    expect(vi.mocked(replyMessengerShopCard).mock.calls).toEqual([[shopId, psid, "services"]]);
+  });
+
+  it("only opens the window for refs that are forged, for another shop or without a link secret", async () => {
+    await POST(post(page([
+      { sender: { id: psid }, timestamp: 1, referral: { ref: signMessengerLink("x".repeat(32), shopId, customerId) } },
+      { sender: { id: psid }, timestamp: 2, referral: { ref: signMessengerLink(linkSecret, "22222222-2222-4222-8222-222222222222", customerId) } },
+      { sender: { id: psid }, timestamp: 3, referral: { ref: "ad-campaign" } },
+    ])), params);
+    vi.stubEnv("MESSENGER_LINK_SECRET", "");
+    await POST(post(page([{ sender: { id: psid }, timestamp: 4, referral: { ref: signMessengerLink(linkSecret, shopId, customerId) } }])), params);
+    expect(eventCalls()).toHaveLength(4);
+    expect(state.rpc.mock.calls.filter(([name]) => name === "link_messenger_customer")).toHaveLength(0);
+  });
+
+  it("does not confirm links the database refused and asks Meta to retry on link errors", async () => {
+    const ref = signMessengerLink(linkSecret, shopId, customerId);
+    state.rpc.mockImplementation((name: string) => Promise.resolve(name === "messenger_app_secret" ? { data: secret, error: null } : { data: false, error: null }));
+    expect((await POST(post(page([{ sender: { id: psid }, timestamp: 1, referral: { ref } }])), params)).status).toBe(200);
+    await runAfter();
+    expect(replyMessengerLinked).not.toHaveBeenCalled();
+    state.rpc.mockImplementation((name: string) => Promise.resolve(name === "messenger_app_secret" ? { data: secret, error: null } : name === "link_messenger_customer" ? { data: null, error: { message: "db" } } : { data: false, error: null }));
+    expect((await POST(post(page([{ sender: { id: psid }, timestamp: 1, referral: { ref } }])), params)).status).toBe(503);
   });
 
   it("rejects payloads that are not page events", async () => {

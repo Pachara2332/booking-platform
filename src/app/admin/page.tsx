@@ -100,6 +100,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
                 <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end sm:text-sm">
                   <Link href={`/dashboard/${s.slug}`} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand px-4 font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">เปิดหลังร้าน</Link>
                   <Link href={`/dashboard/${s.slug}/team`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">จัดการทีม / รีเซ็ตรหัส</Link>
+                  <Link href={`/admin/shops/${s.id}`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">สีแบรนด์</Link>
                   <a href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ดูหน้าลูกค้า</a>
                 </div>
               </article>

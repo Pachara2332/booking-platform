@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { createShop } from "./actions";
+import { createShop, setShopTheme } from "./actions";
 
 function form(logo?: File, banner?: File) {
   const data = new FormData();
@@ -97,5 +97,59 @@ describe("createShop branding uploads", () => {
       logo_path: expect.stringMatching(/^shop-1\/.*\.jpg$/),
       banner_path: expect.stringMatching(/^shop-1\/.*\.webp$/),
     });
+  });
+});
+
+describe("setShopTheme", () => {
+  const SHOP = "11111111-1111-4111-8111-111111111111";
+
+  function themeForm(fields: Record<string, string>) {
+    const data = new FormData();
+    data.set("shopId", SHOP);
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return data;
+  }
+
+  beforeEach(() => {
+    state.requireAdmin.mockReset().mockResolvedValue({ user: { id: "admin-1" } });
+    state.revalidatePath.mockReset();
+    state.rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  });
+
+  it("normalizes the color and saves it through the admin RPC", async () => {
+    const result = await setShopTheme({}, themeForm({ intent: "save", brand: " #0F766E " }));
+
+    expect(result).toMatchObject({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("admin_set_shop_theme", { p_shop: SHOP, p_actor: "admin-1", p_brand: "#0f766e" });
+    expect(state.revalidatePath).toHaveBeenCalledWith(`/admin/shops/${SHOP}`);
+  });
+
+  it("clears the brand color on reset even when the text field is invalid", async () => {
+    const result = await setShopTheme({}, themeForm({ intent: "reset", brand: "nope" }));
+
+    expect(result.ok).toBe(true);
+    expect(state.rpc).toHaveBeenCalledWith("admin_set_shop_theme", { p_shop: SHOP, p_actor: "admin-1", p_brand: null });
+  });
+
+  it("rejects invalid colors and shop ids before calling the database", async () => {
+    expect((await setShopTheme({}, themeForm({ intent: "save", brand: "#fff" }))).errors?.brand).toBeTruthy();
+    expect((await setShopTheme({}, themeForm({ intent: "save", brand: "" }))).errors?.brand).toBeTruthy();
+    const badId = themeForm({ intent: "save", brand: "#0f766e" });
+    badId.set("shopId", "not-a-uuid");
+    expect((await setShopTheme({}, badId)).errors?.shopId).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("requires a platform admin", async () => {
+    state.requireAdmin.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
+
+    await expect(setShopTheme({}, themeForm({ intent: "save", brand: "#0f766e" }))).rejects.toThrow();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reports database errors", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+
+    expect(await setShopTheme({}, themeForm({ intent: "save", brand: "#0f766e" }))).toEqual({ message: "ไม่มีสิทธิ์ทำรายการนี้" });
   });
 });

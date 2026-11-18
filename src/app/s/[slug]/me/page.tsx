@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { customerIdentity, findCustomer } from "@/lib/customer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getPublicShop, type PublicShop } from "@/lib/shop-public";
-import { BRAND } from "@/lib/format";
+import { getPublicShop, type PublicShop, type ZoneKind } from "@/lib/shop-public";
+import { brandColor } from "@/lib/format";
 import { MyBookings, MyOrders, MyReservations } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
 import { DeleteCustomerAccount } from "./delete-account";
 import { ForgetDeviceButton } from "../forget-device";
+import { MessengerOptIn } from "./messenger-opt-in";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -18,11 +19,11 @@ async function loadMine(shop: PublicShop, customerId: string) {
   if (shop.type === "event") {
     const { data } = await db
       .from("event_reservations")
-      .select("id, party_size, status, table_label, deposit_satang, events(title, starts_at, doors_open_at, venue_name), event_zones(name)")
+      .select("id, party_size, status, table_label, deposit_satang, events(title, starts_at, doors_open_at, venue_name, cancelled_at), event_zones(name, kind)")
       .eq("customer_id", customerId)
       .order("created_at", { ascending: false })
       .limit(50);
-    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null }; event_zones: { name: string } }[])
+    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: ZoneKind } }[])
       .filter((r) => new Date(r.events.starts_at).getTime() >= now - 86_400_000)
       .map((r) => ({ ...r, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
     return { orders: [], bookings: [], reservations };
@@ -70,7 +71,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;
 
   return (
-    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
+    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}</h1>
         {shop.type === "food" ? (
@@ -81,6 +82,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
           <a href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</a>
         )}
       </header>
+      {customer && <MessengerOptIn slug={slug} shopId={shop.id} customerId={customer.id} />}
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
       {identity?.startsWith("guest:") && (

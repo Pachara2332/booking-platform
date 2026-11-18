@@ -21,6 +21,12 @@ describe("Messenger Graph client", () => {
     expect(JSON.parse(init.body)).toEqual({ recipient: { id: "2345678901234567" }, messaging_type: "RESPONSE", message: { text: "hi" } });
   });
 
+  it("marks proactive notifications as updates", async () => {
+    const fetcher = vi.fn().mockResolvedValue(json(200, { message_id: "m_2" }));
+    await sendMessenger(token, secret, "2345678901234567", { text: "hi" }, fetcher, "UPDATE");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).messaging_type).toBe("UPDATE");
+  });
+
   it("retries rate limits and server errors, fails window and block errors", async () => {
     const send = (response: Response | Error) => sendMessenger(token, secret, "2345678901234567", { text: "hi" }, vi.fn().mockImplementation(() => response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
     expect((await send(json(500, {}))).outcome).toBe("retry");

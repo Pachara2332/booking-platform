@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const state = vi.hoisted(() => ({
   notifications: vi.fn(),
   replies: vi.fn(),
+  messengerNotifications: vi.fn(),
   messengerReplies: vi.fn(),
   photoCleanup: vi.fn(),
   slipCleanup: vi.fn(),
@@ -12,7 +13,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/booking/reference-photo-retention", () => ({ cleanupBookingReferencePhotos: state.photoCleanup }));
 vi.mock("@/lib/line/outbox", () => ({ processLineNotifications: state.notifications, processLineReplies: state.replies }));
-vi.mock("@/lib/messenger/outbox", () => ({ processMessengerReplies: state.messengerReplies }));
+vi.mock("@/lib/messenger/outbox", () => ({ processMessengerNotifications: state.messengerNotifications, processMessengerReplies: state.messengerReplies }));
 vi.mock("@/lib/payments/slip-retention", () => ({ cleanupExpiredSlips: state.slipCleanup }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ rpc: state.purge }) }));
 
@@ -25,6 +26,7 @@ describe("LINE worker cron", () => {
     vi.stubEnv("CRON_SECRET", secret);
     state.notifications.mockResolvedValue({ sent: 2 });
     state.replies.mockResolvedValue({ sent: 1 });
+    state.messengerNotifications.mockResolvedValue({ sent: 7 });
     state.messengerReplies.mockResolvedValue({ sent: 5 });
     state.photoCleanup.mockResolvedValue({ deleted: 3 });
     state.slipCleanup.mockResolvedValue(2);
@@ -40,6 +42,7 @@ describe("LINE worker cron", () => {
     expect(await response.json()).toEqual({
       notifications: { sent: 2 },
       replies: { sent: 1 },
+      messengerNotifications: { sent: 7 },
       messengerReplies: { sent: 5 },
       cleanedPhotos: { deleted: 3 },
       cleanedSlips: 2,

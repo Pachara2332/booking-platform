@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { provisionAccount } from "@/lib/accounts";
@@ -82,4 +83,21 @@ export async function createShop(_: ActionState, formData: FormData): Promise<Ac
   return account.password
     ? { ok: true, message: `สร้างร้าน ${name} แล้ว${warning}`, secret: { email: ownerEmail, password: account.password } }
     : { ok: true, message: `สร้างร้าน ${name} แล้ว · ${ownerEmail} มีบัญชีอยู่แล้ว ใช้รหัสผ่านเดิมเข้าระบบได้เลย${warning}` };
+}
+
+const shopThemeSchema = z.object({
+  shopId: z.string().uuid(),
+  brand: z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, "ใส่สีเป็นรหัส hex 6 หลัก เช่น #db2777").optional(),
+});
+
+export async function setShopTheme(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { user } = await requireAdmin();
+  const intent = formData.get("intent") === "reset" ? "reset" : "save";
+  const parsed = shopThemeSchema.safeParse({ shopId: formData.get("shopId"), brand: intent === "save" ? formData.get("brand") ?? "" : undefined });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { shopId, brand } = parsed.data;
+  const { error } = await supabaseAdmin().rpc("admin_set_shop_theme", { p_shop: shopId, p_actor: user.id, p_brand: brand ?? null });
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/admin/shops/${shopId}`);
+  return { ok: true, message: brand ? `บันทึกสีแบรนด์ ${brand} แล้ว` : "กลับไปใช้สีเริ่มต้นตามประเภทร้านแล้ว" };
 }
