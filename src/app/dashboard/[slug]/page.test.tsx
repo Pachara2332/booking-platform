@@ -69,6 +69,12 @@ describe("shop dashboard overview access", () => {
     expect(state.redirect).not.toHaveBeenCalled();
   });
 
+  it("shows an enabled share booking link button once setup is complete", async () => {
+    const html = await renderPage();
+
+    expect(html).toMatch(/<button type="button" class="[^"]*">แชร์ลิงก์จอง<\/button>/);
+  });
+
   it("continues to redirect staff to bookings", async () => {
     state.role = "staff";
 

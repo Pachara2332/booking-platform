@@ -9,6 +9,7 @@ import { formatDate, formatTime } from "@/lib/format";
 import { canManageShop } from "@/lib/shop-access";
 import { ShopMetrics } from "./metrics";
 import { ChatMetrics, type ChatMetricRow } from "./chat-metrics";
+import { ShareBookingLink } from "./setup/share-booking-link";
 
 const BOOKING_STATUS: Record<string, string> = {
   pending_payment: "รอมัดจำ",
@@ -92,6 +93,8 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
         <h1 className="text-2xl font-bold sm:text-3xl">สวัสดี, {shop.name}</h1>
         <p className="text-base text-zinc-600">{formatDate(today, shop.timezone)} · งานที่ต้องดูวันนี้</p>
       </header>
+
+      <ShareBookingLink slug={slug} shopName={shop.name} ready />
 
       <ShopMetrics
         slug={slug}
