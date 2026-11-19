@@ -180,7 +180,7 @@ export function PaymentPanel({
           <label className="grid gap-1 text-sm font-semibold">เลขอ้างอิงรายการ
             <input value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" placeholder="ตรวจจากสลิปก่อนส่ง" className="min-h-12 rounded-xl border border-zinc-300 px-3 text-base" />
           </label>
-          <button type="button" disabled={pending || (info.reviewMode && (!amount || reference.trim().length < 4))} onClick={submit} className="min-h-12 rounded-xl bg-[var(--brand)] px-4 font-semibold text-white disabled:bg-zinc-300">
+          <button type="button" disabled={pending || (info.reviewMode && (!amount || reference.trim().length < 4))} onClick={submit} className="min-h-12 rounded-xl bg-[var(--brand)] px-4 font-semibold text-white disabled:bg-zinc-200 disabled:text-zinc-600">
             {pending ? "กำลังส่งสลิป…" : info.reviewMode ? "ส่งให้ร้านตรวจสอบ" : "ส่งสลิปเพื่อตรวจสอบ"}
           </button>
         </div>
