@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { flushSync, useFormStatus } from "react-dom";
 import type { ActionState } from "@/lib/action";
 import { Icon } from "./icons";
 
@@ -31,11 +31,33 @@ export function Field({
 export const inputClass =
   "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-zinc-100 [&:is(textarea)]:h-auto [&:is(textarea)]:py-3";
 
+export function Select({ variant = "field", className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { variant?: "field" | "inline" }) {
+  const look = variant === "inline"
+    ? "min-h-11 w-full min-w-0 appearance-none bg-transparent pr-7 text-sm font-medium text-zinc-900 outline-none focus-visible:text-brand disabled:text-zinc-400"
+    : `${inputClass} appearance-none pr-10 disabled:cursor-not-allowed disabled:text-zinc-500`;
+  return (
+    <span className={`relative block min-w-0 ${className}`}>
+      <select {...props} className={look}>
+        {children}
+      </select>
+      <Icon name="chevronDown" className={`pointer-events-none absolute top-1/2 size-5 -translate-y-1/2 text-zinc-500 ${variant === "inline" ? "right-0" : "right-3"}`} />
+    </span>
+  );
+}
+
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className">) {
   const [show, setShow] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const form = input.current?.form;
+    if (!form) return;
+    const hide = () => flushSync(() => setShow(false));
+    form.addEventListener("submit", hide);
+    return () => form.removeEventListener("submit", hide);
+  }, []);
   return (
     <div className="relative">
-      <input {...props} type={show ? "text" : "password"} className={`${inputClass} pr-12`} />
+      <input {...props} ref={input} type={show ? "text" : "password"} className={`${inputClass} pr-12`} />
       <button
         type="button"
         onClick={() => setShow((v) => !v)}

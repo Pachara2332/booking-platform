@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getShopAccess } from "@/lib/auth";
+import { isAppointmentShop } from "@/lib/shop-access";
 import { dbErrorMessage } from "@/lib/action";
 import { customerErrorMessage } from "@/lib/customer-errors";
 import { addDays, localDate, slotsFor } from "@/lib/shop-public";
@@ -29,7 +30,7 @@ export async function setBookingStatus(slug: string, id: string, status: string)
 
 export async function getBookingReferencePhoto(slug: string, bookingId: string): Promise<{ ok: true; url: string } | OpsResult> {
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (role === "kitchen" || shop.type === "food" || !uuid.safeParse(bookingId).success) return { ok: false, message: "ไม่พบรูปอ้างอิง" };
+  if (role === "kitchen" || !isAppointmentShop(shop.type) || !uuid.safeParse(bookingId).success) return { ok: false, message: "ไม่พบรูปอ้างอิง" };
   const { data: photo } = await supabase
     .from("booking_reference_photos")
     .select("object_path")
@@ -51,7 +52,7 @@ const walkinSchema = z.object({
 
 export async function addWalkin(slug: string, input: unknown): Promise<OpsResult> {
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (role === "kitchen" || shop.type === "food") return { ok: false, message: "ไม่มีสิทธิ์" };
+  if (role === "kitchen" || !isAppointmentShop(shop.type)) return { ok: false, message: "ไม่มีสิทธิ์" };
   const parsed = walkinSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
   const { error } = await supabase.rpc("create_walkin_booking", {
@@ -68,7 +69,7 @@ export async function addWalkin(slug: string, input: unknown): Promise<OpsResult
 
 export async function fetchShopRescheduleSlots(slug: string, bookingId: string, staffId: string, date: string): Promise<string[]> {
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (role === "kitchen" || shop.type === "food" || !uuid.safeParse(bookingId).success || !uuid.safeParse(staffId).success || !isoDate.safeParse(date).success) return [];
+  if (role === "kitchen" || !isAppointmentShop(shop.type) || !uuid.safeParse(bookingId).success || !uuid.safeParse(staffId).success || !isoDate.safeParse(date).success) return [];
   const today = localDate(new Date(), shop.timezone);
   if (date < today || date > addDays(today, shop.booking_days_ahead)) return [];
   const { data: booking } = await supabase
@@ -83,7 +84,7 @@ export async function fetchShopRescheduleSlots(slug: string, bookingId: string, 
 
 export async function rescheduleBookingByShop(slug: string, bookingId: string, staffId: string, startsAt: string): Promise<OpsResult> {
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (role === "kitchen" || shop.type === "food") return { ok: false, message: "ไม่มีสิทธิ์" };
+  if (role === "kitchen" || !isAppointmentShop(shop.type)) return { ok: false, message: "ไม่มีสิทธิ์" };
   if (!uuid.safeParse(bookingId).success || !uuid.safeParse(staffId).success || !z.string().datetime({ offset: true }).safeParse(startsAt).success) {
     return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
   }

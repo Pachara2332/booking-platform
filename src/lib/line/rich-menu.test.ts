@@ -19,7 +19,7 @@ describe("LINE Rich Menu template", () => {
     expect(richMenuConfig("food").buttons.map((button) => button.label)).toEqual(["เมนูร้าน", "จองบริการ", "ติดต่อร้าน"]);
   });
 
-  it("builds three full-height URI areas for a 2500 by 843 image", () => {
+  it("builds booking and message actions across three full-height areas", () => {
     const menu = validateRichMenuConfig(CONFIG, SHOP, "https://booking.example.com");
     expect(menu.size).toEqual({ width: 2500, height: 843 });
     expect(menu.areas.map((area) => area.bounds)).toEqual([
@@ -27,18 +27,25 @@ describe("LINE Rich Menu template", () => {
       { x: 833, y: 0, width: 834, height: 843 },
       { x: 1667, y: 0, width: 833, height: 843 },
     ]);
-    expect(menu.areas.map((area) => area.action.uri)).toEqual([
-      "https://booking.example.com/s/demo-salon",
-      "https://booking.example.com/s/demo-salon",
-      "tel:021234567",
+    expect(menu.areas.map((area) => area.action)).toEqual([
+      { type: "uri", label: "จองบริการ", uri: "https://booking.example.com/s/demo-salon" },
+      { type: "message", label: "ดูบริการ", text: "ดูบริการ" },
+      { type: "message", label: "ติดต่อร้าน", text: "ติดต่อร้าน" },
     ]);
   });
 
-  it("opens the shop page for contact when the shop has no usable phone", () => {
+  it("sends food shops to the shop page for both booking-style buttons", () => {
+    const menu = validateRichMenuConfig(richMenuConfig("food"), SHOP, "https://booking.example.com");
+    expect(menu.areas.map((area) => area.action.type)).toEqual(["uri", "uri", "message"]);
+    expect(menu.areas[0].action).toEqual({ type: "uri", label: "เมนูร้าน", uri: "https://booking.example.com/s/demo-salon" });
+    expect(menu.areas[1].action).toEqual({ type: "uri", label: "จองบริการ", uri: "https://booking.example.com/s/demo-salon" });
+  });
+
+  it("shows a contact message even when the shop has no phone", () => {
     const menu = validateRichMenuConfig(CONFIG, { slug: "demo-salon", phone: null }, "https://booking.example.com");
-    expect(menu.areas[2].action.uri).toBe("https://booking.example.com/s/demo-salon");
+    expect(menu.areas[2].action).toEqual({ type: "message", label: "ติดต่อร้าน", text: "ติดต่อร้าน" });
     const shortPhone = validateRichMenuConfig(CONFIG, { slug: "demo-salon", phone: "12" }, "https://booking.example.com");
-    expect(shortPhone.areas[2].action.uri).toBe("https://booking.example.com/s/demo-salon");
+    expect(shortPhone.areas[2].action.type).toBe("message");
   });
 
   it("rejects wrong button counts, empty labels, unsupported actions, and a non-https public base URL", () => {

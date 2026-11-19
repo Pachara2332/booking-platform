@@ -1,0 +1,222 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { BottomBar, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
+import type { SavedContact } from "@/lib/customer";
+import type { PublicEvent, PublicZone } from "@/lib/shop-public";
+import { maxParty, payWord, unit, Venue, when, type BookingWindow } from "./event-shared";
+import { formatBaht } from "@/lib/money";
+import { joinWaitlist, previewDiscount, reserveTable } from "./actions";
+import { ForgetDeviceButton } from "./forget-device";
+import { PaymentPanel } from "./payment-panel";
+import { EventTicket } from "./event-ticket";
+
+type Step = "zone" | "party" | "contact";
+const STEPS: [Step, string][] = [["zone", "เลือกโซน"], ["party", "จำนวนคน"], ["contact", "ข้อมูลติดต่อ"]];
+
+export function EventFlow({ slug, timeZone, event: selected, booking: bookingWindow, cancelHours, saved }: { slug: string; timeZone: string; event: PublicEvent; booking: BookingWindow; cancelHours: number; saved: SavedContact | null }) {
+  const router = useRouter();
+  const [step, setStep] = useState<Step>("zone");
+  const [zoneId, setZoneId] = useState<string | null>(null);
+  const [partySize, setPartySize] = useState(2);
+  const [contact, setContact] = useState(() => emptyContact(saved));
+  const [errors, setErrors] = useState<Record<string, string>>();
+  const [message, setMessage] = useState<string>();
+  const [pending, start] = useTransition();
+  const [reserved, setReserved] = useState<{ id: string; status: string; ticketCode: string; qr: string | null; event: PublicEvent; zone: PublicZone }>();
+  const [waitlisted, setWaitlisted] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [discount, setDiscount] = useState<{ code: string; amount: number; key: string }>();
+  const [codeMessage, setCodeMessage] = useState<string>();
+  const zone = selected.zones.find((z) => z.id === zoneId);
+  const waiting = zone?.left === 0;
+  const partyMax = (z: PublicZone) => (z.left === 0 ? z.max_party_size : maxParty(z));
+  const index = STEPS.findIndex(([key]) => key === step);
+  const base = zone ? (zone.kind === "ticket" ? zone.deposit_satang * partySize : zone.deposit_satang) : 0;
+  const applied = discount && discount.key === `${zoneId}:${partySize}` ? discount : undefined;
+  const total = Math.max(base - (applied?.amount ?? 0), 0);
+
+  function applyCode() {
+    if (!zone) return;
+    setCodeMessage(undefined);
+    start(async () => {
+      const r = await previewDiscount(slug, { eventId: selected.id, zoneId: zone.id, partySize, code: codeInput });
+      if (r.ok) setDiscount({ code: r.data.code, amount: r.data.discount, key: `${zone.id}:${partySize}` });
+      else {
+        setDiscount(undefined);
+        setCodeMessage(r.message);
+      }
+    });
+  }
+
+  function go(next: Step) {
+    setStep(next);
+    setMessage(undefined);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function pickZone(z: PublicZone) {
+    setZoneId(z.id);
+    setPartySize((n) => Math.min(Math.max(n, 1), partyMax(z)));
+    go("party");
+  }
+
+  function submit() {
+    if (!zone) return;
+    setMessage(undefined);
+    if (waiting) {
+      start(async () => {
+        const r = await joinWaitlist(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
+        if (r.ok) {
+          setWaitlisted(true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        setErrors(r.errors);
+        setMessage(r.message);
+        router.refresh();
+      });
+      return;
+    }
+    start(async () => {
+      const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember, discountCode: applied?.code ?? "" });
+      if (r.ok) {
+        setReserved({ ...r.data, event: selected, zone });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setErrors(r.errors);
+      setMessage(r.message);
+      if (r.errors?.partySize) setStep("party");
+      router.refresh();
+    });
+  }
+
+  if (reserved?.status === "pending_payment") {
+    return (
+      <section className="grid gap-3">
+        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กัน{unit(reserved.zone.kind)}ไว้ชั่วคราวแล้ว ชำระ{payWord(reserved.zone.kind)}และส่งสลิปให้ร้านตรวจก่อนหมดเวลาที่แสดง ร้านยืนยันแล้วตั๋วจะอยู่ในการจองของฉัน</p>
+        <PaymentPanel slug={slug} kind="event" refId={reserved.id} title={`${reserved.zone.kind === "ticket" ? `ค่าบัตร ${partySize} ที่นั่ง` : "มัดจำโต๊ะ"} ${reserved.event.title} · ${reserved.zone.name}`} onPaid={() => router.push(`/s/${slug}/me`)} />
+      </section>
+    );
+  }
+
+  if (reserved) {
+    return (
+      <section className="grid gap-4">
+        <p className="rounded-xl bg-green-50 p-3 text-base font-semibold text-green-900">จองแล้ว เก็บตั๋วนี้ไว้โชว์ที่หน้างาน</p>
+        <EventTicket timeZone={timeZone} ticket={{ title: reserved.event.title, startsAt: reserved.event.starts_at, doorsOpenAt: reserved.event.doors_open_at, venueName: reserved.event.venue_name, zoneName: reserved.zone.name, kind: reserved.zone.kind, tableLabel: null, partySize, code: reserved.ticketCode, qr: reserved.qr, checkedIn: false }} />
+        <Venue event={reserved.event} />
+        <Link href={`/s/${slug}/me`} className="flex min-h-12 items-center justify-center rounded-xl border-2 border-[var(--brand)] font-semibold text-[var(--brand)]">ดูการจองของฉัน</Link>
+      </section>
+    );
+  }
+
+  if (waitlisted && zone) {
+    return (
+      <section className="grid gap-3">
+        <p className="rounded-xl bg-green-50 p-4 text-base font-semibold text-green-900">เข้าคิวรอแล้ว · {zone.name} · {partySize} คน</p>
+        <p className="rounded-xl bg-white p-4 text-base text-zinc-700 shadow-sm">ถ้ามีคนยกเลิก ร้านจะแจ้งทาง LINE หรือ Messenger ที่เชื่อมไว้ ใครจองก่อนได้ก่อน ถ้าไม่ได้เข้าผ่าน LINE ร้านอาจโทรแจ้งตามเบอร์ที่ให้ไว้</p>
+        <Link href={`/s/${slug}`} className="flex min-h-12 items-center justify-center rounded-xl border-2 border-[var(--brand)] font-semibold text-[var(--brand)]">ดูงานอื่น</Link>
+      </section>
+    );
+  }
+
+  return (
+    <section className="grid gap-5">
+      <ol className="grid grid-cols-3 gap-2" aria-label="ขั้นตอนการจอง">
+        {STEPS.map(([key, label], i) => (
+          <li key={key} aria-current={i === index ? "step" : undefined} className="grid gap-1">
+            <span className={`h-1.5 rounded-full ${i <= index ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
+            <span className={`text-xs ${i === index ? "font-semibold text-[var(--brand)]" : "text-zinc-500"}`}>{label}</span>
+          </li>
+        ))}
+      </ol>
+      {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
+
+      {step === "zone" && (
+        <div className="grid gap-3">
+          <div className="grid overflow-hidden rounded-2xl bg-white shadow-sm">
+            {selected.poster_url && <Image src={selected.poster_url} alt={`โปสเตอร์ ${selected.title}`} width={640} height={800} unoptimized className="h-auto max-h-80 w-full bg-zinc-100 object-contain" />}
+            <div className="grid gap-1 p-4">
+              <span className="text-lg font-bold">{selected.title}</span>
+              <span className="text-base">{when(selected, timeZone)}</span>
+              <Venue event={selected} />
+              {selected.description && (
+                <details className="text-sm text-zinc-600">
+                  <summary className="min-h-11 cursor-pointer content-center font-medium text-[var(--brand)]">รายละเอียดงาน</summary>
+                  <p className="whitespace-pre-line">{selected.description}</p>
+                </details>
+              )}
+            </div>
+          </div>
+          {bookingWindow.label && <p className={`rounded-xl p-3 text-base ${bookingWindow.open ? "bg-zinc-100 text-zinc-700" : "bg-amber-50 font-semibold text-amber-900"}`}>{bookingWindow.label}</p>}
+          <h2 className="text-xl font-bold">เลือกโซน</h2>
+          {selected.zones.map((z) => (
+            <button key={z.id} type="button" disabled={!bookingWindow.open} onClick={() => pickZone(z)} className="flex min-h-16 items-center gap-3 rounded-2xl border-2 border-transparent bg-white p-4 text-left shadow-sm disabled:opacity-50 aria-pressed:border-[var(--brand)]" aria-pressed={z.id === zoneId}>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="text-base font-bold">{z.name}</span>
+                <span className="text-sm text-zinc-600">{z.left ? `เหลือ ${z.left} ${unit(z.kind)}` : "เต็มแล้ว · เข้าคิวรอได้"} · {z.kind === "ticket" ? `สูงสุด ${z.max_party_size} ที่/การจอง` : `นั่งได้ ${z.max_party_size} คน/โต๊ะ`}</span>
+              </span>
+              <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${z.deposit_satang ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-800"}`}>{z.deposit_satang ? `${formatBaht(z.deposit_satang)}${z.kind === "ticket" ? "/คน" : ""}` : "ฟรี"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {step === "party" && zone && (
+        <div className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm">
+          <h2 className="text-xl font-bold">{zone.kind === "ticket" ? "กี่ที่นั่ง" : "มากี่คน"}</h2>
+          <p className="text-base text-zinc-600">{zone.name} · {zone.kind === "ticket" ? `สูงสุด ${partyMax(zone)} ที่` : `โต๊ะละไม่เกิน ${zone.max_party_size} คน`}</p>
+          {waiting && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">โซนนี้เต็มแล้ว เข้าคิวรอได้ ถ้ามีคนยกเลิกร้านจะแจ้งให้จอง</p>}
+          <div className="flex items-center justify-center gap-6">
+            <button type="button" aria-label="ลดจำนวนคน" disabled={partySize <= 1} className="size-14 rounded-full border-2 border-[var(--brand)] text-2xl text-[var(--brand)] disabled:opacity-30" onClick={() => setPartySize(partySize - 1)}>−</button>
+            <output className="w-16 text-center text-5xl font-bold" aria-live="polite">{partySize}</output>
+            <button type="button" aria-label="เพิ่มจำนวนคน" disabled={partySize >= partyMax(zone)} className="size-14 rounded-full bg-[var(--brand)] text-2xl text-white disabled:opacity-30" onClick={() => setPartySize(partySize + 1)}>+</button>
+          </div>
+          {errors?.partySize && <p className="text-center text-base text-red-600">{errors.partySize}</p>}
+          {!waiting && <p className="text-center text-base">{total ? `${payWord(zone.kind)} ${formatBaht(total)} ชำระผ่าน QR หลังกดจอง` : "จองฟรี ไม่ต้องจ่ายล่วงหน้า"}</p>}
+        </div>
+      )}
+
+      {step === "contact" && zone && (
+        <div className="grid gap-3">
+          <h2 className="text-xl font-bold">{waiting ? "เข้าคิวรอในชื่อใคร" : "จองในชื่อใคร"}</h2>
+          {base > 0 && !waiting && (
+            <div className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
+              <label htmlFor="discount-code" className="text-base font-semibold">โค้ดส่วนลด (ถ้ามี)</label>
+              <div className="flex gap-2">
+                <input id="discount-code" value={codeInput} maxLength={20} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCodeInput(e.target.value.toUpperCase())} className="h-12 min-w-0 flex-1 rounded-xl border border-zinc-300 px-3 text-base uppercase" />
+                <button type="button" disabled={pending || codeInput.trim().length < 3} onClick={applyCode} className="min-h-12 shrink-0 rounded-xl border-2 border-[var(--brand)] px-4 font-semibold text-[var(--brand)] disabled:opacity-50">ใช้โค้ด</button>
+              </div>
+              {applied && <p className="text-base text-green-700">ใช้โค้ด {applied.code} ลด {formatBaht(applied.amount)}</p>}
+              {codeMessage && <p role="alert" className="text-base text-red-600">{codeMessage}</p>}
+            </div>
+          )}
+          <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
+          <dl className="grid gap-2 rounded-2xl bg-white p-4 text-base shadow-sm">
+            <div className="flex justify-between gap-3"><dt className="text-zinc-500">งาน</dt><dd className="text-right font-semibold">{selected.title}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-zinc-500">โซน</dt><dd className="text-right">{zone.name}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-zinc-500">จำนวน</dt><dd className="text-right">{partySize} {zone.kind === "ticket" ? "ที่นั่ง" : "คน"}</dd></div>
+            {applied && <div className="flex justify-between gap-3"><dt className="text-zinc-500">ส่วนลด {applied.code}</dt><dd className="text-right text-green-700">−{formatBaht(applied.amount)}</dd></div>}
+            <div className="flex justify-between gap-3 border-t border-zinc-100 pt-2"><dt className="text-zinc-500">{base ? `${payWord(zone.kind)}ที่ต้องชำระ` : "ค่าใช้จ่าย"}</dt><dd className="text-right font-bold">{base ? formatBaht(total) : "ฟรี"}</dd></div>
+            <p className="text-sm text-zinc-500">ยกเลิกเองได้ก่อนเริ่มงาน {cancelHours} ชม.</p>
+          </dl>
+        </div>
+      )}
+
+      <BottomBar>
+        {index > 0 && (
+          <button type="button" className="min-h-12 rounded-xl border border-zinc-300 bg-white px-4 font-semibold" onClick={() => go(STEPS[index - 1][0])}>ย้อนกลับ</button>
+        )}
+        <div className="min-w-0 flex-1 truncate text-base text-zinc-500">{zone ? `${zone.name} · ${partySize} คน` : selected.title}</div>
+        {step === "zone" && zone && <PrimaryButton onClick={() => go("party")}>ต่อไป</PrimaryButton>}
+        {step === "party" && <PrimaryButton onClick={() => go("contact")}>ต่อไป</PrimaryButton>}
+        {step === "contact" && <PrimaryButton disabled={pending} onClick={submit}>{pending ? "กำลังส่ง…" : waiting ? "เข้าคิวรอ" : total ? `จองและชำระ ${formatBaht(total)}` : `จอง${unit(zone?.kind ?? "table")}`}</PrimaryButton>}
+      </BottomBar>
+    </section>
+  );
+}

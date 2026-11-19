@@ -3,14 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { inputClass } from "@/components/form";
-import { normalizeCustomerPhone, phoneOtpResendSeconds } from "@/lib/phone";
+import { maskedPhone, normalizeCustomerPhone, phoneOtpResendSeconds } from "@/lib/phone";
 
 const OTP_RESEND_WAIT_SECONDS = 60;
-
-function maskedPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return `••• ••• ${digits.slice(-4)}`;
-}
 
 export function PhoneMembership({ slug, phone, verified }: { slug: string; phone: string | null; verified: boolean }) {
   const router = useRouter();
@@ -23,6 +18,7 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
   const [resendAt, setResendAt] = useState<number | null>(null);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [cooldownPhone, setCooldownPhone] = useState<string | null>(null);
+  const validPhone = /^0[689]\d{8}$/.test(value);
   const samePhoneCooldown = Boolean(cooldownPhone && normalizeCustomerPhone(value) === cooldownPhone && resendSeconds > 0);
 
   useEffect(() => {
@@ -38,6 +34,10 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
   }, [resendAt]);
 
   async function submit(action: "send" | "verify") {
+    if (!validPhone) {
+      setMessage("กรุณากรอกเบอร์มือถือเป็นตัวเลข 10 หลัก");
+      return;
+    }
     if (!consent) {
       setMessage("กรุณายินยอมให้เชื่อมประวัติในร้านนี้ก่อน");
       return;
@@ -80,8 +80,8 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
     {!verified && <>
       <label htmlFor="membership-phone" className="grid gap-1.5 text-base font-semibold text-zinc-900">
         <span>เบอร์มือถือ</span>
-        <input id="membership-phone" name="membership-phone" type="tel" inputMode="tel" autoComplete="tel" value={value} onChange={(event) => setValue(event.target.value)} className={inputClass} disabled={sent || busy} />
-        <span className="text-base font-normal text-zinc-600">รับรหัสทาง SMS · เบอร์ไทยหรือเบอร์ต่างประเทศที่ขึ้นต้นด้วย +</span>
+        <input id="membership-phone" name="membership-phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="0[689][0-9]{8}" maxLength={10} aria-invalid={value.length > 0 && !validPhone} aria-describedby="membership-phone-hint" value={value} onChange={(event) => setValue(event.target.value.replace(/\D/g, "").slice(0, 10))} className={inputClass} disabled={sent || busy} />
+        <span id="membership-phone-hint" className="text-base font-normal text-zinc-600">กรอกตัวเลข 10 หลัก เช่น 0990094187 · {value.length}/10</span>
       </label>
       {sent && <label htmlFor="membership-code" className="grid gap-1.5 text-base font-semibold text-zinc-900">
         <span>รหัส OTP</span>
@@ -93,7 +93,7 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
         <span>ฉันยินยอมให้รวมประวัติการจองและออเดอร์ในร้านนี้ที่ยืนยันด้วยเบอร์เดียวกัน เพื่อใช้งานต่อเนื่องผ่าน LINE และเบราว์เซอร์</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !value.trim() || (sent && !code) || (!sent && samePhoneCooldown)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={busy || !validPhone || (sent && !code) || (!sent && samePhoneCooldown)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
           {busy ? "กำลังดำเนินการ…" : sent ? "ยืนยันและเชื่อมประวัติ" : samePhoneCooldown ? `ส่งรหัสใหม่ได้ใน ${resendSeconds} วินาที` : "ส่งรหัส OTP"}
         </button>
         {sent && <>

@@ -30,7 +30,7 @@ $$;
 
 create schema vault;
 create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, decrypted_secret text not null);
-create view vault.decrypted_secrets as select id, decrypted_secret from vault.secrets;
+create view vault.decrypted_secrets as select id, name, decrypted_secret from vault.secrets;
 create function vault.create_secret(p_secret text, p_name text default null) returns uuid language plpgsql as $$
 declare result uuid;
 begin

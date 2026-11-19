@@ -129,31 +129,49 @@ describe("orders", () => {
     soldOut = (await one<{ id: string }>(`select id from menu_items where shop_id = $1 and sold_out`, [FOOD])).id;
   });
 
+  it("requires a configured prepayment method for every food order", async () => {
+    const unconfigured = await sqlError(
+      `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`,
+      [FOOD, foodCustomer, pickup, items()],
+    );
+    expect(unconfigured.code).toBe("P0014");
+
+    await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
+    const payAtShop = await sqlError(
+      `select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`,
+      [FOOD, foodCustomer, pickup, items()],
+    );
+    expect(payAtShop.code).toBe("P0013");
+  });
+
   it("enforces pickup capacity and numbers the queue", async () => {
+    await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
     const nos: number[] = [];
     for (let i = 0; i < 3; i++) {
       const o = await one<{ queue_no: number; total_satang: number }>(
-        `select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, items()],
+        `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, items()],
       );
       nos.push(o.queue_no);
       expect(o.total_satang).toBe(11000);
     }
     expect(nos).toEqual([1, 2, 3]);
-    const err = await sqlError(`select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, items()]);
+    const err = await sqlError(`select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`, [FOOD, foodCustomer, pickup, items()]);
     expect(err.code).toBe("P0003");
   });
 
   it("rejects sold-out items and empty orders", async () => {
+    await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
     const err = await sqlError(
-      `select * from create_order($1, $2, $3, 'shop', '{}', $4::jsonb)`,
+      `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`,
       [FOOD, foodCustomer, bangkokAt(3, "12:30", FOOD_DAYS), JSON.stringify([{ menu_item_id: soldOut, qty: 1 }])],
     );
     expect(err.code).toBe("P0004");
-    const err2 = await sqlError(`select * from create_order($1, $2, $3, 'shop', '{}', '[]'::jsonb)`, [FOOD, foodCustomer, bangkokAt(3, "12:30", FOOD_DAYS)]);
+    const err2 = await sqlError(`select * from create_order($1, $2, $3, 'prepaid', '{}', '[]'::jsonb)`, [FOOD, foodCustomer, bangkokAt(3, "12:30", FOOD_DAYS)]);
     expect(err2.code).toBe("P0001");
   });
 
   it("holds prepaid orders as pending_payment", async () => {
+    await db.query(`update shops set deposits_enabled = true where id = $1`, [FOOD]);
     const o = await one<{ status: string; hold_expires_at: string | null }>(
       `select * from create_order($1, $2, $3, 'prepaid', '{}', $4::jsonb)`, [FOOD, foodCustomer, bangkokAt(3, "12:45", FOOD_DAYS), items()],
     );

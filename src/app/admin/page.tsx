@@ -1,22 +1,31 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { AdminHeader } from "@/components/admin-header";
+import { AdminShell } from "@/components/admin-header";
 import { Icon, type IconName } from "@/components/icons";
 import { CreateShopForm } from "./create-shop-form";
+import { Select } from "@/components/form";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { estimateBill, monthRange, type BillingPlan } from "@/lib/billing";
+import { formatBaht } from "@/lib/money";
 
 const TYPE: Record<string, [string, IconName, string]> = {
   salon: ["ร้านเสริมสวย", "scissors", "bg-pink-50 text-pink-700"],
   barber: ["บาร์เบอร์", "scissors", "bg-blue-50 text-blue-700"],
   food: ["ร้านอาหาร", "utensils", "bg-orange-50 text-orange-700"],
+  event: ["จองโต๊ะ/อีเวนต์", "calendar", "bg-emerald-50 text-emerald-700"],
 };
 
 export default async function AdminPage(props: PageProps<"/admin">) {
   const { supabase } = await requireAdmin();
   const search = await props.searchParams;
   const query = typeof search.q === "string" ? search.q.trim().slice(0, 100) : "";
-  const selectedType = ["salon", "barber", "food"].includes(String(search.type)) ? String(search.type) : "";
+  const selectedType = ["salon", "barber", "food", "event"].includes(String(search.type)) ? String(search.type) : "";
   const selectedStatus = search.status === "active" || search.status === "inactive" ? search.status : "";
-  const { data: shops } = await supabase.from("shops").select("id, slug, name, type, active, created_at").order("created_at", { ascending: false });
+  const { data: shops } = await supabase.from("shops").select("id, slug, name, type, active, created_at, billing_plan, monthly_fee_satang, booking_fee_satang").order("created_at", { ascending: false });
+  const month = monthRange(new Date());
+  const { data: usageData } = await supabaseAdmin().rpc("admin_shop_usage", { p_start: month.start.toISOString(), p_end: month.end.toISOString() });
+  const usage = new Map(((usageData ?? []) as { shop_id: string; bookings: number; orders: number; reservations: number }[]).map((u) => [u.shop_id, Number(u.bookings) + Number(u.orders) + Number(u.reservations)]));
+  const billOf = (s: { id: string; billing_plan: BillingPlan; monthly_fee_satang: number; booking_fee_satang: number }) => estimateBill(s.billing_plan, s.monthly_fee_satang, s.booking_fee_satang, usage.get(s.id) ?? 0);
   const list = shops ?? [];
   const searchTerm = query.toLocaleLowerCase("th-TH");
   const filtered = list.filter((shop) => {
@@ -27,9 +36,8 @@ export default async function AdminPage(props: PageProps<"/admin">) {
   });
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-      <AdminHeader active="shops" />
-      <main className="mx-auto grid w-full max-w-5xl gap-6 p-4 sm:p-6">
+    <AdminShell active="shops">
+      <div className="grid gap-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-zinc-200 bg-white p-4">
             <p className="text-sm text-zinc-500">ร้านทั้งหมด</p>
@@ -49,60 +57,69 @@ export default async function AdminPage(props: PageProps<"/admin">) {
           <CreateShopForm />
         </section>
 
-        <section className="grid gap-2">
+        <section className="grid gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold">ร้านในระบบ</h2>
-              <p className="text-sm text-zinc-500">แสดง {filtered.length.toLocaleString("th-TH")} จาก {list.length.toLocaleString("th-TH")} ร้าน</p>
             </div>
+            <p className="rounded-full bg-zinc-100 px-3 py-1 text-sm font-medium text-zinc-700">แสดง {filtered.length.toLocaleString("th-TH")} จาก {list.length.toLocaleString("th-TH")} ร้าน</p>
           </div>
-          <form method="get" className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem_auto_auto] lg:items-end">
-            <label className="grid gap-1 text-sm font-medium text-zinc-700 sm:col-span-2 lg:col-span-1">
+          <form method="get" className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-5 lg:grid-cols-[minmax(0,1fr)_11rem_11rem_auto_auto] lg:items-end">
+            <label className="grid min-w-0 gap-1.5 text-sm font-medium text-zinc-700 sm:col-span-2 lg:col-span-1">
               ค้นหาร้าน
-              <input name="q" type="search" maxLength={100} defaultValue={query} placeholder="ชื่อร้านหรือ slug" className="h-11 min-w-0 rounded-xl border border-zinc-300 px-3" />
+              <input name="q" type="search" maxLength={100} defaultValue={query} placeholder="ชื่อร้านหรือ slug" className="h-12 min-w-0 rounded-xl border border-zinc-300 px-3 text-base outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20" />
             </label>
-            <label className="grid gap-1 text-sm font-medium text-zinc-700">
+            <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
               ประเภทร้าน
-              <select name="type" defaultValue={selectedType} className="h-11 rounded-xl border border-zinc-300 bg-white px-3">
+              <Select name="type" defaultValue={selectedType}>
                 <option value="">ทุกประเภท</option>
                 <option value="salon">ร้านเสริมสวย</option>
                 <option value="barber">บาร์เบอร์</option>
                 <option value="food">ร้านอาหาร</option>
-              </select>
+                <option value="event">จองโต๊ะ/งานอีเวนต์</option>
+              </Select>
             </label>
-            <label className="grid gap-1 text-sm font-medium text-zinc-700">
+            <label className="grid gap-1.5 text-sm font-medium text-zinc-700">
               สถานะร้าน
-              <select name="status" defaultValue={selectedStatus} className="h-11 rounded-xl border border-zinc-300 bg-white px-3">
+              <Select name="status" defaultValue={selectedStatus}>
                 <option value="">ทุกสถานะ</option>
                 <option value="active">เปิดใช้งาน</option>
                 <option value="inactive">ปิดใช้งาน</option>
-              </select>
+              </Select>
             </label>
-            <button className="h-11 rounded-xl bg-brand px-5 font-semibold text-white">ค้นหา</button>
-            <Link href="/admin" className="inline-flex h-11 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-700">ล้างตัวกรอง</Link>
+            <button className="h-12 rounded-xl bg-brand px-5 font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ค้นหาร้าน</button>
+            {(query || selectedType || selectedStatus) && <Link href="/admin" className="inline-flex h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-700 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ล้างตัวกรอง</Link>}
           </form>
           {filtered.map((s) => {
             const [label, icon, cls] = TYPE[s.type] ?? ["", "store", ""];
             return (
-              <div key={s.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
-                <span className={`grid size-10 place-items-center rounded-xl ${cls}`}><Icon name={icon} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{s.name}</p>
-                  <p className="text-xs text-zinc-500">{label} · /s/{s.slug} · {s.active ? "เปิดใช้งาน" : "ปิด"}</p>
+              <article key={s.id} className="grid gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-zinc-300 sm:flex sm:items-center sm:justify-between sm:p-5">
+                <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                  <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${cls}`}><Icon name={icon} className="size-5" /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-lg font-semibold text-zinc-900">{s.name}</p>
+                    <p className="mt-0.5 truncate text-sm text-zinc-500">/s/{s.slug}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}>{label}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${s.active ? "bg-green-50 text-green-800" : "bg-zinc-100 text-zinc-600"}`}>{s.active ? "เปิดใช้งาน" : "ปิดใช้งาน"}</span>
+                      <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-700">เดือนนี้ {usage.get(s.id) ?? 0} การจอง · ค่าบริการ {formatBaht(billOf(s))}</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2 text-sm">
-                  <Link href={`/dashboard/${s.slug}`} className="rounded-xl bg-brand px-3 py-2 font-semibold text-white">เปิดหลังร้าน</Link>
-                  <Link href={`/dashboard/${s.slug}/team`} className="rounded-xl border border-zinc-300 px-3 py-2 font-medium">ทีม/รีเซ็ตรหัส</Link>
-                  <a href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="rounded-xl border border-zinc-300 px-3 py-2 font-medium">หน้าลูกค้า</a>
+                <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end sm:text-sm">
+                  <Link href={`/dashboard/${s.slug}`} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand px-4 font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">เปิดหลังร้าน</Link>
+                  <Link href={`/dashboard/${s.slug}/team`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">จัดการทีม / รีเซ็ตรหัส</Link>
+                  <Link href={`/admin/shops/${s.id}`} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ตั้งค่าร้าน</Link>
+                  <a href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-zinc-300 px-4 font-medium text-zinc-800 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">ดูหน้าลูกค้า</a>
                 </div>
-              </div>
+              </article>
             );
           })}
           {!list.length && <p className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center text-zinc-500">ยังไม่มีร้าน</p>}
           {list.length > 0 && !filtered.length && <p className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center text-zinc-500">ไม่พบร้านที่ตรงกับตัวกรอง ลองเปลี่ยนคำค้นหรือกดล้างตัวกรอง</p>}
         </section>
-      </main>
-    </div>
+      </div>
+    </AdminShell>
   );
 }
 

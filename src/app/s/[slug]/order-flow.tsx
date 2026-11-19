@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { BottomBar, Chip, ContactFields, PrimaryButton } from "@/components/customer";
+import { BottomBar, Chip, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
+import type { SavedContact } from "@/lib/customer";
 import { formatBaht } from "@/lib/money";
 import { formatTime } from "@/lib/format";
 import { ORDER_NOTES } from "@/lib/validation";
 import { placeOrder } from "./actions";
+import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 
 type Item = { id: string; name: string; description: string | null; price_satang: number; sold_out: boolean };
@@ -16,23 +18,24 @@ export function OrderFlow({
   timeZone,
   menu,
   slots,
-  prepayEnabled,
+  paymentConfigured,
+  saved,
 }: {
   slug: string;
   timeZone: string;
   menu: Item[];
   slots: { at: string; left: number; day: "today" | "tomorrow" }[];
-  prepayEnabled: boolean;
+  paymentConfigured: boolean;
+  saved: SavedContact | null;
 }) {
   const router = useRouter();
   const [cart, setCart] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<string[]>([]);
   const [pickupAt, setPickupAt] = useState<string | null>(null);
-  const [contact, setContact] = useState({ name: "", phone: "", consent: false });
+  const [contact, setContact] = useState(() => emptyContact(saved));
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
-  const [payMethod, setPayMethod] = useState<"shop" | "prepaid">("shop");
   const [placed, setPlaced] = useState<{ id: string; queueNo: number }>();
   const [pickupDay, setPickupDay] = useState<"today" | "tomorrow">("today");
 
@@ -47,16 +50,15 @@ export function OrderFlow({
   const setQty = (id: string, q: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(50, q)) }));
 
   function submit() {
-    if (!pickupAt) return;
+    if (!pickupAt || !paymentConfigured) return;
     setMessage(undefined);
     start(async () => {
       const items = Object.entries(cart)
         .filter(([, qty]) => qty > 0)
         .map(([menuItemId, qty]) => ({ menuItemId, qty }));
-      const r = await placeOrder(slug, { pickupAt, notes, items, payMethod, ...contact });
+      const r = await placeOrder(slug, { pickupAt, notes, items, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
       if (r.ok) {
-        if (r.data.status === "pending_payment") setPlaced(r.data);
-        else router.push(`/s/${slug}/me`);
+        setPlaced(r.data);
         return;
       }
       setErrors(r.errors);
@@ -68,7 +70,7 @@ export function OrderFlow({
   if (placed) {
     return (
       <section className="grid gap-3">
-        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระเงินเพื่อส่งออเดอร์เข้าครัว</p>
+        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ชั่วคราวแล้ว ชำระยอดเต็มและส่งสลิปให้ร้านตรวจ ก่อนออเดอร์เข้าครัว</p>
         <PaymentPanel slug={slug} kind="order" refId={placed.id} title={`ค่าอาหาร คิว ${placed.queueNo}`} onPaid={() => router.push(`/s/${slug}/me`)} />
       </section>
     );
@@ -77,6 +79,11 @@ export function OrderFlow({
   return (
     <section className="grid gap-5">
       {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
+      {paymentConfigured ? (
+        <p className="rounded-xl bg-blue-50 p-3 text-base text-blue-900">ชำระยอดเต็มและแนบสลิป ร้านตรวจยอดก่อนส่งออเดอร์เข้าครัว</p>
+      ) : (
+        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">ร้านยังไม่ได้ตั้งค่ารับชำระเงินออนไลน์ จึงยังสั่งอาหารผ่านระบบนี้ไม่ได้</p>
+      )}
 
       <div className="grid gap-3">
         <h2 className="text-lg font-bold">เมนูของร้าน</h2>
@@ -139,25 +146,15 @@ export function OrderFlow({
         {errors?.items && <p className="text-sm text-red-600">{errors.items}</p>}
       </div>
 
-      {prepayEnabled && (
-        <div className="grid gap-2">
-          <h2 className="text-lg font-bold">วิธีชำระเงิน</h2>
-          <div className="flex flex-wrap gap-2">
-            <Chip selected={payMethod === "shop"} onClick={() => setPayMethod("shop")}>จ่ายที่ร้าน</Chip>
-            <Chip selected={payMethod === "prepaid"} onClick={() => setPayMethod("prepaid")}>จ่ายก่อนผ่านพร้อมเพย์</Chip>
-          </div>
-        </div>
-      )}
-
-      {count > 0 && pickupAt && <ContactFields values={contact} errors={errors} onChange={setContact} />}
+      {count > 0 && pickupAt && <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />}
 
       <BottomBar>
         <div className="min-w-0 flex-1">
           <div className="text-base text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ${selectedSlot?.day === "tomorrow" ? "พรุ่งนี้" : "วันนี้"} ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
           <div className="text-lg font-bold">{formatBaht(total)}</div>
         </div>
-        <PrimaryButton disabled={!count || !pickupAt || pending} onClick={submit}>
-          {pending ? "กำลังสั่ง…" : !count ? "เลือกเมนู" : !pickupAt ? "เลือกเวลารับ" : payMethod === "prepaid" ? "สั่งและชำระเงิน" : "สั่งเลย · จ่ายที่ร้าน"}
+        <PrimaryButton disabled={!paymentConfigured || !count || !pickupAt || pending} onClick={submit}>
+          {pending ? "กำลังสั่ง…" : !paymentConfigured ? "ร้านยังไม่พร้อมรับชำระเงิน" : !count ? "เลือกเมนู" : !pickupAt ? "เลือกเวลารับ" : "สั่งและชำระเงิน"}
         </PrimaryButton>
       </BottomBar>
     </section>

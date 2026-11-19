@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
+import { Select } from "@/components/form";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { zonedTime } from "@/lib/booking/availability";
@@ -242,10 +243,10 @@ export function Schedule({
         <div className="grid gap-3 border-t border-zinc-200 pt-3">
           <h4 className="font-semibold">เลื่อนนัด</h4>
           <label className="grid gap-1 text-sm">ช่าง
-            <select className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
+            <Select value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
               <option value="">เลือกช่าง</option>
               {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="grid gap-1 text-sm">วันที่ใหม่
             <input type="date" min={today} max={maxBookingDate} className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
@@ -254,10 +255,10 @@ export function Schedule({
             <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
           ) : moveSlots.length ? (
             <label className="grid gap-1 text-sm">เวลาใหม่
-              <select className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
+              <Select value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
                 <option value="">เลือกเวลา</option>
                 {moveSlots.map((slot) => <option key={slot} value={slot}>{formatTime(slot, timeZone)}</option>)}
-              </select>
+              </Select>
             </label>
           ) : (
             <p className="text-sm text-zinc-500">ไม่มีเวลาว่างในวันที่เลือก</p>
@@ -292,10 +293,10 @@ export function Schedule({
         {staff.length > 1 && (
           <label className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium">
             ช่าง
-            <select aria-label="กรองตารางนัดตามช่าง" value={scheduleStaffId} onChange={(event) => { setScheduleStaffId(event.target.value); setSelected(null); }} className="min-h-11 min-w-0 bg-transparent">
+            <Select variant="inline" aria-label="กรองตารางนัดตามช่าง" value={scheduleStaffId} onChange={(event) => { setScheduleStaffId(event.target.value); setSelected(null); }}>
               <option value="">ทุกคน</option>
               {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-            </select>
+            </Select>
           </label>
         )}
         {date !== today && <Link href="?" className="inline-flex min-h-11 items-center px-2 text-sm underline">กลับวันนี้</Link>}
@@ -480,14 +481,14 @@ function WalkinForm({
     >
       <h3 className="font-bold">เพิ่มลูกค้า walk-in</h3>
       <label className="grid gap-1 text-sm">ช่าง
-        <select className={input} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+        <Select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
           {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">บริการ
-        <select className={input} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+        <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
           {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.duration_min} นาที</option>)}
-        </select>
+        </Select>
       </label>
       <label className="grid gap-1 text-sm">เวลาเริ่ม
         <input type="time" step={900} className={input} value={time} onChange={(e) => setTime(e.target.value)} required />

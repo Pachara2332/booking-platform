@@ -2,8 +2,9 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
-import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
+import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
+import type { ShopType } from "@/lib/auth";
 import { removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
@@ -53,6 +54,7 @@ export function ShopInfoForm({
   };
 }) {
   const [state, action] = useForm(updateShopInfo);
+  const [promptpayId, setPromptpayId] = useState(() => shop.promptpay_id?.replace(/\D/g, "").slice(0, 13) ?? "");
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
@@ -67,52 +69,56 @@ export function ShopInfoForm({
           <input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" maxLength={30} defaultValue={shop.phone ?? ""} className={inputClass} />
         </Field>
       </div>
-      <Field label="พร้อมเพย์สำหรับสร้าง QR ตามยอด (ไม่บังคับถ้าอัปโหลด QR รับเงิน)" name="promptpayId" error={state.errors?.promptpayId} hint="เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขผู้เสียภาษี 13 หลัก · ถ้ามี QR ที่อัปโหลด ระบบจะใช้รูปนั้น">
-        <input id="promptpayId" name="promptpayId" inputMode="numeric" defaultValue={shop.promptpay_id ?? ""} className={inputClass} />
+      <Field label="พร้อมเพย์สำหรับสร้าง QR ตามยอด (ไม่บังคับถ้าอัปโหลด QR รับเงิน)" name="promptpayId" error={state.errors?.promptpayId} hint={`กรอกตัวเลขเท่านั้น · ${promptpayId.length}/13 · เบอร์มือถือ 10 หลัก หรือเลขบัตร/เลขภาษี 13 หลักที่ถูกต้อง`}>
+        <input id="promptpayId" name="promptpayId" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={13} value={promptpayId} aria-invalid={!!state.errors?.promptpayId} onChange={(event) => setPromptpayId(event.target.value.replace(/\D/g, "").slice(0, 13))} className={inputClass} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={shop.type === "food" ? "ยกเลิกออเดอร์ได้ก่อนเวลารับ (ชม.)" : "เลื่อน/ยกเลิกนัดได้ก่อนเวลานัด (ชม.)"} name="cancelBeforeHours" error={state.errors?.cancelBeforeHours}>
+        <Field label={shop.type === "food" ? "ยกเลิกออเดอร์ได้ก่อนเวลารับ (ชม.)" : shop.type === "event" ? "ยกเลิกการจองโต๊ะได้ก่อนเริ่มงาน (ชม.)" : "เลื่อน/ยกเลิกนัดได้ก่อนเวลานัด (ชม.)"} name="cancelBeforeHours" error={state.errors?.cancelBeforeHours}>
           <input id="cancelBeforeHours" name="cancelBeforeHours" type="number" min={0} max={168} defaultValue={shop.cancel_before_hours} className={inputClass} />
         </Field>
-        <Field label="เวลาให้โอนมัดจำ/ชำระก่อน (นาที)" name="holdMinutes" error={state.errors?.holdMinutes} hint="เกินเวลานี้ระบบปล่อยคิวคืน">
+        <Field label="เวลาให้โอนมัดจำ/ชำระก่อน (นาที)" name="holdMinutes" error={state.errors?.holdMinutes} hint={shop.type === "event" ? "เกินเวลานี้ระบบปล่อยโต๊ะคืน" : "เกินเวลานี้ระบบปล่อยคิวคืน"}>
           <input id="holdMinutes" name="holdMinutes" type="number" min={5} max={120} defaultValue={shop.hold_minutes} className={inputClass} />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {shop.type === "food" ? (
+        {shop.type === "food" || shop.type === "event" ? (
           <input type="hidden" name="slotStepMin" value={shop.slot_step_min} />
         ) : (
           <Field label="รอบเวลาให้จอง (นาที)" name="slotStepMin" error={state.errors?.slotStepMin} hint="นับจากเวลาเปิดร้าน">
-            <select id="slotStepMin" name="slotStepMin" defaultValue={shop.slot_step_min} className={inputClass}>
+            <Select id="slotStepMin" name="slotStepMin" defaultValue={shop.slot_step_min}>
               {[5, 10, 15, 20, 30, 60].map((n) => (
                 <option key={n} value={n}>
                   ทุก {n} นาที
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
-        {shop.type === "food" ? (
+        {shop.type === "food" || shop.type === "event" ? (
           <input type="hidden" name="bookingLeadMin" value={shop.booking_lead_min} />
         ) : (
           <Field label="ต้องจองล่วงหน้าอย่างน้อย (นาที)" name="bookingLeadMin" error={state.errors?.bookingLeadMin}>
             <input id="bookingLeadMin" name="bookingLeadMin" type="number" min={0} max={1440} defaultValue={shop.booking_lead_min} className={inputClass} />
           </Field>
         )}
-        <Field label={shop.type === "food" ? "สั่งล่วงหน้าได้ไกลสุด (วัน)" : "จองล่วงหน้าได้ไกลสุด (วัน)"} name="bookingDaysAhead" error={state.errors?.bookingDaysAhead}>
-          <input id="bookingDaysAhead" name="bookingDaysAhead" type="number" min={1} max={180} defaultValue={shop.booking_days_ahead} className={inputClass} />
-        </Field>
-        <Field label={shop.type === "food" ? "ออเดอร์ค้างได้ต่อลูกค้า" : "นัดล่วงหน้าได้ต่อลูกค้า"} name="maxActivePerCustomer" error={state.errors?.maxActivePerCustomer} hint="กันคนจองกั๊กคิว">
+        {shop.type === "event" ? (
+          <input type="hidden" name="bookingDaysAhead" value={shop.booking_days_ahead} />
+        ) : (
+          <Field label={shop.type === "food" ? "สั่งล่วงหน้าได้ไกลสุด (วัน)" : "จองล่วงหน้าได้ไกลสุด (วัน)"} name="bookingDaysAhead" error={state.errors?.bookingDaysAhead}>
+            <input id="bookingDaysAhead" name="bookingDaysAhead" type="number" min={1} max={180} defaultValue={shop.booking_days_ahead} className={inputClass} />
+          </Field>
+        )}
+        <Field label={shop.type === "food" ? "ออเดอร์ค้างได้ต่อลูกค้า" : shop.type === "event" ? "จองโต๊ะงานที่ยังไม่เริ่มได้ต่อลูกค้า" : "นัดล่วงหน้าได้ต่อลูกค้า"} name="maxActivePerCustomer" error={state.errors?.maxActivePerCustomer} hint="กันคนจองกั๊กคิว">
           <input id="maxActivePerCustomer" name="maxActivePerCustomer" type="number" min={1} max={50} defaultValue={shop.max_active_per_customer} className={inputClass} />
         </Field>
       </div>
       <div className="grid gap-1 rounded-xl bg-zinc-50 p-3">
         <Check
           name="depositsEnabled"
-          label={shop.type === "food" ? "เปิดให้ลูกค้าจ่ายก่อนผ่าน QR ร้านและแนบสลิป" : "เก็บมัดจำและให้ลูกค้าชำระผ่าน QR ร้าน"}
+          label={shop.type === "food" ? "รับออเดอร์เมื่อชำระเต็มจำนวนผ่าน QR" : shop.type === "event" ? "เก็บมัดจำจองโต๊ะผ่าน QR ร้าน" : "เก็บมัดจำและให้ลูกค้าชำระผ่าน QR ร้าน"}
           defaultChecked={shop.deposits_enabled}
         />
-        <p className="text-xs text-zinc-500">ตั้งค่าพร้อมเพย์หรืออัปโหลด QR รับเงินด้านบนก่อนเปิดใช้ · ร้านตรวจสลิปและยืนยันยอดเอง · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน</p>
+        <p className="text-xs text-zinc-500">{shop.type === "food" ? "ตั้งค่าพร้อมเพย์หรืออัปโหลด QR ด้านบนก่อนเปิดรับออเดอร์ · ลูกค้าต้องชำระเต็มจำนวนและร้านตรวจสลิปก่อนส่งเข้าครัว · ปิดตัวเลือกนี้แล้วลูกค้าจะสั่งผ่านระบบไม่ได้" : "ตั้งค่าพร้อมเพย์หรืออัปโหลด QR รับเงินด้านบนก่อนเปิดใช้ · ร้านตรวจสลิปและยืนยันยอดเอง · ยกเลิกทันเวลาระบบจะขึ้นรายการรอคืนเงินในหน้าการชำระเงิน"}</p>
       </div>
       <Footer state={state} />
     </form>
@@ -217,7 +223,7 @@ export function LiffSettingsForm({ slug, shop }: { slug: string; shop: { liff_id
   );
 }
 
-export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "salon" | "barber" | "food"; hours: { weekday: number; opens: string; closes: string; is_24_hours: boolean }[] }) {
+export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: ShopType; hours: { weekday: number; opens: string; closes: string; is_24_hours: boolean }[] }) {
   const [state, action] = useForm(updateOpeningHours);
   const [allDay, setAllDay] = useState(() => new Set(hours.filter((h) => h.is_24_hours).map((h) => h.weekday)));
   return (
@@ -231,7 +237,7 @@ export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "
             <div key={d} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 border-b border-zinc-100 pb-2 sm:grid-cols-[140px_1fr_1fr]">
               <Check name={`open-${d}`} label={label} defaultChecked={!!h} />
               <div className="col-span-2 grid gap-2 sm:col-span-2">
-                {shopType === "food" && <label className="flex min-h-10 items-center gap-2 text-sm text-zinc-700">
+                {(shopType === "food" || shopType === "event") && <label className="flex min-h-10 items-center gap-2 text-sm text-zinc-700">
                   <input type="checkbox" name={`is-24-hours-${d}`} defaultChecked={h?.is_24_hours ?? false} onChange={(event) => setAllDay((days) => {
                     const next = new Set(days);
                     if (event.target.checked) next.add(d);
@@ -250,7 +256,7 @@ export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: "
           );
         })}
       </div>
-      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด{shopType === "food" ? " · เวลาปิดก่อนเวลาเปิดหมายถึงปิดวันถัดไป" : ""}</p>
+      <p className="text-xs text-zinc-500">ไม่ติ๊ก = วันหยุด{shopType === "food" || shopType === "event" ? " · เวลาปิดก่อนเวลาเปิดหมายถึงปิดวันถัดไป" : ""}</p>
       <Footer state={state} />
     </form>
   );

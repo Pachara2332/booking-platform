@@ -46,7 +46,7 @@ export function PaymentPanel({
   onPaid,
 }: {
   slug: string;
-  kind: "booking" | "order" | "balance";
+  kind: "booking" | "order" | "balance" | "event";
   refId: string;
   title: string;
   onPaid: () => void;
@@ -147,7 +147,12 @@ export function PaymentPanel({
       </div>
       {info.qrImageUrl
         ? <Image src={info.qrImageUrl} alt="QR รับเงินของร้าน" width={256} height={256} unoptimized className="mx-auto size-64 rounded-xl border border-zinc-200 bg-white object-contain p-2" />
-        : info.qrSvg && <div className="mx-auto w-56 rounded-xl border border-zinc-200 p-2" dangerouslySetInnerHTML={{ __html: info.qrSvg }} />}
+        : info.qrSvg && <div className="relative mx-auto w-56 rounded-xl border border-zinc-200 bg-white p-2">
+          <div className="[&>svg]:block [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: info.qrSvg }} />
+          {info.logoUrl && <span className="absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl border-4 border-white bg-white shadow-sm">
+            <Image src={info.logoUrl} alt="โลโก้ร้าน" width={36} height={36} unoptimized className="size-9 rounded-md object-contain" />
+          </span>}
+        </div>}
       <p className="text-sm text-zinc-500">{info.qrImageUrl ? "สแกน QR ของร้าน แล้วโอนตามยอดที่แสดงด้านบน" : "แคปหน้าจอ QR แล้วสแกนจากแอปธนาคาร · QR นี้ระบุยอดไว้แล้ว"}</p>
       {left !== null && (
         <p className={`text-base font-semibold ${expired ? "text-red-600" : left < 180 ? "text-amber-700" : "text-zinc-700"}`}>

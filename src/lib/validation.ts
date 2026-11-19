@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { bahtToSatang } from "./money";
+import { parseBahtToSatang } from "./money";
+import { loginId } from "./login-id";
 
 const text = (max: number) => z.string().trim().min(1, "กรุณากรอก").max(max, `ยาวไม่เกิน ${max} ตัวอักษร`);
 const optionalText = (max: number) =>
@@ -11,15 +12,23 @@ const optionalText = (max: number) =>
 const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
 const intIn = (min: number, max: number) =>
   z.coerce.number({ message: "ต้องเป็นตัวเลข" }).int("ต้องเป็นจำนวนเต็ม").min(min, `ต่ำสุด ${min}`).max(max, `สูงสุด ${max}`);
-const baht = z.coerce
-  .number({ message: "ต้องเป็นตัวเลข" })
-  .min(0, "ต้องไม่ติดลบ")
-  .max(1_000_000, "สูงเกินไป")
-  .transform(bahtToSatang);
+const baht = z
+  .string()
+  .trim()
+  .refine((value) => {
+    const satang = parseBahtToSatang(value);
+    return satang !== null && satang <= 100_000_000;
+  }, "กรอกจำนวนเงินไม่เกิน 2 ตำแหน่งทศนิยมและไม่เกิน 1,000,000 บาท")
+  .transform((value) => parseBahtToSatang(value)!);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "รูปแบบเวลาไม่ถูกต้อง");
 
+function isValidThaiId(value: string) {
+  const sum = [...value.slice(0, 12)].reduce((total, digit, index) => total + Number(digit) * (13 - index), 0);
+  return (11 - sum % 11) % 10 === Number(value[12]);
+}
+
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
+  email: loginId("กรอกชื่อผู้ใช้หรืออีเมลให้ถูกต้อง"),
   password: z.string().min(1, "กรอกรหัสผ่าน").max(72),
 });
 
@@ -29,9 +38,9 @@ export const createShopSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "ใช้ a-z 0-9 และ - ยาว 3–40 ตัว ไม่ขึ้นต้น/ลงท้ายด้วย -"),
-  type: z.enum(["salon", "barber", "food"], { message: "เลือกประเภทร้าน" }),
+  type: z.enum(["salon", "barber", "food", "event"], { message: "เลือกประเภทร้าน" }),
   name: text(100),
-  ownerEmail: z.string().trim().toLowerCase().email("อีเมลเจ้าของร้านไม่ถูกต้อง"),
+  ownerEmail: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล"),
 });
 
 export const shopInfoSchema = z.object({
@@ -42,7 +51,7 @@ export const shopInfoSchema = z.object({
     .string()
     .trim()
     .transform((v) => v.replace(/[\s-]/g, ""))
-    .refine((v) => v === "" || /^(\d{10}|\d{13})$/.test(v), "พร้อมเพย์ต้องเป็นเบอร์ 10 หลัก หรือเลขบัตร/ภาษี 13 หลัก")
+    .refine((v) => v === "" || /^0[689]\d{8}$/.test(v) || (/^\d{13}$/.test(v) && isValidThaiId(v)), "พร้อมเพย์ต้องเป็นเบอร์มือถือไทย 10 หลัก หรือเลขบัตร/ภาษี 13 หลักที่ถูกต้อง")
     .transform((v) => (v === "" ? null : v)),
   cancelBeforeHours: intIn(0, 168),
   holdMinutes: intIn(5, 120),
@@ -119,12 +128,54 @@ export const bookSchema = contactSchema.extend({
 
 export const orderSchema = contactSchema.extend({
   pickupAt: z.string().datetime({ offset: true }),
-  payMethod: z.enum(["shop", "prepaid"]).default("shop"),
   notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
   items: z
     .array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(50) }))
     .min(1, "เลือกอย่างน้อย 1 เมนู")
     .max(30),
+});
+
+export const eventSchema = z.object({
+  title: text(120),
+  description: optionalText(2000),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "เลือกวันที่"),
+  startTime: time,
+  doorsOpen: z.union([time, z.literal("").transform(() => null)]),
+  bookingOpens: z.preprocess((v) => v ?? "", z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา"), z.literal("").transform(() => null)])),
+  bookingCloses: z.preprocess((v) => v ?? "", z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา"), z.literal("").transform(() => null)])),
+  venueName: z.preprocess((v) => v ?? "", optionalText(120)),
+  venueAddress: z.preprocess((v) => v ?? "", optionalText(300)),
+  venueMapUrl: z.preprocess(
+    (v) => v ?? "",
+    z.string().trim().max(500, "ยาวไม่เกิน 500 ตัวอักษร").refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "ใส่ลิงก์ที่ขึ้นต้นด้วย https://").transform((v) => (v === "" ? null : v)),
+  ),
+  active: checkbox,
+});
+
+export const eventZoneSchema = z
+  .object({
+    zoneName: text(60),
+    kind: z.enum(["table", "ticket"]).default("table"),
+    tableCount: intIn(1, 5000),
+    maxPartySize: intIn(1, 50),
+    deposit: baht,
+  })
+  .refine((d) => d.kind === "ticket" || d.tableCount <= 500, { path: ["tableCount"], message: "สูงสุด 500 โต๊ะ" })
+  .refine((d) => d.kind === "table" || d.deposit * d.maxPartySize <= 100_000_000, { path: ["deposit"], message: "ค่าบัตรรวมต่อการจองต้องไม่เกิน 1,000,000 บาท" });
+
+export const reserveTableSchema = contactSchema.extend({
+  eventId: z.string().uuid(),
+  zoneId: z.string().uuid(),
+  partySize: z.number().int().min(1, "อย่างน้อย 1 คน").max(50, "สูงสุด 50 คน"),
+  discountCode: z.string().trim().toUpperCase().max(20, "โค้ดยาวไม่เกิน 20 ตัว").optional().default(""),
+});
+
+export const discountCodeSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,20}$/, "ใช้ A-Z 0-9 และ - ยาว 3–20 ตัว"),
+  kind: z.enum(["percent", "amount"]),
+  value: z.coerce.number().positive("ต้องมากกว่า 0"),
+  maxUses: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "อย่างน้อย 1 ครั้ง").max(100000)]),
+  expires: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "เลือกวันและเวลา")]),
 });
 
 export type FieldErrors = Record<string, string>;

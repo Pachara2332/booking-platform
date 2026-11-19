@@ -1,10 +1,14 @@
-import { webcrypto } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 
 const base = (process.argv[2] ?? "").trim().toLowerCase();
+const posterArg = process.argv.slice(3).find((arg) => arg.startsWith("--nr-poster="));
+const nrPoster = posterArg ? posterArg.slice("--nr-poster=".length) : null;
+const POSTER_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const match = /^([^@\s+]+)@([^@\s]+\.[^@\s]+)$/.exec(base);
 if (!match) {
-  console.error("usage: npm run demo:seed -- you@gmail.com   (accounts are created as you+demo-salon@gmail.com etc.)");
+  console.error("usage: npm run demo:seed -- you@gmail.com [--nr-poster=/path/poster.webp]   (accounts are created as you+demo-salon@gmail.com etc.)");
   process.exit(1);
 }
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -85,7 +89,62 @@ const SHOPS = [
       ["ข้าวมันไก่", "ไก่ต้มนุ่ม น้ำจิ้มเต้าเจี้ยวสูตรร้าน", 5000, true],
     ],
   },
+  {
+    slug: "demo-nr-sports",
+    type: "event",
+    name: "NR Sports Radio (เดโม)",
+    member: "staff",
+    brand: "#0b6b3a",
+    events: [
+      {
+        title: "MATCH DAY PARTY · แมตช์แดงเดือด",
+        startsAt: "2026-11-22T23:30:00+07:00",
+        doorsOpenAt: "2026-11-22T19:00:00+07:00",
+        venueName: "NINETY 9 GARDEN นครปฐม",
+        venueAddress: "นครปฐม",
+        venueMapUrl: "https://maps.app.goo.gl/cM4XYWkSQrEMFRhZ8",
+        poster: true,
+        description: "เชียร์บอล เชียร์บาว ดูบอลแมตช์แดงเดือดนัดแรกของฤดูกาลไปด้วยกัน พร้อมแขกรับเชิญพิเศษ\nประตูเปิด 19:00 น. · Kick off 23:30 น.\n\nหมายเหตุ\n1. ไม่อนุญาตให้นำอาหารและเครื่องดื่มจากภายนอกเข้ามาในร้าน\n2. โซนทั่วไปเข้าก่อนได้ก่อน จองไว้เพื่อการันตีโต๊ะ",
+        zones: [
+          { name: "โต๊ะหน้าจอใหญ่ (VIP)", kind: "table", capacity: 10, maxParty: 8, deposit: 50000 },
+          { name: "โต๊ะโซนสวน", kind: "table", capacity: 30, maxParty: 6, deposit: 0 },
+          { name: "ยืนเชียร์หน้าเวที", kind: "ticket", capacity: 100, maxParty: 4, deposit: 0 },
+        ],
+      },
+      {
+        title: "NR ครบรอบ 10 ปี (ตัวอย่างงานในโรงเรียน)",
+        startsAt: "2026-12-20T17:00:00+07:00",
+        doorsOpenAt: "2026-12-20T16:00:00+07:00",
+        venueName: "หอประชุมโรงเรียน (ตัวอย่าง)",
+        venueAddress: null,
+        venueMapUrl: null,
+        poster: false,
+        description: "งานฉลองครบรอบ 10 ปี ทอล์ก มินิคอนเสิร์ต และกิจกรรมแจกของที่ระลึก\nตัวอย่างงานแบบขายบัตรรายคน ไม่มีโต๊ะ",
+        zones: [
+          { name: "บัตรหน้าเวที", kind: "ticket", capacity: 80, maxParty: 4, deposit: 19900 },
+          { name: "บัตรทั่วไป", kind: "ticket", capacity: 300, maxParty: 6, deposit: 0 },
+        ],
+      },
+    ],
+  },
 ];
+
+async function uploadPoster(shopId) {
+  if (!nrPoster) return null;
+  const type = POSTER_TYPES[nrPoster.split(".").pop()?.toLowerCase() ?? ""];
+  if (!type) {
+    console.error("--nr-poster must be a .jpg, .png or .webp file");
+    process.exit(1);
+  }
+  const bytes = await readFile(nrPoster);
+  if (bytes.byteLength > 2_097_152) {
+    console.error("--nr-poster must be 2 MB or smaller");
+    process.exit(1);
+  }
+  const path = `${shopId}/${randomUUID()}.${nrPoster.split(".").pop().toLowerCase()}`;
+  must(await db.storage.from("event-posters").upload(path, bytes, { contentType: type, upsert: false }), "poster");
+  return path;
+}
 
 const report = [];
 for (const s of SHOPS) {
@@ -97,7 +156,26 @@ for (const s of SHOPS) {
   const owner = await ensureAccount(alias(s.slug));
   const shop = must(await db.rpc("admin_create_shop", { p_slug: s.slug, p_type: s.type, p_name: s.name, p_owner: owner.id, p_actor: null }).single(), `create ${s.slug}`);
 
-  if (s.type === "food") {
+  if (s.type === "event") {
+    must(await db.from("shops").update({ theme: { brand: s.brand } }).eq("id", shop.id), "theme");
+    const posterPath = await uploadPoster(shop.id);
+    for (const e of s.events) {
+      const event = must(await db.from("events").insert({
+        shop_id: shop.id,
+        title: e.title,
+        description: e.description,
+        starts_at: e.startsAt,
+        doors_open_at: e.doorsOpenAt,
+        venue_name: e.venueName,
+        venue_address: e.venueAddress,
+        venue_map_url: e.venueMapUrl,
+        poster_path: e.poster ? posterPath : null,
+      }).select("id").single(), `event ${e.title}`);
+      must(await db.from("event_zones").insert(e.zones.map((z, i) => ({
+        shop_id: shop.id, event_id: event.id, name: z.name, kind: z.kind, table_count: z.capacity, max_party_size: z.maxParty, deposit_satang: z.deposit, sort: i + 1,
+      }))), `zones ${e.title}`);
+    }
+  } else if (s.type === "food") {
     must(await db.from("opening_hours").delete().eq("shop_id", shop.id), "hours");
     must(await db.from("opening_hours").insert([1, 2, 3, 4, 5, 6].map((d) => ({ shop_id: shop.id, weekday: d, opens: "10:30", closes: "20:00" }))), "hours");
     must(await db.from("pickup_settings").update({ interval_min: 15, capacity: 3, lead_min: 20 }).eq("shop_id", shop.id), "pickup");

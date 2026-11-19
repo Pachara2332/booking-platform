@@ -5,13 +5,14 @@ import { serverEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { decodeGuest, encodeGuest } from "@/lib/guest-token";
 import { lineCookieName, verifyLineIdToken } from "@/lib/line/id-token";
+import { maskedPhone } from "@/lib/phone";
 
-const COOKIE = "guest";
-export const CONSENT_VERSION = "2026-10-24";
+export const GUEST_COOKIE = "guest";
+export const CONSENT_VERSION = "2026-11-17";
 
 export async function currentGuestId() {
   const store = await cookies();
-  return decodeGuest(store.get(COOKIE)?.value, serverEnv().CUSTOMER_SESSION_SECRET);
+  return decodeGuest(store.get(GUEST_COOKIE)?.value, serverEnv().CUSTOMER_SESSION_SECRET);
 }
 
 export async function ensureGuestId() {
@@ -19,7 +20,7 @@ export async function ensureGuestId() {
   if (existing) return existing;
   const id = randomUUID();
   const store = await cookies();
-  store.set(COOKIE, encodeGuest(id, serverEnv().CUSTOMER_SESSION_SECRET), {
+  store.set(GUEST_COOKIE, encodeGuest(id, serverEnv().CUSTOMER_SESSION_SECRET), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -64,6 +65,24 @@ export async function findCustomer(shopId: string) {
   query = alias ? query.eq("id", alias.customer_id) : query.eq("line_user_id", identity);
   const { data } = await query.maybeSingle<{ id: string; display_name: string | null; phone: string | null; phone_verified_at: string | null }>();
   return data;
+}
+
+export function rememberContactCookie(shopId: string) {
+  return `remember_contact_${shopId}`;
+}
+
+export type SavedContact = { name: string; phoneMasked: string; phoneVerified: boolean; canForget: boolean };
+
+export async function savedContactFor(shopId: string): Promise<SavedContact | null> {
+  if ((await cookies()).get(rememberContactCookie(shopId))?.value !== "1") return null;
+  const [identity, customer] = await Promise.all([customerIdentity(shopId, false), findCustomer(shopId)]);
+  if (!identity || !customer?.phone) return null;
+  return {
+    name: customer.display_name ?? "",
+    phoneMasked: maskedPhone(customer.phone),
+    phoneVerified: Boolean(customer.phone_verified_at),
+    canForget: identity.startsWith("guest:"),
+  };
 }
 
 export type CustomerDataExport = {

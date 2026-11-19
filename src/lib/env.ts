@@ -19,3 +19,12 @@ export function serverEnv() {
     })
     .parse(process.env);
 }
+
+export function privacyEnv() {
+  return z
+    .object({
+      PRIVACY_OPERATOR_NAME: z.string().trim().min(1),
+      PRIVACY_CONTACT_EMAIL: z.string().email(),
+    })
+    .parse({ PRIVACY_OPERATOR_NAME: process.env.PRIVACY_OPERATOR_NAME, PRIVACY_CONTACT_EMAIL: process.env.PRIVACY_CONTACT_EMAIL });
+}

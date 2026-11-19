@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
+import { isAppointmentShop } from "@/lib/shop-access";
 import { zonedTime } from "@/lib/booking/availability";
 import { addDays, localDate, weekdayOf } from "@/lib/shop-public";
 import { Schedule } from "./schedule";
@@ -8,7 +9,7 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
   const { slug } = await props.params;
   const sp = await props.searchParams;
   const { supabase, shop, role } = await getShopAccess(slug);
-  if (shop.type === "food" || role === "kitchen") notFound();
+  if (!isAppointmentShop(shop.type) || role === "kitchen") notFound();
 
   const today = localDate(new Date(), shop.timezone);
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;

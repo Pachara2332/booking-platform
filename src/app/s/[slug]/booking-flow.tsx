@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
-import { BottomBar, Chip, Choice, ContactFields, PrimaryButton } from "@/components/customer";
+import { BottomBar, Chip, Choice, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
+import type { SavedContact } from "@/lib/customer";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { groupServicesByCategory } from "@/lib/service-categories";
+import { ForgetDeviceButton } from "./forget-device";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
@@ -51,6 +53,7 @@ export function BookingFlow({
   dates,
   cancelHours,
   depositsEnabled,
+  saved,
 }: {
   slug: string;
   timeZone: string;
@@ -59,6 +62,7 @@ export function BookingFlow({
   dates: { date: string; open: boolean }[];
   cancelHours: number;
   depositsEnabled: boolean;
+  saved: SavedContact | null;
 }) {
   const [step, setStep] = useState(0);
   const [serviceId, setServiceId] = useState<string | null>(null);
@@ -68,7 +72,7 @@ export function BookingFlow({
   const [slotAttempt, setSlotAttempt] = useState(0);
   const [nextSlotState, setNextSlotState] = useState<"idle" | "loading" | "unavailable" | "rate_limited" | "error">("idle");
   const [startsAt, setStartsAt] = useState<string | null>(null);
-  const [contact, setContact] = useState({ name: "", phone: "", consent: false });
+  const [contact, setContact] = useState(() => emptyContact(saved));
   const [customerRequest, setCustomerRequest] = useState("");
   const [referencePhoto, setReferencePhoto] = useState<File | null>(null);
   const [referencePhotoUrl, setReferencePhotoUrl] = useState<string>();
@@ -146,7 +150,9 @@ export function BookingFlow({
       input.set("staffId", staffId);
       input.set("startsAt", startsAt);
       input.set("name", contact.name);
-      input.set("phone", contact.phone);
+      input.set("phone", contact.useSaved ? "" : contact.phone);
+      input.set("useSavedPhone", contact.useSaved ? "true" : "false");
+      input.set("rememberContact", contact.remember ? "true" : "false");
       input.set("consent", contact.consent ? "true" : "false");
       input.set("customerRequest", customerRequest);
       if (referencePhoto) input.set("referencePhoto", referencePhoto);
@@ -338,6 +344,12 @@ export function BookingFlow({
                       const input = event.currentTarget;
                       const file = input.files?.[0];
                       if (!file) return;
+                      setErrors((current) => {
+                        if (!current?.referencePhoto) return current;
+                        const next = { ...current };
+                        delete next.referencePhoto;
+                        return Object.keys(next).length ? next : undefined;
+                      });
                       setPhotoPending(true);
                       setPhotoError(undefined);
                       try {
@@ -354,6 +366,7 @@ export function BookingFlow({
                   />
                   {photoPending && <p role="status" className="text-base text-zinc-600">กำลังเตรียมรูป…</p>}
                   {photoError && <p role="alert" className="text-base text-red-700">{photoError}</p>}
+                  {errors?.referencePhoto && <p role="alert" className="text-base text-red-700">{errors.referencePhoto}</p>}
                   {referencePhoto && referencePhotoUrl && (
                     <div className="flex items-center gap-3">
                       <Image unoptimized src={referencePhotoUrl} alt="ตัวอย่างทรงผมที่แนบ" width={80} height={80} className="size-20 rounded-xl border border-zinc-200 object-cover" />
@@ -463,7 +476,7 @@ export function BookingFlow({
               {referencePhoto && <p>แนบรูปทรงผมแล้ว</p>}
             </div>
           )}
-          <ContactFields values={contact} errors={errors} onChange={setContact} />
+          <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
           <p className="text-sm text-zinc-500">
             เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
           </p>

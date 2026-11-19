@@ -1,19 +1,44 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
-import { findCustomer } from "@/lib/customer";
+import { customerIdentity, findCustomer } from "@/lib/customer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getPublicShop, type PublicShop } from "@/lib/shop-public";
-import { BRAND } from "@/lib/format";
-import { MyBookings, MyOrders } from "./lists";
+import { ticketQrDataUrl } from "@/lib/event-ticket";
+import { getPublicShop, type PublicShop, type ZoneKind } from "@/lib/shop-public";
+import { brandColor } from "@/lib/format";
+import { MyBookings, MyOrders, MyReservations } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
 import { DeleteCustomerAccount } from "./delete-account";
+import { ForgetDeviceButton } from "../forget-device";
+import { MessengerOptIn } from "./messenger-opt-in";
+import { MyWaitlist, type WaitlistEntry } from "./waitlist";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
   const now = Date.now();
   const since = new Date(now - 1000 * 60 * 60 * 24).toISOString();
+  if (shop.type === "event") {
+    const { data } = await db
+      .from("event_reservations")
+      .select("id, party_size, status, table_label, deposit_satang, ticket_code, events(title, starts_at, doors_open_at, venue_name, cancelled_at), event_zones(name, kind)")
+      .eq("customer_id", customerId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    const reservations = ((data ?? []) as unknown as { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; ticket_code: string; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: ZoneKind } }[])
+      .filter((r) => new Date(r.events.starts_at).getTime() >= now - 86_400_000)
+      .map((r) => ({ ...r, qr: null as string | null, changeable: r.status === "pending_payment" || (r.status === "confirmed" && new Date(r.events.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000) }));
+    await Promise.all(reservations.filter((r) => r.status === "confirmed").map(async (r) => { r.qr = await ticketQrDataUrl(shop.slug, r.ticket_code); }));
+    const { data: waiting } = await db
+      .from("event_waitlist")
+      .select("id, event_id, party_size, status, events(title, starts_at, cancelled_at), event_zones(name, kind)")
+      .eq("customer_id", customerId)
+      .in("status", ["waiting", "notified"])
+      .order("created_at");
+    const waitlist = ((waiting ?? []) as unknown as (WaitlistEntry & { events: { cancelled_at: string | null } })[])
+      .filter((w) => !w.events.cancelled_at && new Date(w.events.starts_at).getTime() > now);
+    return { orders: [], bookings: [], reservations, waitlist };
+  }
   if (shop.type === "food") {
     const { data } = await db
       .from("orders")
@@ -21,7 +46,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
       .eq("customer_id", customerId)
       .gte("pickup_at", since)
       .order("pickup_at", { ascending: false });
-    return { orders: data ?? [], bookings: [] };
+    return { orders: data ?? [], bookings: [], reservations: [], waitlist: [] };
   }
   const { data } = await db
     .from("bookings")
@@ -41,7 +66,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
     reported_trans_ref: balances.get(b.id)?.reported_trans_ref ?? null,
     changeable: ["pending_payment", "confirmed"].includes(b.status) && new Date(b.starts_at).getTime() - now >= shop.cancel_before_hours * 3600_000,
   }));
-  return { orders: [], bookings };
+  return { orders: [], bookings, reservations: [], waitlist: [] };
 }
 
 export default async function MePage(props: PageProps<"/s/[slug]/me">) {
@@ -49,26 +74,38 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const searchParams = await props.searchParams;
   const shop = await getPublicShop(slug);
   if (!shop) notFound();
-  const customer = await findCustomer(shop.id);
-  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [] };
-  let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">ยังไม่มีรายการนัดหรือออเดอร์ล่าสุด</p>;
+  const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
+  const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [], waitlist: [] };
+  let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
+  if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;
 
   return (
-    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": BRAND[shop.type] } as CSSProperties}>
+    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : "นัดของฉัน"}</h1>
+        <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}</h1>
         {shop.type === "food" ? (
           <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">สั่งเพิ่ม</Link>
+        ) : shop.type === "event" ? (
+          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</Link>
         ) : (
           <a href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</a>
         )}
       </header>
+      {customer && <MessengerOptIn slug={slug} shopId={shop.id} customerId={customer.id} />}
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
+      {identity?.startsWith("guest:") && (
+        <section className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
+          <p className="text-base text-zinc-700">ใช้เครื่องนี้ร่วมกับคนอื่น? ล้างตัวตนบนเครื่องนี้ได้ ถ้ายืนยันเบอร์ไว้ จะเรียกประวัติคืนบนเครื่องอื่นได้ด้วย OTP</p>
+          <div><ForgetDeviceButton slug={slug} label="ไม่ใช่ฉัน · ลืมข้อมูลบนเครื่องนี้" /></div>
+        </section>
+      )}
       {searchParams.deleted === "1" && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
+      {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
+      <a href={`/s/${slug}/privacy`} className="inline-flex min-h-11 items-center text-base font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
     </main>
   );
 }

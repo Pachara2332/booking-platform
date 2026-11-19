@@ -4,6 +4,8 @@
 
 แผนและการตัดสินใจทั้งหมด: [docs/PLAN.md](docs/PLAN.md)
 
+Runbook เมื่อระบบมีปัญหาใน production: [docs/RUNBOOK.md](docs/RUNBOOK.md) · คู่มือเริ่มต้นสำหรับเจ้าของร้าน: [docs/SHOP-GUIDE.md](docs/SHOP-GUIDE.md)
+
 ## สถานะ
 
 - M0 โครงโปรเจกต์ + schema + RLS + test — เสร็จ
@@ -23,7 +25,11 @@
 
 เชื่อม LINE OA ของร้าน: แต่ละร้านใช้ Messaging API channel และ OA ของตัวเอง ตั้งค่า channel ID, long-lived channel access token, channel secret และ LINE user ID สำหรับรับแจ้งร้านที่หน้า `/dashboard/{slug}/line` ระบบตรวจ token กับ LINE แล้วเก็บ token และ channel secret ใน Supabase Vault ต่อร้าน ไม่เก็บใน env หรือโค้ด ตั้ง webhook URL ตามที่หน้าแสดงใน LINE Developers, เปิด Use webhook และ Webhook redelivery แล้วปิดข้อความตอบกลับอัตโนมัติใน LINE OA Manager ผู้รับต้องเพิ่มเพื่อนหรือเริ่มแชทกับ OA ก่อน
 
-เจ้าของร้านเผยแพร่ Rich Menu สามปุ่มตามประเภทร้านได้ในหน้า LINE เดียวกันหลังเชื่อม OA แล้ว ต้องตั้ง `APP_BASE_URL` เป็น URL คงที่ของสภาพแวดล้อมนั้น เช่นโดเมน UAT หรือ production ห้ามใช้ URL เฉพาะ deployment ร้านเสริมสวยและบาร์เบอร์ใช้ปุ่มจองบริการ ดูบริการ ติดต่อร้าน ร้านอาหารใช้เมนูร้าน จองบริการ ติดต่อร้าน สองปุ่มแรกเปิดหน้าร้าน ปุ่มติดต่อร้านโทรหาเบอร์ร้าน หรือเปิดหน้าร้านถ้ายังไม่ตั้งเบอร์ ภาพเมนูอยู่ที่ `public/rich-menu/{salon,barber,food}.png` ขนาด 2500×843 PNG ไม่เกิน 1 MB ระบบขอให้ยืนยันก่อนแทนที่เมนูเริ่มต้นของ OA และเก็บเมนูก่อนหน้าไว้ให้กู้คืน เมนูที่ทำใน LINE OA Manager นำเข้าหรือแก้จากระบบนี้ไม่ได้
+เจ้าของร้านเผยแพร่ Rich Menu สามปุ่มตามประเภทร้านได้ในหน้า LINE เดียวกันหลังเชื่อม OA แล้ว ต้องตั้ง `APP_BASE_URL` เป็น URL คงที่ของสภาพแวดล้อมนั้น เช่นโดเมน UAT หรือ production ห้ามใช้ URL เฉพาะ deployment ร้านเสริมสวยและบาร์เบอร์ใช้ปุ่มจองบริการ ดูบริการ ติดต่อร้าน ร้านอาหารใช้เมนูร้าน จองบริการ ติดต่อร้าน ร้านจองโต๊ะใช้งานที่จะมาถึง จองโต๊ะ ติดต่อร้าน สองปุ่มแรกเปิดหน้าร้าน ปุ่มติดต่อร้านโทรหาเบอร์ร้าน หรือเปิดหน้าร้านถ้ายังไม่ตั้งเบอร์ ภาพเมนูอยู่ที่ `public/rich-menu/{salon,barber,food,event}.png` เป็นภาพเริ่มต้น เจ้าของร้านอัปโหลดภาพ PNG 2500×843 ของร้านเองแทนได้ในหน้าเดียวกันแล้วกดเผยแพร่ใหม่ได้ทุกเมื่อ (ปุ่มยังแบ่ง 3 ช่องเท่ากันตามประเภทร้าน) ขนาด 2500×843 PNG ไม่เกิน 1 MB ระบบขอให้ยืนยันก่อนแทนที่เมนูเริ่มต้นของ OA และเก็บเมนูก่อนหน้าไว้ให้กู้คืน เมนูที่ทำใน LINE OA Manager นำเข้าหรือแก้จากระบบนี้ไม่ได้
+
+เชื่อมเพจ Facebook ของร้าน: แต่ละร้านสร้าง Meta app ของตัวเอง เพิ่ม Messenger แล้วกรอก Page ID, App secret และ Page access token แบบไม่หมดอายุที่หน้า `/dashboard/{slug}/messenger` ระบบตรวจ token กับ Graph API ด้วย `appsecret_proof` แล้วเก็บทั้งสองค่าใน Supabase Vault ตั้ง Callback URL และ Verify token ตามที่หน้าแสดง แล้วกด "เผยแพร่เมนู" เพื่อ subscribe เพจและตั้งปุ่มเริ่มต้นกับเมนูถาวร Messenger ให้ร้านตอบได้ภายใน 24 ชั่วโมงหลังลูกค้าทักล่าสุด ตั้ง Webhook fields `messages`, `messaging_postbacks`, `messaging_referrals` ใน Meta app แล้วกด "เผยแพร่เมนู" อีกครั้ง (ร้านที่เชื่อมไว้ก่อนหน้าต้องกดใหม่เพื่อ subscribe `messaging_referrals`)
+
+แจ้งเตือนลูกค้าทาง Messenger: ลูกค้ากด "รับแจ้งเตือนทาง Messenger" ในหน้า `/s/{slug}/me` ระบบสร้างคำขอเชื่อมแบบใช้ครั้งเดียวใน `messenger_link_requests` (หมดอายุ 10 นาที) แล้วส่งเฉพาะ id สุ่มที่เซ็นด้วย `MESSENGER_LINK_SECRET` ผูกกับร้าน ไม่มี customer id หรือข้อมูลส่วนบุคคลใน URL ไปที่ `m.me/<page>` webhook ตรวจลายเซ็นแล้วใช้คำขอทิ้งทันที ผูก PSID กับลูกค้าใน `customer_identities` (`messenger:<psid>`) จากนั้นแจ้งยืนยัน/เลื่อน/ยกเลิก/เตือนนัด ออเดอร์พร้อมรับ/ยกเลิก และการจองงานอีเวนต์ ด้วยข้อความเดียวกับ LINE ผ่านคิว `messenger_notifications` (ถ้า PSID ถูกผูกกับลูกค้าคนใหม่ ข้อความที่ค้างของคนเดิมจะถูกยกเลิก) Meta ปิด message tag `CONFIRMED_EVENT_UPDATE`/`POST_PURCHASE_UPDATE`/`ACCOUNT_UPDATE` ไปแล้วในปี 2026 ระบบจึงส่งเฉพาะภายใน 24 ชั่วโมงหลังลูกค้าทักเพจหรือกดลิงก์ล่าสุด (`messaging_type: UPDATE`) รายการที่ถึงเวลาส่งนอกช่วงนั้นถูกข้ามเป็น `cancelled` เช่น เตือนนัดล่วงหน้า 1 วันมักถูกข้ามถ้าลูกค้าไม่ได้ทักเพจ การส่งนอก 24 ชั่วโมงต้องใช้ Utility template ของ Meta ซึ่งยังไม่รองรับ ไม่มีแจ้งเตือนฝั่งร้านทาง Messenger
 
 เจ้าของร้านและพนักงานตอบข้อความได้ที่ `/dashboard/{slug}/inbox` ระบบตรวจลายเซ็น webhook แยกตาม channel ของร้าน เก็บข้อความตัวอักษรและข้อความแทนสื่อ 180 วัน แล้วลบเก่าอัตโนมัติ รูปและไฟล์เปิดดูจาก LINE OA Manager; เมื่อผู้ใช้ยกเลิกส่ง ข้อความจะถูกลบจาก inbox ด้วย worker ส่งข้อความตอบผ่าน LINE push API พร้อม retry ลูกค้าที่ไม่ได้เพิ่ม OA เป็นเพื่อนตอบกลับได้ภายใน 7 วันหลังส่งข้อความล่าสุด; หลังจากนั้นให้ลูกค้าทัก OA ใหม่หรือเพิ่ม/ปลดบล็อก OA ก่อน ตั้ง scheduler ให้เรียก worker ตามคำสั่งด้านล่าง
 
@@ -32,6 +38,15 @@
 ลูกค้าที่มีประวัติในร้านดาวน์โหลดสำเนาข้อมูลของตัวเองได้จาก `/s/{slug}/me` ไฟล์ JSON รวมประวัตินัด ออเดอร์ การชำระเงิน และบทสนทนา LINE ที่เชื่อมกับตัวตนของลูกค้า แต่ไม่รวมบันทึกภายในร้านหรือข้อมูลสลิป; ลิงก์รูปอ้างอิงเป็น signed URL อายุ 1 ชั่วโมง และจำกัดการดาวน์โหลดต่อ IP
 
 ตั้ง `CRON_SECRET` เป็นค่าสุ่มอย่างน้อย 32 ตัว แล้วตั้ง scheduler ให้เรียก `GET /api/cron/line-notifications` ทุกนาทีด้วย header `Authorization: Bearer <CRON_SECRET>` การส่งข้อความใช้ outbox: ถ้า LINE ไม่พร้อม รายการจองและออเดอร์ยังบันทึกได้ worker จะลองส่งใหม่และใช้ LINE retry key เดิมเพื่อกันส่งซ้ำ
+
+Vercel แผนฟรีตั้ง cron ได้วันละครั้ง จึงให้ Supabase เรียก worker แทน: migration `20261119180000_notification_worker_and_waitlist_leave.sql` เปิด `pg_net` กับ `pg_cron` แล้วตั้ง job `notification-worker` ให้รัน `public.invoke_notification_worker()` ทุกนาที ฟังก์ชันอ่าน URL และ secret จาก Supabase Vault และไม่ทำอะไรจนกว่าจะมี secret ครบสองตัว เจ้าของรันครั้งเดียวใน Supabase SQL editor (แทน placeholder ด้วยค่าจริง ห้ามใส่ค่าจริงในโค้ดหรือ migration):
+
+```sql
+select vault.create_secret('<APP_BASE_URL>/api/cron/line-notifications', 'notification_worker_url');
+select vault.create_secret('<CRON_SECRET>', 'notification_worker_secret');
+```
+
+ตรวจว่า job ทำงานด้วย `select jobid, status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'notification-worker') order by start_time desc limit 10;` และดูผล HTTP ล่าสุดได้ที่ `select status_code, content, created from net._http_response order by created desc limit 10;` ถ้าเปลี่ยน `CRON_SECRET` หรือโดเมน ให้แก้ secret ด้วย `vault.update_secret` ไม่ต้องสร้างใหม่
 
 บริการตัดผมตั้งค่า “ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้” แยกเป็นรายบริการได้ ไม่ขึ้นกับประเภทร้าน ร้านเสริมสวยที่รับตัดผมชายจึงเปิดตัวเลือกนี้ให้บริการตัดผมชายได้โดยไม่ต้องเปลี่ยนประเภทร้าน ลูกค้าแนบได้ 1 รูป ระบบบีบอัดเป็น JPG และให้ร้านดูได้จากรายละเอียดนัดเท่านั้น รูปเก็บใน private storage และลบอัตโนมัติเมื่อนัดถูกยกเลิก หรือ 30 วันหลังเวลานัด; ไฟล์ที่อัปโหลดแต่จองไม่สำเร็จลบหลัง 1 ชั่วโมง worker เดิมที่เรียกทุกนาทีจะลบไฟล์และ metadata ที่หมดอายุ
 
@@ -44,7 +59,13 @@ cp .env.example .env.local
 
 สร้าง `CUSTOMER_SESSION_SECRET` ยาวอย่างน้อย 32 ตัว เช่น `openssl rand -base64 48`
 
+สร้าง `MESSENGER_LINK_SECRET` ยาวอย่างน้อย 32 ตัวแยกจากค่าอื่น ใช้เซ็น ref ของปุ่มรับแจ้งเตือนทาง Messenger ถ้าไม่ตั้ง ปุ่มจะไม่แสดงและ webhook จะไม่ผูก PSID
+
 ใส่ค่า Supabase ใน `.env.local` จาก Supabase project สำหรับ dev (ไม่ใช่ production)
+
+ตั้ง `PRIVACY_OPERATOR_NAME` (ชื่อผู้ให้บริการแพลตฟอร์ม) และ `PRIVACY_CONTACT_EMAIL` (อีเมลติดต่อเรื่องข้อมูลส่วนบุคคล) ใน `.env.local` และ Vercel หน้า `/privacy` และ `/s/{slug}/privacy` จะ error ถ้าไม่ได้ตั้ง
+
+ติดตาม error ด้วย Sentry: ตั้ง `SENTRY_DSN` (server) และ `NEXT_PUBLIC_SENTRY_DSN` (browser ใช้ค่าเดียวกันได้) ใน Vercel ไม่ตั้ง = ปิด Sentry ทั้งหมด ไม่มีการส่งข้อมูลออก (local, test, CI ไม่ต้องตั้ง) `SENTRY_ENVIRONMENT` ไม่บังคับ ถ้าไม่ตั้งใช้ค่าจาก Vercel ถ้าต้องการ stack trace ที่อ่านได้ให้เพิ่ม `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` เพื่ออัปโหลด source map ตอน build ระบบไม่ส่ง PII, ไม่มี replay, ไม่เก็บ trace และ breadcrumb, ตัด cookie/header/body/query string และปิดเบอร์โทรในข้อความ error ก่อนส่ง (`src/lib/sentry.ts`) ใน Sentry ให้เปิด Data Scrubbing และ "Prevent Storing of IP Addresses" ด้วย
 
 ### Database
 
@@ -66,10 +87,14 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
    ```bash
    npm run admin:create -- you@example.com
    ```
-6. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้านและบัญชีเจ้าของ (รหัสผ่านแสดงครั้งเดียว); ใส่โลโก้และภาพปกได้ตั้งแต่สร้างร้าน หรือให้เจ้าของเพิ่มภายหลังในตั้งค่าร้าน
+   หรือใช้ชื่อผู้ใช้แทนอีเมล
+   ```bash
+   npm run admin:create -- myadmin
+   ```
+6. เข้า `/login` ด้วยรหัสที่ได้ → ระบบบังคับตั้งรหัสผ่านใหม่ → `/admin` สร้างร้านและบัญชีเจ้าของ (รหัสผ่านแสดงครั้งเดียว); ใส่โลโก้และภาพปกได้ตั้งแต่สร้างร้าน หรือให้เจ้าของเพิ่มภายหลังในตั้งค่าร้าน · super admin เปลี่ยน slug (ลิงก์ร้าน) และเปิด/ปิดร้านได้ที่ `/admin/shops/{id}` ลิงก์และ QR เดิมจะพาไป slug ใหม่อัตโนมัติ แต่ต้องตั้ง LINE/Messenger webhook, LIFF endpoint และเผยแพร่เมนูใหม่ · สีแบรนด์หน้าลูกค้าตั้งได้เฉพาะ super admin ที่ปุ่ม "สีแบรนด์" ของแต่ละร้าน (ไม่ตั้ง = ใช้สีตามประเภทร้าน)
 7. เจ้าของร้านเพิ่มพนักงาน/ครัวเองได้ที่หน้า "ทีมงาน" และรีเซ็ตรหัสให้ได้
 
-ไม่ต้องพึ่งอีเมลในการเข้าระบบ · ประวัติเข้าระบบดูได้ที่ `/admin/auth-log`
+ไม่ต้องพึ่งอีเมลในการเข้าระบบ: ตอนสร้างร้านหรือเพิ่มสมาชิกใส่ชื่อผู้ใช้ (a-z 0-9 . _ - ยาว 3–32 ตัว) ได้เลย ระบบเก็บเป็นอีเมลภายใน `<ชื่อผู้ใช้>@users.queuedesk.invalid` ใน Supabase Auth และ login ได้ทั้งชื่อผู้ใช้หรืออีเมล บัญชีเดิมที่ใช้อีเมลยังใช้ได้เหมือนเดิม · ประวัติเข้าระบบดูได้ที่ `/admin/auth-log`
 
 สิทธิ์หลังร้านแยกตามสมาชิกของแต่ละร้าน: เจ้าของร้าน พนักงาน และครัวเห็นข้อมูลเฉพาะร้านที่ผูกบัญชีไว้ โดยข้อมูลร้านและบริการแยกด้วย `shop_id` และหน้าร้านใช้ URL `/s/{slug}` ส่วน super admin เข้าศูนย์จัดการ `/admin` เพื่อเลือกร้านช่วยดูแลได้ และจะแสดงบทบาทผู้ดูแลระบบแยกจากเจ้าของร้าน
 
@@ -86,9 +111,22 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 | `npm run typecheck` | ตรวจ type |
 | `npm run lint` | ตรวจ lint |
 
+## Monitoring และ backup
+
+- **Uptime:** ตั้งบริการตรวจ uptime (เช่น UptimeRobot หรือ Better Stack) ให้เรียก `GET {APP_BASE_URL}/api/health` ทุก 5 นาที และแจ้งเตือนเข้า LINE หรืออีเมลเมื่อไม่ได้ 200 endpoint นี้ตอบ `{ ok, database, worker }` และขึ้น 503 เมื่อ DB ตอบไม่ได้ หรือมีแจ้งเตือน LINE ค้างเกิน 15 นาที (แปลว่า cron worker ไม่ทำงาน) ไม่มีข้อมูลลับในคำตอบ
+- **Backup ฐานข้อมูล:** ตรวจว่าแผน Supabase ของ project มี daily backup หรือ PITR หรือไม่ ถ้าไม่มี ให้ dump เองอย่างน้อยวันละครั้งก่อนรับข้อมูลร้านจริง แล้วเก็บไฟล์นอกเครื่อง (เข้ารหัสไว้ เพราะมีข้อมูลลูกค้า)
+  ```bash
+  npx supabase db dump --linked -f backup-schema.sql
+  npx supabase db dump --linked --data-only -f backup-data.sql
+  ```
+  ไฟล์ใน Storage (โลโก้ โปสเตอร์ สลิป) ไม่อยู่ใน dump ต้องสำรองแยก
+- **ซ้อม restore:** อย่างน้อยหนึ่งครั้งก่อน pilot ให้ restore dump เข้า Supabase project เปล่าแล้วเปิดหน้าร้านดูว่าข้อมูลครบ
+
 ## หมายเหตุ
 
-ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน และ anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ชื่อผู้ควบคุมข้อมูลและอีเมลติดต่อจริงยังต้องกรอกก่อนเผยแพร่ Privacy Notice
+ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน, anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี และบันทึกการเข้าระบบหลังร้าน (`auth_events`) 1 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ประกาศความเป็นส่วนตัวอยู่ที่ `/privacy` (บัญชีหลังร้าน) และ `/s/{slug}/privacy` (ลูกค้าของแต่ละร้าน) อ่านชื่อและอีเมลติดต่อจาก env ข้อความยังเป็นร่าง ต้องให้ผู้รู้ PDPA ตรวจก่อนเปิด pilot เงื่อนไขการใช้บริการสำหรับร้านค้าอยู่ที่ `/terms` อ่านชื่อและอีเมลจาก env เดียวกัน ข้อความยังเป็นร่าง ([docs/TERMS-DRAFT.md](docs/TERMS-DRAFT.md)) ต้องให้ที่ปรึกษากฎหมายตรวจก่อนเปิด pilot
+
+หน้า login มีช่อง "จดจำฉันไว้บนเครื่องนี้" ติ๊กไว้เป็นค่าเริ่มต้น (cookie login อายุ 400 วัน) ถ้าไม่ติ๊ก ระบบตั้ง `remember_login=0` แล้ว server, proxy และ browser client เขียน cookie login อายุ 12 ชั่วโมงนับจากครั้งล่าสุดที่ token ต่ออายุ ฝั่งลูกค้าเลือก "จำชื่อและเบอร์ไว้บนเครื่องนี้" ได้ (ไม่ได้ติ๊กไว้ให้) ระบบเก็บเป็น cookie `remember_contact_<shopId>` แยกตามร้าน แสดงเบอร์แบบปิดบางส่วนเท่านั้น และปุ่ม "ไม่ใช่ฉัน" ล้างตัวตน guest บนเครื่องนั้น
 
 - `SLIP_PROVIDER=mock` ใช้ได้เฉพาะ dev — mock ให้ผ่านทุกสลิป (ชื่อไฟล์มีคำว่า `fail` = ยอดไม่ตรง, `wrong` = บัญชีผิด, `old` = สลิปเก่า, `blur` = อ่านไม่ได้, รูปเดิมซ้ำ = สลิปซ้ำ) ใน production ระบบจะไม่ยอมใช้ mock
 - `SLIP_PROVIDER=manual` เป็นโหมดรับชำระปกติ: ร้านกรอกพร้อมเพย์เพื่อสร้าง QR ตามยอด หรืออัปโหลด QR รับเงินแบบไม่ระบุยอดในหน้าข้อมูลร้าน (เมื่อมี QR อัปโหลดจะเลือกใช้รูปนั้น) ลูกค้าแนบสลิป ระบบลองอ่าน QR/OCR ในอุปกรณ์ลูกค้าเพื่อเติมยอดและเลขอ้างอิง (แก้ไขได้) แล้วส่งให้เจ้าของร้านตรวจเทียบกับบัญชีธนาคารที่หน้า `/dashboard/{slug}/payments` ก่อนยืนยัน ยอดที่อ่านหรือแจ้งมาไม่ใช่หลักฐานว่าเงินเข้าจริง ยอด dashboard แยกยอดรอตรวจออกจากยอดที่เจ้าของร้านยืนยันแล้ว

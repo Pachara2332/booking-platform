@@ -1,6 +1,7 @@
-import { AdminHeader } from "@/components/admin-header";
+import { AdminShell } from "@/components/admin-header";
 import { requireAdmin } from "@/lib/auth";
 import { emailHash } from "@/lib/auth-log";
+import { toAccountEmail } from "@/lib/login-id";
 import { formatDate, formatTime } from "@/lib/format";
 
 const EVENT: Record<string, [string, string]> = {
@@ -22,16 +23,15 @@ export default async function AuthLogPage(props: PageProps<"/admin/auth-log">) {
     .select("id, created_at, event, email_masked, error_code, error_message, ip_hash")
     .order("created_at", { ascending: false })
     .limit(200);
-  if (email) query = query.eq("email_hash", emailHash(email));
+  if (email) query = query.eq("email_hash", emailHash(toAccountEmail(email)));
   const { data } = await query;
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
-    <AdminHeader active="log" />
-    <main className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6">
+    <AdminShell active="log">
+    <div className="grid gap-4">
       <h1 className="text-2xl font-bold">ประวัติการเข้าระบบ</h1>
       <form className="flex gap-2">
-        <input name="email" type="email" defaultValue={email} placeholder="ค้นด้วยอีเมล" className="h-11 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5" />
+        <input name="email" type="text" defaultValue={email} placeholder="ค้นด้วยชื่อผู้ใช้หรืออีเมล" className="h-11 flex-1 rounded-xl border border-zinc-300 bg-white px-3.5" />
         <button className="h-11 rounded-xl bg-brand px-5 font-semibold text-white">ค้นหา</button>
       </form>
       <p className="text-xs text-zinc-500">เก็บอีเมลแบบ hash + ปิดบังบางส่วน ไม่เก็บตัวรหัส · IP เก็บแบบ hash</p>
@@ -67,8 +67,8 @@ export default async function AuthLogPage(props: PageProps<"/admin/auth-log">) {
           </tbody>
         </table>
       </div>
-    </main>
     </div>
+    </AdminShell>
   );
 }
 

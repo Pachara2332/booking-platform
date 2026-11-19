@@ -3,10 +3,11 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { redirectMovedShop } from "@/lib/shop-redirect";
 import { resolveShopAccessRole, type ShopAccessRole, type ShopMemberRole } from "@/lib/shop-access";
 
 export type Role = ShopMemberRole;
-export type ShopType = "salon" | "barber" | "food";
+export type ShopType = "salon" | "barber" | "food" | "event";
 export type Shop = {
   id: string;
   slug: string;
@@ -58,7 +59,10 @@ export const getShopAccess = cache(async (slug: string) => {
     .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, promptpay_id, payment_qr_path, cancel_before_hours, hold_minutes, slot_step_min, booking_lead_min, booking_days_ahead, max_active_per_customer, deposits_enabled, liff_id, liff_channel_id")
     .eq("slug", slug)
     .maybeSingle<Shop>();
-  if (!shop) notFound();
+  if (!shop) {
+    await redirectMovedShop(slug, "dashboard");
+    notFound();
+  }
   const [{ data: member }, { data: isAdmin }] = await Promise.all([
     ctx.supabase.from("shop_members").select("role").eq("shop_id", shop.id).eq("user_id", ctx.user.id).maybeSingle<{ role: Role }>(),
     ctx.supabase.rpc("is_platform_admin"),

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { loginId } from "@/lib/login-id";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -11,7 +12,7 @@ import { fieldErrors } from "@/lib/validation";
 import type { ActionState } from "@/lib/action";
 
 const addSchema = z.object({
-  email: z.string().trim().toLowerCase().email("อีเมลไม่ถูกต้อง"),
+  email: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล"),
   role: z.enum(["owner", "staff", "kitchen"], { message: "เลือกหน้าที่" }),
 });
 
@@ -28,6 +29,7 @@ export async function addMember(_: ActionState, formData: FormData): Promise<Act
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   if (parsed.data.role === "owner" && !access.isAdmin) return { errors: { role: "เพิ่มเจ้าของร้านได้เฉพาะผู้ดูแลระบบ" } };
   if (access.shop.type === "food" && parsed.data.role === "staff") return { errors: { role: "ร้านอาหารใช้หน้าที่ครัว" } };
+  if (access.shop.type === "event" && parsed.data.role === "kitchen") return { errors: { role: "ร้านจองโต๊ะไม่มีหน้าที่ครัว" } };
 
   let account;
   try {

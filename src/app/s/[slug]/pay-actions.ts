@@ -1,13 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import QRCode from "qrcode";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { findCustomer } from "@/lib/customer";
 import { customerErrorMessage } from "@/lib/customer-errors";
 import { getPublicShop } from "@/lib/shop-public";
-import { promptPayPayload } from "@/lib/promptpay";
+import { promptPayQrSvg } from "@/lib/promptpay";
 import { parseBahtToSatang } from "@/lib/money";
 import { checkSlip, SLIP_REASON_TEXT, type SlipReason } from "@/lib/slip";
 import { slipProvider, slipProviderMode, slipProviderReady } from "@/lib/slip/provider";
@@ -18,6 +17,7 @@ export type PaymentInfo = {
   amountSatang: number;
   qrSvg: string | null;
   qrImageUrl: string | null;
+  logoUrl: string | null;
   holdExpiresAt: string | null;
   account: string | null;
   reviewPending: boolean;
@@ -47,13 +47,15 @@ async function context(slug: string) {
   return { shop, customer, promptpay: data?.promptpay_id ?? null };
 }
 
-export async function startPayment(slug: string, kind: "booking" | "order" | "balance", refId: string): Promise<{ ok: true; data: PaymentInfo } | { ok: false; message: string }> {
+export async function startPayment(slug: string, kind: "booking" | "order" | "balance" | "event", refId: string): Promise<{ ok: true; data: PaymentInfo } | { ok: false; message: string }> {
   const ctx = await context(slug);
   if (!ctx || (!ctx.promptpay && !ctx.shop.payment_qr_path) || !uuid.safeParse(refId).success) return { ok: false, message: "ร้านยังไม่ได้ตั้งค่า QR รับเงิน" };
   if (!await slipProviderReady()) return { ok: false, message: "ร้านยังไม่พร้อมรับชำระออนไลน์ กรุณาติดต่อร้าน" };
   const db = supabaseAdmin();
   const request = kind === "balance"
     ? db.rpc("begin_balance_payment", { p_customer: ctx.customer.id, p_booking: refId })
+    : kind === "event"
+    ? db.rpc("begin_event_payment", { p_customer: ctx.customer.id, p_reservation: refId })
     : db.rpc("begin_payment", { p_customer: ctx.customer.id, p_booking: kind === "booking" ? refId : null, p_order: kind === "order" ? refId : null });
   const { data: payment, error } = await request
     .single<{ id: string; expected_satang: number; purpose: "deposit" | "balance" | "order"; review_requested_at: string | null; reported_paid_satang: number | null; reported_trans_ref: string | null; reject_reason: string | null }>();
@@ -61,15 +63,18 @@ export async function startPayment(slug: string, kind: "booking" | "order" | "ba
     return { ok: false, message: error?.code === "P0012" ? "หมดเวลาชำระแล้ว กรุณาทำรายการใหม่" : customerErrorMessage(error) };
   }
   const { data: ref } = kind === "balance" ? { data: null } : await db
-    .from(kind === "booking" ? "bookings" : "orders")
+    .from(kind === "booking" ? "bookings" : kind === "event" ? "event_reservations" : "orders")
     .select("hold_expires_at")
     .eq("id", refId)
     .single<{ hold_expires_at: string | null }>();
   const qrSvg = ctx.shop.payment_qr_path || !ctx.promptpay
     ? null
-    : await QRCode.toString(promptPayPayload(ctx.promptpay, payment.expected_satang), { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    : await promptPayQrSvg(ctx.promptpay, payment.expected_satang);
   const qrImageUrl = ctx.shop.payment_qr_path
     ? supabaseAdmin().storage.from("shop-payment-qrs").getPublicUrl(ctx.shop.payment_qr_path).data.publicUrl
+    : null;
+  const logoUrl = qrSvg && ctx.shop.logo_path
+    ? supabaseAdmin().storage.from("shop-logos").getPublicUrl(ctx.shop.logo_path).data.publicUrl
     : null;
   return {
     ok: true,
@@ -78,6 +83,7 @@ export async function startPayment(slug: string, kind: "booking" | "order" | "ba
       amountSatang: payment.expected_satang,
       qrSvg,
       qrImageUrl,
+      logoUrl,
       holdExpiresAt: ref?.hold_expires_at ?? null,
       account: ctx.promptpay ? maskAccount(ctx.promptpay) : null,
       reviewPending: Boolean(payment.review_requested_at),

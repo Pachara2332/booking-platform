@@ -4,9 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 const args = process.argv.slice(2);
 const passIndex = args.indexOf("--password");
 const chosen = passIndex >= 0 ? args[passIndex + 1] : undefined;
-const email = (args.find((a, i) => !a.startsWith("--") && (passIndex < 0 || i !== passIndex + 1)) ?? "").trim().toLowerCase();
-if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || (passIndex >= 0 && !chosen)) {
-  console.error("usage: npm run admin:create -- you@example.com [--password yourPassword123]");
+const login = (args.find((a, i) => !a.startsWith("--") && (passIndex < 0 || i !== passIndex + 1)) ?? "").trim().toLowerCase();
+const email = login.includes("@") ? login : `${login}@users.queuedesk.invalid`;
+const validLogin = login.includes("@") ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) : /^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$/.test(login);
+if (!validLogin || (passIndex >= 0 && !chosen)) {
+  console.error("usage: npm run admin:create -- <username or email> [--password yourPassword123]");
   process.exit(1);
 }
 if (chosen && (chosen.length < 10 || chosen.length > 72 || !/[A-Za-z]/.test(chosen) || !/\d/.test(chosen))) {
@@ -69,6 +71,6 @@ await db.from("auth_events").insert({
 
 console.log(
   chosen
-    ? `\nsuper admin ready\n  email:    ${email}\n  password: (ตามที่ระบุ)\n\nlogin at /login\n`
-    : `\nsuper admin ready\n  email:    ${email}\n  password: ${password}\n\nlogin at /login, you will be asked to set a new password\n`,
+    ? `\nsuper admin ready\n  login:    ${login}\n  password: (ตามที่ระบุ)\n\nlogin at /login\n`
+    : `\nsuper admin ready\n  login:    ${login}\n  password: ${password}\n\nlogin at /login, you will be asked to set a new password\n`,
 );

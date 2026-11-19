@@ -1,3 +1,5 @@
+import QRCode from "qrcode";
+
 function tlv(id: string, value: string) {
   return id + String(value.length).padStart(2, "0") + value;
 }
@@ -27,4 +29,8 @@ export function promptPayPayload(target: string, amountSatang: number) {
     tlv("58", "TH") +
     "6304";
   return body + crc16(body).toString(16).toUpperCase().padStart(4, "0");
+}
+
+export function promptPayQrSvg(target: string, amountSatang: number) {
+  return QRCode.toString(promptPayPayload(target, amountSatang), { type: "svg", margin: 1, errorCorrectionLevel: "H" });
 }
