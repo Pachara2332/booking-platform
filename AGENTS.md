@@ -37,7 +37,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - `api/messenger/link/[slug]` signs a 30 minute ref for the current customer and redirects to `m.me/<page>`; shown on `s/[slug]/me` by `me/messenger-opt-in.tsx` when the shop has a page and `MESSENGER_LINK_SECRET` is set.
 - `api/line/webhook/[slug]` per-shop LINE webhook (signature per channel); `api/line/session` LIFF session; `api/line/shop-logo/[slug]` LINE-compatible shop logo.
 - `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/global-error.tsx`: Sentry error tracking, off unless `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` is set; `scrubEvent` strips cookies, headers, bodies, query strings and phone numbers.
-- `api/health` public uptime check (DB answers, no LINE notification stuck over 15 minutes), 503 otherwise.
+- `api/health` public uptime check, polled every 30 minutes by `.github/workflows/uptime.yml` on `main` (DB answers, no LINE notification stuck over 15 minutes), 503 otherwise.
 - `api/cron/line-notifications` the one minute worker, called by Supabase `pg_cron` + `pg_net` through `invoke_notification_worker()` once the Vault secrets `notification_worker_url` and `notification_worker_secret` exist (see README): LINE outbox, LINE and Messenger replies, photo/slip cleanup, inbox purge, auth event purge, customer anonymization. Needs `CRON_SECRET`.
 
 ### `src/lib`
