@@ -13,4 +13,5 @@ it("tells back-office users who controls their data and how to reach them", asyn
   expect(html).toContain("บันทึกการเข้าระบบ");
   expect(html).toContain("12 ชั่วโมง");
   expect(html).toContain("400 วัน");
+  expect(html).toContain("บันทึกการเข้าระบบ 1 ปี");
 });

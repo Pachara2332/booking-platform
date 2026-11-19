@@ -30,7 +30,7 @@ describe("LINE worker cron", () => {
     state.messengerReplies.mockResolvedValue({ sent: 5 });
     state.photoCleanup.mockResolvedValue({ deleted: 3 });
     state.slipCleanup.mockResolvedValue(2);
-    state.purge.mockImplementation(async (fn: string) => ({ data: fn === "purge_line_inbox_messages" ? 4 : fn === "purge_messenger_inbox_messages" ? 6 : 1, error: null }));
+    state.purge.mockImplementation(async (fn: string) => ({ data: fn === "purge_line_inbox_messages" ? 4 : fn === "purge_messenger_inbox_messages" ? 6 : fn === "purge_auth_events" ? 8 : 1, error: null }));
   });
 
   it("runs notification, reply, and retention jobs in the same scheduled request", async () => {
@@ -49,6 +49,7 @@ describe("LINE worker cron", () => {
       purged: 4,
       purgedMessenger: 6,
       anonymized: 1,
+      purgedAuthEvents: 8,
     });
   });
 });

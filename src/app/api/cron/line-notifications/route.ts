@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
     if (messengerPurgeError) throw new Error("unable to purge old Messenger messages");
     const { data: anonymized, error: anonymizeError } = await supabaseAdmin().rpc("anonymize_expired_customer_profiles");
     if (anonymizeError) throw new Error("unable to anonymize expired customer profiles");
-    return NextResponse.json({ notifications, replies, messengerNotifications, messengerReplies, cleanedPhotos, cleanedSlips, purged, purgedMessenger, anonymized });
+    const { data: purgedAuthEvents, error: authEventsPurgeError } = await supabaseAdmin().rpc("purge_auth_events");
+    if (authEventsPurgeError) throw new Error("unable to purge old auth events");
+    return NextResponse.json({ notifications, replies, messengerNotifications, messengerReplies, cleanedPhotos, cleanedSlips, purged, purgedMessenger, anonymized, purgedAuthEvents });
   } catch {
     return NextResponse.json({ error: "worker_failed" }, { status: 503 });
   }
