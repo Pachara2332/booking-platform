@@ -113,7 +113,7 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 ## Monitoring และ backup
 
-- **Uptime:** ตั้งบริการตรวจ uptime (เช่น UptimeRobot หรือ Better Stack) ให้เรียก `GET {APP_BASE_URL}/api/health` ทุก 5 นาที และแจ้งเตือนเข้า LINE หรืออีเมลเมื่อไม่ได้ 200 endpoint นี้ตอบ `{ ok, database, worker }` และขึ้น 503 เมื่อ DB ตอบไม่ได้ หรือมีแจ้งเตือน LINE ค้างเกิน 15 นาที (แปลว่า cron worker ไม่ทำงาน) ไม่มีข้อมูลลับในคำตอบ
+- **Uptime:** GitHub Actions `.github/workflows/uptime.yml` เรียก `https://queuedesk-th.vercel.app/api/health` ทุก 30 นาที (รันบน `main`) ถ้าไม่ได้ 200 หลังลองซ้ำ 3 ครั้ง workflow จะ fail และ GitHub ส่งอีเมลแจ้งเจ้าของ repo ถ้าต้องการถี่กว่านี้ ตั้งบริการตรวจ uptime (เช่น UptimeRobot หรือ Better Stack) ให้เรียก `GET {APP_BASE_URL}/api/health` ทุก 5 นาที และแจ้งเตือนเข้า LINE หรืออีเมลเมื่อไม่ได้ 200 endpoint นี้ตอบ `{ ok, database, worker }` และขึ้น 503 เมื่อ DB ตอบไม่ได้ หรือมีแจ้งเตือน LINE ค้างเกิน 15 นาที (แปลว่า cron worker ไม่ทำงาน) ไม่มีข้อมูลลับในคำตอบ
 - **Backup ฐานข้อมูล:** ตรวจว่าแผน Supabase ของ project มี daily backup หรือ PITR หรือไม่ ถ้าไม่มี ให้ dump เองอย่างน้อยวันละครั้งก่อนรับข้อมูลร้านจริง แล้วเก็บไฟล์นอกเครื่อง (เข้ารหัสไว้ เพราะมีข้อมูลลูกค้า)
   ```bash
   npx supabase db dump --linked -f backup-schema.sql
