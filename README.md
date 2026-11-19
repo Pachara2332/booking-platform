@@ -4,6 +4,8 @@
 
 แผนและการตัดสินใจทั้งหมด: [docs/PLAN.md](docs/PLAN.md)
 
+Runbook เมื่อระบบมีปัญหาใน production: [docs/RUNBOOK.md](docs/RUNBOOK.md) · คู่มือเริ่มต้นสำหรับเจ้าของร้าน: [docs/SHOP-GUIDE.md](docs/SHOP-GUIDE.md)
+
 ## สถานะ
 
 - M0 โครงโปรเจกต์ + schema + RLS + test — เสร็จ
@@ -63,6 +65,8 @@ cp .env.example .env.local
 
 ตั้ง `PRIVACY_OPERATOR_NAME` (ชื่อผู้ให้บริการแพลตฟอร์ม) และ `PRIVACY_CONTACT_EMAIL` (อีเมลติดต่อเรื่องข้อมูลส่วนบุคคล) ใน `.env.local` และ Vercel หน้า `/privacy` และ `/s/{slug}/privacy` จะ error ถ้าไม่ได้ตั้ง
 
+ติดตาม error ด้วย Sentry: ตั้ง `SENTRY_DSN` (server) และ `NEXT_PUBLIC_SENTRY_DSN` (browser ใช้ค่าเดียวกันได้) ใน Vercel ไม่ตั้ง = ปิด Sentry ทั้งหมด ไม่มีการส่งข้อมูลออก (local, test, CI ไม่ต้องตั้ง) `SENTRY_ENVIRONMENT` ไม่บังคับ ถ้าไม่ตั้งใช้ค่าจาก Vercel ถ้าต้องการ stack trace ที่อ่านได้ให้เพิ่ม `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` เพื่ออัปโหลด source map ตอน build ระบบไม่ส่ง PII, ไม่มี replay, ไม่เก็บ trace และ breadcrumb, ตัด cookie/header/body/query string และปิดเบอร์โทรในข้อความ error ก่อนส่ง (`src/lib/sentry.ts`) ใน Sentry ให้เปิด Data Scrubbing และ "Prevent Storing of IP Addresses" ด้วย
+
 ### Database
 
 migration อยู่ที่ `supabase/migrations/` และข้อมูลตัวอย่าง 3 ร้านอยู่ที่ `supabase/seed.sql`
@@ -120,7 +124,7 @@ migration อยู่ที่ `supabase/migrations/` และข้อมู�
 
 ## หมายเหตุ
 
-ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน และ anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ประกาศความเป็นส่วนตัวอยู่ที่ `/privacy` (บัญชีหลังร้าน) และ `/s/{slug}/privacy` (ลูกค้าของแต่ละร้าน) อ่านชื่อและอีเมลติดต่อจาก env ข้อความยังเป็นร่าง ต้องให้ผู้รู้ PDPA ตรวจก่อนเปิด pilot
+ค่า retention เริ่มต้นสำหรับ pilot อยู่ใน [ร่างแนวทางเก็บและลบข้อมูล](docs/PRIVACY-RETENTION-DRAFT.md): ข้อความ LINE 180 วัน, รูปอ้างอิงตามสถานะ/30 วัน, รูปสลิป 90 วัน, anonymize โปรไฟล์หลังไม่มีกิจกรรม 2 ปี และบันทึกการเข้าระบบหลังร้าน (`auth_events`) 1 ปี; worker ตาม schedule ต้องทำงานเพื่อให้ cleanup เกิดขึ้น ประกาศความเป็นส่วนตัวอยู่ที่ `/privacy` (บัญชีหลังร้าน) และ `/s/{slug}/privacy` (ลูกค้าของแต่ละร้าน) อ่านชื่อและอีเมลติดต่อจาก env ข้อความยังเป็นร่าง ต้องให้ผู้รู้ PDPA ตรวจก่อนเปิด pilot เงื่อนไขการใช้บริการสำหรับร้านค้าอยู่ที่ `/terms` อ่านชื่อและอีเมลจาก env เดียวกัน ข้อความยังเป็นร่าง ([docs/TERMS-DRAFT.md](docs/TERMS-DRAFT.md)) ต้องให้ที่ปรึกษากฎหมายตรวจก่อนเปิด pilot
 
 หน้า login มีช่อง "จดจำฉันไว้บนเครื่องนี้" ติ๊กไว้เป็นค่าเริ่มต้น (cookie login อายุ 400 วัน) ถ้าไม่ติ๊ก ระบบตั้ง `remember_login=0` แล้ว server, proxy และ browser client เขียน cookie login อายุ 12 ชั่วโมงนับจากครั้งล่าสุดที่ token ต่ออายุ ฝั่งลูกค้าเลือก "จำชื่อและเบอร์ไว้บนเครื่องนี้" ได้ (ไม่ได้ติ๊กไว้ให้) ระบบเก็บเป็น cookie `remember_contact_<shopId>` แยกตามร้าน แสดงเบอร์แบบปิดบางส่วนเท่านั้น และปุ่ม "ไม่ใช่ฉัน" ล้างตัวตน guest บนเครื่องนั้น
 

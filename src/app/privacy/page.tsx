@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { privacyEnv } from "@/lib/env";
 
@@ -17,9 +18,10 @@ export default async function PrivacyPage() {
       <h2 className="text-lg font-semibold">วัตถุประสงค์</h2>
       <p>ให้เข้าใช้งานระบบหลังร้าน และรักษาความปลอดภัยของบัญชี</p>
       <h2 className="text-lg font-semibold">ระยะเวลาเก็บ</h2>
-      <p>เก็บบันทึกการเข้าระบบตลอดอายุบัญชี</p>
+      <p>เก็บบันทึกการเข้าระบบ 1 ปี แล้วลบอัตโนมัติ</p>
       <h2 className="text-lg font-semibold">สิทธิ์ของคุณ</h2>
       <p>ขอเข้าถึง แก้ไข หรือลบข้อมูล และร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล ติดต่อ <a href={`mailto:${email}`} className="underline">{email}</a></p>
+      <p className="text-sm"><Link href="/terms" className="underline">เงื่อนไขการใช้บริการ</Link></p>
     </main>
   );
 }

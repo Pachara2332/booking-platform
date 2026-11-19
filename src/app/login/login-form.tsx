@@ -27,7 +27,7 @@ export function LoginForm({ next }: { next: string }) {
       <FormMessage state={state} />
       <SubmitButton>เข้าสู่ระบบ</SubmitButton>
       <p className="text-xs text-zinc-500">ลืมรหัสผ่าน: พนักงานติดต่อเจ้าของร้าน · เจ้าของร้านติดต่อผู้ดูแลระบบ เพื่อรีเซ็ตรหัสผ่าน</p>
-      <Link href="/privacy" className="text-xs font-medium text-zinc-600 underline">ประกาศความเป็นส่วนตัว</Link>
+      <p className="flex gap-3 text-xs font-medium text-zinc-600"><Link href="/privacy" className="underline">ประกาศความเป็นส่วนตัว</Link><Link href="/terms" className="underline">เงื่อนไขการใช้บริการ</Link></p>
     </form>
   );
 }
