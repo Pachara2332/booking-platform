@@ -6,7 +6,7 @@ export default function Loading() {
       <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4">
         <SkeletonBlock className="-mx-4 h-36 rounded-none" />
         <section className="grid gap-3">
-          <SkeletonBlock className="-mt-12 size-18 rounded-2xl" />
+          <SkeletonBlock className="relative -mt-12 size-18 rounded-2xl" />
           <SkeletonBlock className="h-7 w-3/4" />
           <SkeletonBlock className="h-5 w-1/2" />
           <div className="flex gap-2">

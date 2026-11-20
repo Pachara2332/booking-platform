@@ -402,7 +402,7 @@ export function BookingFlow({
             )}
             {eligible.map((s) => (
               <StaffButton key={s.id} name={s.name} title={s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
-                {s.name.slice(0, 1)}
+                {s.name.replace(/^ช่าง\s*/, "").slice(0, 1) || s.name.slice(0, 1)}
               </StaffButton>
             ))}
           </div>
@@ -414,8 +414,11 @@ export function BookingFlow({
         <div className="grid gap-5">
           <div className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">เลือกวัน{date && <span className="ml-2 text-sm font-normal text-stone">{MONTH_FORMAT.format(new Date(`${date}T00:00:00Z`))}</span>}</h2>
-              <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 text-base font-medium disabled:opacity-60">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">เลือกวัน</h2>
+                {date && <p className="text-sm text-stone">{MONTH_FORMAT.format(new Date(`${date}T00:00:00Z`))}</p>}
+              </div>
+              <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 text-base font-medium disabled:opacity-60">
                 <Icon name="clock" className="size-4" />{nextSlotState === "loading" ? "กำลังหา…" : "คิวว่างเร็วสุด"}
               </button>
             </div>

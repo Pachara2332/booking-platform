@@ -39,7 +39,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
         </Link>
       </div>
       <header className="mb-2 grid gap-3 pb-4">
-        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={72} height={72} unoptimized className="-mt-9 size-18 rounded-2xl border-4 border-paper bg-white object-contain" /> : <span className="-mt-9 grid size-18 place-items-center rounded-2xl border-4 border-paper bg-white text-2xl font-bold text-[var(--brand)]">{shop.name.slice(0, 1)}</span>}
+        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={72} height={72} unoptimized className="relative -mt-9 size-18 rounded-2xl border-4 border-paper bg-white object-contain" /> : <span className="relative -mt-9 grid size-18 place-items-center rounded-2xl border-4 border-paper bg-white text-2xl font-bold text-[var(--brand)]">{shop.name.slice(0, 1)}</span>}
         <div className="grid gap-0.5">
           <h1 className="line-clamp-2 break-words text-2xl font-bold">{shop.name}</h1>
           <p className="text-base text-stone">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : shop.type === "event" ? "จองโต๊ะร่วมงาน" : "จองคิวออนไลน์"}{hoursDisplay ? ` · ${hoursDisplay.today}` : ""}</p>
