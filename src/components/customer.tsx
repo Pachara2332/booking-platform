@@ -10,12 +10,14 @@ export function Choice({
   onClick,
   children,
   aside,
+  media,
 }: {
   selected: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
   aside?: ReactNode;
+  media?: ReactNode;
 }) {
   return (
     <button
@@ -27,6 +29,7 @@ export function Choice({
         selected ? "bg-[color-mix(in_srgb,var(--brand)_9%,transparent)]" : ""
       }`}
     >
+      {media}
       <div className="min-w-0 flex-1">{children}</div>
       {aside}
       <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full ${selected ? "bg-[var(--brand)] text-white" : "border border-zinc-300"}`}>

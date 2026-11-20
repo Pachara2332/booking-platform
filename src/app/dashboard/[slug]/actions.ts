@@ -392,6 +392,7 @@ export async function deleteService(_: ActionState, formData: FormData): Promise
   if (denied) return denied;
   const id = z.string().uuid().safeParse(formData.get("id"));
   if (!id.success) return { message: "ข้อมูลบริการไม่ถูกต้อง" };
+  const { data: photo } = await access.supabase.from("services").select("photo_path").eq("id", id.data).eq("shop_id", access.shop.id).maybeSingle<{ photo_path: string | null }>();
   const { error } = await access.supabase.from("services").delete().eq("id", id.data).eq("shop_id", access.shop.id);
   if (error) {
     if (error.code === "23503") {
@@ -401,6 +402,7 @@ export async function deleteService(_: ActionState, formData: FormData): Promise
     }
     return { message: dbErrorMessage(error) };
   }
+  if (photo?.photo_path) await access.supabase.storage.from("item-photos").remove([photo.photo_path]);
   return done(access.shop.slug, "ลบบริการแล้ว");
 }
 
@@ -423,6 +425,54 @@ export async function saveMenuItem(_: ActionState, formData: FormData): Promise<
     : await access.supabase.from("menu_items").insert({ ...row, shop_id: access.shop.id });
   if (error) return { message: dbErrorMessage(error) };
   return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มเมนูแล้ว");
+}
+
+const itemPhotoTables = { service: "services", menu: "menu_items" } as const;
+
+async function itemPhotoTarget(formData: FormData) {
+  const { denied, access } = await owner(formData);
+  if (denied) return { denied };
+  const kind = z.enum(["service", "menu"]).safeParse(formData.get("kind"));
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!kind.success || !id.success) return { denied: { message: "ข้อมูลไม่ถูกต้อง" } };
+  const table = itemPhotoTables[kind.data];
+  const { data, error } = await access.supabase.from(table).select("photo_path").eq("id", id.data).eq("shop_id", access.shop.id).maybeSingle<{ photo_path: string | null }>();
+  if (error || !data) return { denied: { message: "ไม่พบรายการนี้" } };
+  return { access, table, id: id.data, current: data.photo_path };
+}
+
+export async function uploadItemPhoto(_: ActionState, formData: FormData): Promise<ActionState> {
+  const target = await itemPhotoTarget(formData);
+  if (target.denied) return target.denied;
+  const { access, table, id, current } = target;
+  const checked = await validateShopImage(formData.get("photo"), "itemPhoto");
+  if (checked.error) return { errors: { photo: checked.error } };
+  const file = checked.file;
+  if (!file) return { errors: { photo: "เลือกรูปก่อน" } };
+  const ext = logoTypes[file.type as keyof typeof logoTypes];
+  const path = `${access.shop.id}/${randomUUID()}.${ext}`;
+  const storage = access.supabase.storage.from("item-photos");
+  const { error: uploadError } = await storage.upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดรูปไม่สำเร็จ" };
+  const { error } = await access.supabase.from(table).update({ photo_path: path }).eq("id", id).eq("shop_id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (current) await storage.remove([current]);
+  revalidatePath(`/s/${access.shop.slug}`);
+  return done(access.shop.slug, "อัปเดตรูปแล้ว");
+}
+
+export async function removeItemPhoto(_: ActionState, formData: FormData): Promise<ActionState> {
+  const target = await itemPhotoTarget(formData);
+  if (target.denied) return target.denied;
+  const { access, table, id, current } = target;
+  const { error } = await access.supabase.from(table).update({ photo_path: null }).eq("id", id).eq("shop_id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  const { error: removeError } = current ? await access.supabase.storage.from("item-photos").remove([current]) : { error: null };
+  revalidatePath(`/s/${access.shop.slug}`);
+  return done(access.shop.slug, removeError ? "เอารูปออกแล้ว แต่ไฟล์เก่ายังลบไม่สำเร็จ" : "เอารูปออกแล้ว");
 }
 
 export async function updatePickup(_: ActionState, formData: FormData): Promise<ActionState> {

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BottomBar, Chip, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
@@ -12,7 +13,7 @@ import { placeOrder } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 
-type Item = { id: string; name: string; description: string | null; price_satang: number; sold_out: boolean };
+type Item = { id: string; name: string; description: string | null; price_satang: number; sold_out: boolean; photo_url: string | null };
 
 export function OrderFlow({
   slug,
@@ -88,6 +89,7 @@ export function OrderFlow({
           const q = cart[m.id] ?? 0;
           return (
             <div key={m.id} className={`flex items-center gap-3 border-b border-hairline py-4 ${m.sold_out ? "opacity-50" : ""}`}>
+              {m.photo_url && <Image unoptimized src={m.photo_url} alt="" width={72} height={72} className="size-18 shrink-0 rounded-xl object-cover" />}
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{m.name}</div>
                 {m.description && <div className="line-clamp-2 text-sm text-stone">{m.description}</div>}

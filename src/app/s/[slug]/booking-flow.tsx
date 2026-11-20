@@ -14,7 +14,7 @@ import { Icon } from "@/components/icons";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
-type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
+type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean; photo_url: string | null };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
@@ -314,6 +314,7 @@ export function BookingFlow({
                     setStartsAt(null);
                   }}
                   aside={<span className="font-semibold">{formatBaht(s.price_satang)}</span>}
+                  media={s.photo_url && <Image unoptimized src={s.photo_url} alt="" width={64} height={64} className="size-16 shrink-0 rounded-xl object-cover" />}
                 >
                   <div className="font-semibold">{s.name}</div>
                   <div className="text-sm text-stone">{s.duration_min} นาที</div>
