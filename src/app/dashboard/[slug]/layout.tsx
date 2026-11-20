@@ -102,7 +102,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
         </div>
       }
     >
-      <div className="grid content-start gap-4">{props.children}</div>
+      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">{props.children}</div>
     </Shell>
   );
 }
