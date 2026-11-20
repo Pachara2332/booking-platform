@@ -103,6 +103,7 @@ export function BookingFlow({
   const slotFeedbackState = slotView?.status === "rate_limited" ? "rate_limited" : slotView?.status === "error" ? "error" : "loading";
   const slotFeedback = date ? getSlotFeedback(slotFeedbackState, date, timeZone) : { message: "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้", canRetry: false };
   const dateStripRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<HTMLElement>(null);
   const slotPeriods = PERIODS.map(([label, from], i) => ({
     label,
     slots: (slots ?? []).filter((at) => {
@@ -177,7 +178,8 @@ export function BookingFlow({
 
   function moveToStep(nextStep: number) {
     setStep(nextStep);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (nextStep === 0) window.scrollTo({ top: 0, behavior: "smooth" });
+    else flowRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function shareBooking() {
@@ -264,7 +266,7 @@ export function BookingFlow({
   }
 
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <section ref={flowRef} className={`grid min-w-0 scroll-mt-4 grid-cols-[minmax(0,1fr)] content-start gap-4 ${step > 0 ? "min-h-dvh" : ""}`}>
       <p aria-live="polite" className="sr-only">
         {visibleStep < visibleStepIndexes.length - 1
           ? `ขั้นตอนที่ ${visibleStep + 1} จาก ${visibleStepIndexes.length} · เหลืออีก ${visibleStepIndexes.length - visibleStep - 1} ขั้นตอน`

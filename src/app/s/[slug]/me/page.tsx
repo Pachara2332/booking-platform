@@ -76,36 +76,37 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   if (!shop) notFound();
   const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
   const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [], waitlist: [] };
-  let content = <p className="rounded-2xl bg-white p-4 text-base text-zinc-600 shadow-sm">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
+  let content = <p className="rounded-2xl border border-hairline bg-white p-4 text-base text-stone">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
   if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
   if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;
 
   return (
-    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
+    <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-6" style={{ "--brand": brandColor(shop) } as CSSProperties}>
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}</h1>
+        <h1 className="text-2xl font-bold">{shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}</h1>
         {shop.type === "food" ? (
-          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">สั่งเพิ่ม</Link>
+          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center rounded-full border border-zinc-300 bg-white px-4 text-base font-medium">สั่งเพิ่ม</Link>
         ) : shop.type === "event" ? (
-          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</Link>
+          <Link href={`/s/${slug}`} className="inline-flex min-h-11 items-center rounded-full border border-zinc-300 bg-white px-4 text-base font-medium">จองเพิ่ม</Link>
         ) : (
-          <a href={`/s/${slug}`} className="inline-flex min-h-11 items-center px-2 text-base font-semibold text-[var(--brand)] underline">จองเพิ่ม</a>
+          <a href={`/s/${slug}`} className="inline-flex min-h-11 items-center rounded-full border border-zinc-300 bg-white px-4 text-base font-medium">จองเพิ่ม</a>
         )}
       </header>
       {customer && <MessengerOptIn slug={slug} shopId={shop.id} customerId={customer.id} />}
+      {searchParams.deleted === "1" && <p role="status" className="rounded-2xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
+      {content}
+      {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
+      <h2 className="mt-4 text-lg font-bold">บัญชีและข้อมูลของฉัน</h2>
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
       {identity?.startsWith("guest:") && (
-        <section className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-base text-zinc-700">ใช้เครื่องนี้ร่วมกับคนอื่น? ล้างตัวตนบนเครื่องนี้ได้ ถ้ายืนยันเบอร์ไว้ จะเรียกประวัติคืนบนเครื่องอื่นได้ด้วย OTP</p>
+        <section className="grid gap-2 rounded-2xl border border-hairline bg-white p-4">
+          <p className="text-base text-stone">ใช้เครื่องนี้ร่วมกับคนอื่น? ล้างตัวตนบนเครื่องนี้ได้ ถ้ายืนยันเบอร์ไว้ จะเรียกประวัติคืนบนเครื่องอื่นได้ด้วย OTP</p>
           <div><ForgetDeviceButton slug={slug} label="ไม่ใช่ฉัน · ลืมข้อมูลบนเครื่องนี้" /></div>
         </section>
       )}
-      {searchParams.deleted === "1" && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
-      {content}
-      {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
-      <a href={`/s/${slug}/privacy`} className="inline-flex min-h-11 items-center text-base font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
+      <a href={`/s/${slug}/privacy`} className="inline-flex min-h-11 items-center text-sm text-stone underline">ประกาศความเป็นส่วนตัว</a>
     </main>
   );
 }
