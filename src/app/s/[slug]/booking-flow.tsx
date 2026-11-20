@@ -14,7 +14,7 @@ import { Icon } from "@/components/icons";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
-type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
+type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean; photo_url: string | null };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
@@ -103,6 +103,7 @@ export function BookingFlow({
   const slotFeedbackState = slotView?.status === "rate_limited" ? "rate_limited" : slotView?.status === "error" ? "error" : "loading";
   const slotFeedback = date ? getSlotFeedback(slotFeedbackState, date, timeZone) : { message: "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้", canRetry: false };
   const dateStripRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<HTMLElement>(null);
   const slotPeriods = PERIODS.map(([label, from], i) => ({
     label,
     slots: (slots ?? []).filter((at) => {
@@ -177,7 +178,8 @@ export function BookingFlow({
 
   function moveToStep(nextStep: number) {
     setStep(nextStep);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (nextStep === 0) window.scrollTo({ top: 0, behavior: "smooth" });
+    else flowRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function shareBooking() {
@@ -264,7 +266,7 @@ export function BookingFlow({
   }
 
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <section ref={flowRef} className={`grid min-w-0 scroll-mt-4 grid-cols-[minmax(0,1fr)] content-start gap-4 ${step > 0 ? "min-h-dvh" : ""}`}>
       <p aria-live="polite" className="sr-only">
         {visibleStep < visibleStepIndexes.length - 1
           ? `ขั้นตอนที่ ${visibleStep + 1} จาก ${visibleStepIndexes.length} · เหลืออีก ${visibleStepIndexes.length - visibleStep - 1} ขั้นตอน`
@@ -312,6 +314,7 @@ export function BookingFlow({
                     setStartsAt(null);
                   }}
                   aside={<span className="font-semibold">{formatBaht(s.price_satang)}</span>}
+                  media={s.photo_url && <Image unoptimized src={s.photo_url} alt="" width={64} height={64} className="size-16 shrink-0 rounded-xl object-cover" />}
                 >
                   <div className="font-semibold">{s.name}</div>
                   <div className="text-sm text-stone">{s.duration_min} นาที</div>
@@ -402,7 +405,7 @@ export function BookingFlow({
             )}
             {eligible.map((s) => (
               <StaffButton key={s.id} name={s.name} title={s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
-                {s.name.slice(0, 1)}
+                {s.name.replace(/^ช่าง\s*/, "").replace(/^[เแโใไ]/, "").slice(0, 1) || s.name.slice(0, 1)}
               </StaffButton>
             ))}
           </div>
@@ -414,8 +417,11 @@ export function BookingFlow({
         <div className="grid gap-5">
           <div className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">เลือกวัน{date && <span className="ml-2 text-sm font-normal text-stone">{MONTH_FORMAT.format(new Date(`${date}T00:00:00Z`))}</span>}</h2>
-              <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 text-base font-medium disabled:opacity-60">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">เลือกวัน</h2>
+                {date && <p className="text-sm text-stone">{MONTH_FORMAT.format(new Date(`${date}T00:00:00Z`))}</p>}
+              </div>
+              <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 text-base font-medium disabled:opacity-60">
                 <Icon name="clock" className="size-4" />{nextSlotState === "loading" ? "กำลังหา…" : "คิวว่างเร็วสุด"}
               </button>
             </div>

@@ -75,35 +75,35 @@ export function PhoneMembership({ slug, phone, verified }: { slug: string; phone
   return <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm" aria-labelledby="membership-title">
     <div className="grid gap-1">
       <h2 id="membership-title" className="text-xl font-bold">สมาชิกของร้านนี้</h2>
-      {verified ? <p className="text-lg text-emerald-800">ยืนยันเบอร์แล้ว · {maskedPhone(phone ?? "")}</p> : <p className="text-base text-zinc-700">สมัครฟรี ยืนยันเบอร์มือถือครั้งเดียว เพื่อดูประวัติจาก LINE และเบราว์เซอร์ได้ต่อเนื่อง</p>}
+      {verified ? <p className="text-lg text-emerald-800">ยืนยันเบอร์แล้ว · {maskedPhone(phone ?? "")}</p> : <p className="text-base text-stone">สมัครฟรี ยืนยันเบอร์มือถือครั้งเดียว เพื่อดูประวัติจาก LINE และเบราว์เซอร์ได้ต่อเนื่อง</p>}
     </div>
     {!verified && <>
-      <label htmlFor="membership-phone" className="grid gap-1.5 text-base font-semibold text-zinc-900">
+      <label htmlFor="membership-phone" className="grid gap-1.5 text-base font-semibold text-night">
         <span>เบอร์มือถือ</span>
         <input id="membership-phone" name="membership-phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="0[689][0-9]{8}" maxLength={10} aria-invalid={value.length > 0 && !validPhone} aria-describedby="membership-phone-hint" value={value} onChange={(event) => setValue(event.target.value.replace(/\D/g, "").slice(0, 10))} className={inputClass} disabled={sent || busy} />
-        <span id="membership-phone-hint" className="text-base font-normal text-zinc-600">กรอกตัวเลข 10 หลัก เช่น 0990094187 · {value.length}/10</span>
+        <span id="membership-phone-hint" className="text-base font-normal text-stone">กรอกตัวเลข 10 หลัก เช่น 0990094187 · {value.length}/10</span>
       </label>
-      {sent && <label htmlFor="membership-code" className="grid gap-1.5 text-base font-semibold text-zinc-900">
+      {sent && <label htmlFor="membership-code" className="grid gap-1.5 text-base font-semibold text-night">
         <span>รหัส OTP</span>
         <input id="membership-code" name="membership-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={10} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} className={inputClass} />
-        <span className="text-base font-normal text-zinc-600">กรอกรหัสที่ได้รับทาง SMS</span>
+        <span className="text-base font-normal text-stone">กรอกรหัสที่ได้รับทาง SMS</span>
       </label>}
-      <label className="flex min-h-12 items-start gap-3 text-base leading-6 text-zinc-700">
+      <label className="flex min-h-12 items-start gap-3 text-base leading-6 text-stone">
         <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 size-5 shrink-0 accent-brand" />
         <span>ฉันยินยอมให้รวมประวัติการจองและออเดอร์ในร้านนี้ที่ยืนยันด้วยเบอร์เดียวกัน เพื่อใช้งานต่อเนื่องผ่าน LINE และเบราว์เซอร์</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !validPhone || (sent && !code) || (!sent && samePhoneCooldown)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={busy || !validPhone || (sent && !code) || (!sent && samePhoneCooldown)} onClick={() => void submit(sent ? "verify" : "send")} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--brand)] px-5 text-base font-semibold text-white disabled:opacity-60">
           {busy ? "กำลังดำเนินการ…" : sent ? "ยืนยันและเชื่อมประวัติ" : samePhoneCooldown ? `ส่งรหัสใหม่ได้ใน ${resendSeconds} วินาที` : "ส่งรหัส OTP"}
         </button>
         {sent && <>
-          <button type="button" disabled={busy || resendSeconds > 0} onClick={() => void submit("send")} className="min-h-12 px-3 text-base font-semibold text-zinc-700 underline disabled:opacity-60">
+          <button type="button" disabled={busy || resendSeconds > 0} onClick={() => void submit("send")} className="min-h-12 px-3 text-base font-semibold text-stone underline disabled:opacity-60">
             {resendSeconds > 0 ? `ขอรหัสใหม่ได้ใน ${resendSeconds} วินาที` : "ขอรหัสใหม่"}
           </button>
-          <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setMessage(""); }} className="min-h-12 px-3 text-base font-semibold text-zinc-700 underline">เปลี่ยนเบอร์</button>
+          <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setMessage(""); }} className="min-h-12 px-3 text-base font-semibold text-stone underline">เปลี่ยนเบอร์</button>
         </>}
       </div>
     </>}
-    {message && <p role="status" className="rounded-xl bg-zinc-50 p-3 text-base text-zinc-700">{message}</p>}
+    {message && <p role="status" className="rounded-2xl border border-hairline bg-white p-4 text-base text-stone">{message}</p>}
   </section>;
 }

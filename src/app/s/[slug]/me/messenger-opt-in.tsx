@@ -10,11 +10,11 @@ export async function MessengerOptIn({ slug, shopId, customerId }: { slug: strin
   ]);
   if (!shop?.messenger_page_id) return null;
   return (
-    <section className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
-      <p className="text-base text-zinc-700">{count ? "เชื่อม Messenger แล้ว ร้านจะแจ้งสถานะการจองและออเดอร์ในแชทของเพจ" : "รับแจ้งเตือนการจองและออเดอร์ทาง Messenger ของร้าน"}</p>
-      <p className="text-sm text-zinc-600">Messenger ให้ร้านส่งแจ้งเตือนได้ภายใน 24 ชั่วโมงหลังคุณทักเพจล่าสุด แจ้งเตือนที่เกินช่วงนั้นจะถูกข้าม</p>
+    <section className="grid gap-2 rounded-2xl border border-hairline bg-white p-4">
+      <p className="text-base text-stone">{count ? "เชื่อม Messenger แล้ว ร้านจะแจ้งสถานะการจองและออเดอร์ในแชทของเพจ" : "รับแจ้งเตือนการจองและออเดอร์ทาง Messenger ของร้าน"}</p>
+      <p className="text-sm text-stone">Messenger ให้ร้านส่งแจ้งเตือนได้ภายใน 24 ชั่วโมงหลังคุณทักเพจล่าสุด แจ้งเตือนที่เกินช่วงนั้นจะถูกข้าม</p>
       <div>
-        <a href={`/api/messenger/link/${slug}`} rel="nofollow" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--brand)] px-4 text-base font-semibold text-white">
+        <a href={`/api/messenger/link/${slug}`} rel="nofollow" className="inline-flex min-h-11 items-center rounded-full bg-[var(--brand)] px-4 text-base font-semibold text-white">
           {count ? "เปิดแชทร้านอีกครั้ง" : "รับแจ้งเตือนทาง Messenger"}
         </a>
       </div>

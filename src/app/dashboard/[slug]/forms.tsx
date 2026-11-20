@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
-import { removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
+import { removeItemPhoto, removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadItemPhoto, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -383,6 +383,34 @@ export function MenuForm({
       </div>
       <Footer state={state} label={item ? "บันทึก" : "เพิ่มเมนู"} />
     </form>
+  );
+}
+
+export function ItemPhotoForm({ slug, kind, id, photoUrl }: { slug: string; kind: "service" | "menu"; id: string; photoUrl: string | null }) {
+  const [state, action] = useForm(uploadItemPhoto);
+  const [removeState, removeAction] = useForm(removeItemPhoto);
+  return (
+    <div className="flex flex-wrap items-start gap-4 rounded-xl border border-zinc-200 p-4">
+      {photoUrl ? <Image src={photoUrl} alt="รูปที่ลูกค้าเห็น" width={96} height={96} unoptimized className="size-24 shrink-0 rounded-xl object-cover" /> : <div className="grid size-24 shrink-0 place-items-center rounded-xl bg-zinc-100 text-center text-sm text-zinc-500">ยังไม่มีรูป</div>}
+      <div className="grid min-w-0 flex-1 gap-3">
+        <form action={action} className="grid gap-3">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="id" value={id} />
+          <Field label="รูปที่ลูกค้าเห็น · JPG, PNG หรือ WebP ไม่เกิน 1 MB" name="photo" error={state.errors?.photo}>
+            <input id={`photo-${id}`} name="photo" type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:font-medium" />
+          </Field>
+          <Footer state={state} label="อัปโหลดรูป" />
+        </form>
+        {photoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="id" value={id} />
+          <SubmitButton>เอารูปออก</SubmitButton>
+          <FormMessage state={removeState} />
+        </form>}
+      </div>
+    </div>
   );
 }
 

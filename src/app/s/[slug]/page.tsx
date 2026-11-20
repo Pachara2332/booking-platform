@@ -12,6 +12,7 @@ import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
 import { bookingWindow, leftLabel, when } from "./event-shared";
 
+const TYPE_ICON = { salon: "scissors", barber: "scissors", food: "utensils", event: "calendar" } as const;
 const monthShort = (iso: string, timeZone: string) => new Intl.DateTimeFormat("th-TH", { month: "short", timeZone }).format(new Date(iso));
 const dayOfMonth = (iso: string, timeZone: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone }).format(new Date(iso));
 
@@ -32,14 +33,18 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
 
   return (
     <main data-customer-ui className="mx-auto min-w-0 w-full max-w-md px-4" style={{ "--brand": brandColor(shop) } as CSSProperties}>
-      <div className="relative -mx-4 h-36 bg-[var(--brand)]">
-        {bannerUrl && <Image src={bannerUrl} alt={`ภาพปกร้าน ${shop.name}`} width={640} height={200} unoptimized className="size-full object-cover" />}
+      <div className="relative -mx-4 h-36 overflow-hidden bg-[var(--brand)]">
+        {bannerUrl ? <Image src={bannerUrl} alt={`ภาพปกร้าน ${shop.name}`} width={640} height={200} unoptimized className="size-full object-cover" /> : <>
+          <span aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.16)_1.5px,transparent_1.5px)] [background-size:18px_18px]" />
+          <span aria-hidden="true" className="absolute -right-6 -bottom-10 size-44 rounded-full bg-white/10" />
+          <Icon name={TYPE_ICON[shop.type]} className="absolute right-8 bottom-4 size-16 rotate-[-12deg] text-white/25" />
+        </>}
         <Link href={`/s/${slug}/me`} className="absolute top-3 right-3 inline-flex min-h-11 items-center rounded-full bg-black/35 px-4 text-base font-medium text-white backdrop-blur-sm">
           {shop.type === "food" ? "ออเดอร์ของฉัน" : shop.type === "event" ? "การจองของฉัน" : "นัดของฉัน"}
         </Link>
       </div>
       <header className="mb-2 grid gap-3 pb-4">
-        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={72} height={72} unoptimized className="-mt-9 size-18 rounded-2xl border-4 border-paper bg-white object-contain" /> : <span className="-mt-9 grid size-18 place-items-center rounded-2xl border-4 border-paper bg-white text-2xl font-bold text-[var(--brand)]">{shop.name.slice(0, 1)}</span>}
+        {logoUrl ? <Image src={logoUrl} alt={`โลโก้ร้าน ${shop.name}`} width={72} height={72} unoptimized className="relative -mt-9 size-18 rounded-2xl border-4 border-paper bg-white object-contain" /> : <span className="relative -mt-9 grid size-18 place-items-center rounded-2xl border-4 border-paper bg-white text-3xl font-bold text-[var(--brand)]">{Array.from(shop.name.replace(/^[เแโใไ]/, ""))[0] ?? ""}</span>}
         <div className="grid gap-0.5">
           <h1 className="line-clamp-2 break-words text-2xl font-bold">{shop.name}</h1>
           <p className="text-base text-stone">{shop.type === "food" ? "สั่งล่วงหน้า รับที่ร้าน" : shop.type === "event" ? "จองโต๊ะร่วมงาน" : "จองคิวออนไลน์"}{hoursDisplay ? ` · ${hoursDisplay.today}` : ""}</p>

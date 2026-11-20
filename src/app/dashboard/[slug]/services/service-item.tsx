@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import { deleteService } from "../actions";
-import { ServiceForm } from "../forms";
+import { ItemPhotoForm, ServiceForm } from "../forms";
 import Link from "next/link";
 
 type Service = {
@@ -19,6 +19,7 @@ type Service = {
   accepts_reference_photo: boolean;
   staffIds: string[];
   staffNames: string[];
+  photoUrl: string | null;
 };
 
 export function ServiceItem({ slug, allStaff, service }: { slug: string; allStaff: { id: string; name: string }[]; service: Service }) {
@@ -38,6 +39,7 @@ export function ServiceItem({ slug, allStaff, service }: { slug: string; allStaf
         </summary>
         <div className="grid gap-3 border-t border-zinc-100 p-3 sm:p-5">
           <ServiceForm slug={slug} allStaff={allStaff} service={service} />
+          <ItemPhotoForm slug={slug} kind="service" id={service.id} photoUrl={service.photoUrl} />
           <form action={action} onSubmit={(event) => {
             if (!window.confirm(`นำบริการ “${service.name}” ออกจากรายการจองหรือไม่? ถ้ามีนัดเก่า ระบบจะเก็บประวัติไว้และปิดรับจอง`)) event.preventDefault();
           }} className="flex flex-wrap items-center gap-3 rounded-xl border border-red-100 bg-red-50/50 p-3">
