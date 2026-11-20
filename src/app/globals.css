@@ -21,6 +21,10 @@
   --color-attention: #b3331c;
   --color-ok-soft: #e3f4ec;
   --color-ok-ink: #0f5c3f;
+  --color-paper: #fbfaf7;
+  --color-hairline: #ece8e1;
+  --color-stone: #756e63;
+  --color-night: #1d1b18;
   --radius-panel: 14px;
   --radius-ticket: 12px;
   --radius-control: 10px;
@@ -49,6 +53,11 @@ body {
 [data-customer-ui] .text-base {
   font-size: 1.0625rem;
   line-height: 1.5;
+}
+
+body:has([data-customer-ui]) {
+  background: var(--color-paper);
+  color: var(--color-night);
 }
 
 ::selection {
