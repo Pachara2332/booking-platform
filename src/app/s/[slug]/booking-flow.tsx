@@ -402,7 +402,7 @@ export function BookingFlow({
             )}
             {eligible.map((s) => (
               <StaffButton key={s.id} name={s.name} title={s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
-                {s.name.replace(/^ช่าง\s*/, "").slice(0, 1) || s.name.slice(0, 1)}
+                {s.name.replace(/^ช่าง\s*/, "").replace(/^[เแโใไ]/, "").slice(0, 1) || s.name.slice(0, 1)}
               </StaffButton>
             ))}
           </div>
