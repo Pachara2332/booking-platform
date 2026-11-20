@@ -19,7 +19,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="grid gap-1.5 text-base" htmlFor={name}>
+    <label className="grid min-w-0 gap-1.5 text-base" htmlFor={name}>
       <span className="font-medium text-zinc-800">{label}</span>
       {children}
       {hint && !error && <span className="text-base text-zinc-600">{hint}</span>}
@@ -34,7 +34,7 @@ export const inputClass =
 export function Select({ variant = "field", className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { variant?: "field" | "inline" }) {
   const look = variant === "inline"
     ? "min-h-11 w-full min-w-0 appearance-none bg-transparent pr-7 text-sm font-medium text-zinc-900 outline-none focus-visible:text-brand disabled:text-zinc-400"
-    : `${inputClass} appearance-none pr-10 disabled:cursor-not-allowed disabled:text-zinc-500`;
+    : `${inputClass} min-w-0 truncate appearance-none pr-10 disabled:cursor-not-allowed disabled:text-zinc-500`;
   return (
     <span className={`relative block min-w-0 ${className}`}>
       <select {...props} className={look}>

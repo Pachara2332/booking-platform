@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -115,22 +116,30 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
           />
         )}
         {events.length === 0 && <p className="text-base text-zinc-500">ยังไม่มีงาน</p>}
-        {events.map((e) => {
-          const s = summarizeEvent(e.event_zones, e.event_reservations, payments.get(e.id) ?? []);
-          return (
-            <Link key={e.id} href={`/dashboard/${slug}/events?event=${e.id}`} className={`grid gap-1 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-brand ${e.past || !e.active ? "opacity-60" : ""}`}>
-              <span className="text-base font-semibold">{e.title}{e.cancelled_at ? " · ยกเลิกแล้ว" : !e.active && " · ซ่อนอยู่"}{e.past && " · จบแล้ว"}</span>
-              <span className="text-base text-zinc-600">{formatDate(e.starts_at, tz)} · {formatTime(e.starts_at, tz)} น.{e.venue_name && ` · ${e.venue_name}`}</span>
-              <span className="text-base">จองแล้ว {capacityLine(e.event_zones, e.event_reservations)} · {s.peopleBooked} คน · {e.event_zones.length} โซน</span>
-              <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-600 tabular-nums">
-                <span>เข้างาน {s.peopleArrived} คน ({s.attendance}%)</span>
-                <span>ยกเลิก {s.count.cancelled}</span>
-                <span>รับเงิน {formatBaht(s.money.received)}</span>
-                {s.money.awaitingReviewCount > 0 && <span className="font-semibold text-amber-800">รอตรวจสลิป {s.money.awaitingReviewCount}</span>}
-              </span>
-            </Link>
-          );
-        })}
+        {events.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {events.map((e) => {
+            const s = summarizeEvent(e.event_zones, e.event_reservations, payments.get(e.id) ?? []);
+            const poster = e.poster_path ? supabase.storage.from("event-posters").getPublicUrl(e.poster_path).data.publicUrl : null;
+            const badge = e.cancelled_at ? "ยกเลิกแล้ว" : !e.active ? "ซ่อนอยู่" : e.past ? "จบแล้ว" : null;
+            return (
+              <Link key={e.id} href={`/dashboard/${slug}/events?event=${e.id}`} className={`group grid content-start overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm hover:border-brand ${e.past || !e.active ? "opacity-60" : ""}`}>
+                <span className="relative block aspect-[4/5] bg-zinc-100">
+                  {poster
+                    ? <Image src={poster} alt={`โปสเตอร์ ${e.title}`} width={400} height={500} unoptimized className="size-full object-cover" />
+                    : <span className="grid size-full place-items-center bg-brand/10 p-3 text-center text-base font-semibold text-brand">{e.title}</span>}
+                  {badge && <span className="absolute top-2 left-2 rounded-full bg-zinc-900/75 px-2.5 py-1 text-xs font-semibold text-white">{badge}</span>}
+                  {s.money.awaitingReviewCount > 0 && <span className="absolute top-2 right-2 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-semibold text-amber-950">รอตรวจสลิป {s.money.awaitingReviewCount}</span>}
+                </span>
+                <span className="grid gap-0.5 p-3">
+                  <span className="line-clamp-2 text-base font-semibold">{e.title}</span>
+                  <span className="text-sm text-zinc-600">{formatDate(e.starts_at, tz)} · {formatTime(e.starts_at, tz)} น.</span>
+                  <span className="text-sm tabular-nums">จองแล้ว {capacityLine(e.event_zones, e.event_reservations)} · {s.peopleBooked} คน</span>
+                  {e.past && <span className="text-sm text-zinc-600 tabular-nums">เข้างาน {s.peopleArrived} คน ({s.attendance}%)</span>}
+                </span>
+              </Link>
+            );
+          })}
+        </div>}
         {owner && (
           <section className="grid gap-2">
             <h2 className="mt-2 text-lg font-semibold">เพิ่มงาน</h2>
