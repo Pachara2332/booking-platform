@@ -35,7 +35,7 @@ export function Team({ slug, shopType, me, isAdmin, members }: { slug: string; s
         {result.secret && <SecretBox email={result.secret.email} password={result.secret.password} />}
         {members.map((m) => (
           <div key={m.user_id} className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2 text-sm">
-            <div className="min-w-0 flex-1">
+            <div className="w-0 min-w-0 flex-1">
               <div className="truncate font-medium">{loginName(m.email)}{m.user_id === me ? " (คุณ)" : ""}</div>
               <div className="text-xs text-zinc-500">
                 {ROLE[m.role]}
