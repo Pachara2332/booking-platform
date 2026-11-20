@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { SavedContact } from "@/lib/customer";
+import { Icon } from "@/components/icons";
 
 export function Choice({
   selected,
@@ -9,12 +10,14 @@ export function Choice({
   onClick,
   children,
   aside,
+  media,
 }: {
   selected: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
   aside?: ReactNode;
+  media?: ReactNode;
 }) {
   return (
     <button
@@ -22,12 +25,16 @@ export function Choice({
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}
-      className={`flex w-full items-center gap-3 rounded-2xl border-2 bg-white p-4 text-left shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
-        selected ? "border-[var(--brand)] bg-[color-mix(in_srgb,var(--brand)_6%,white)]" : "border-transparent"
+      className={`-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 border-b border-hairline px-4 py-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        selected ? "bg-[color-mix(in_srgb,var(--brand)_9%,transparent)]" : ""
       }`}
     >
+      {media}
       <div className="min-w-0 flex-1">{children}</div>
       {aside}
+      <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full ${selected ? "bg-[var(--brand)] text-white" : "border border-zinc-300"}`}>
+        {selected && <Icon name="check" className="size-4" />}
+      </span>
     </button>
   );
 }
@@ -39,8 +46,8 @@ export function Chip({ selected, disabled, onClick, children }: { selected: bool
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}
-      className={`rounded-xl border-2 px-3 py-2 text-base font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 disabled:line-through ${
-        selected ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"
+      className={`min-h-11 rounded-full border px-4 py-2 text-base font-medium disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-zinc-400 disabled:line-through ${
+        selected ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-300 bg-white"
       }`}
     >
       {children}
@@ -50,9 +57,12 @@ export function Chip({ selected, disabled, onClick, children }: { selected: bool
 
 export function BottomBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-6 flex min-w-0 items-center gap-3 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-      {children}
-    </div>
+    <>
+      <div aria-hidden="true" className="h-24" />
+      <div className="fixed inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md min-w-0 items-center gap-3 bg-night px-4 py-3 text-white pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -62,7 +72,7 @@ export function PrimaryButton({ children, disabled, onClick, type = "button" }: 
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-12 max-w-[65%] rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white disabled:bg-zinc-300"
+      className="min-h-12 max-w-[65%] shrink-0 rounded-full bg-white px-6 py-3 font-semibold text-night disabled:bg-white/20 disabled:text-white/60"
     >
       {children}
     </button>
@@ -91,7 +101,7 @@ export function ContactFields({
   forget?: ReactNode;
 }) {
   const [editName, setEditName] = useState(false);
-  const input = "w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-base";
+  const input = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 text-base focus:border-[var(--brand)] focus:outline-none";
   const summary = saved && values.useSaved;
   const nameField = (
     <label className="grid gap-1 text-base">
@@ -101,16 +111,16 @@ export function ContactFields({
     </label>
   );
   return (
-    <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+    <div className="grid gap-4 rounded-2xl border border-hairline bg-white p-4">
       {summary ? (
         <div className="grid gap-2">
           {editName ? nameField : <p className="text-base">จองในชื่อ <b>{values.name}</b></p>}
-          <p className="text-base text-zinc-700">เบอร์โทร {saved.phoneMasked}{saved.phoneVerified && " · ยืนยันแล้ว"}</p>
+          <p className="text-base text-stone">เบอร์โทร {saved.phoneMasked}{saved.phoneVerified && " · ยืนยันแล้ว"}</p>
           {editName && <p className="text-sm text-zinc-500">เบอร์ที่ยืนยันแล้วเปลี่ยนจากหน้านี้ไม่ได้</p>}
           {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
           <div className="flex flex-wrap gap-2">
             {!editName && (
-              <button type="button" className="min-h-11 rounded-xl border border-zinc-300 px-4 text-base font-medium" onClick={() => (saved.phoneVerified ? setEditName(true) : onChange({ ...values, useSaved: false, phone: "" }))}>
+              <button type="button" className="min-h-11 rounded-full border border-zinc-300 px-4 text-base font-medium" onClick={() => (saved.phoneVerified ? setEditName(true) : onChange({ ...values, useSaved: false, phone: "" }))}>
                 เปลี่ยน
               </button>
             )}
@@ -122,20 +132,19 @@ export function ContactFields({
           {nameField}
           <label className="grid gap-1 text-base">
             <span className="font-medium">เบอร์โทร</span>
-            <input className={input} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors?.phone} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
-            <span className="text-sm text-zinc-500">กรอกตัวเลข 10 หลัก</span>
+            <input className={input} placeholder="08x xxx xxxx" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} aria-invalid={!!errors?.phone} value={values.phone} onChange={(e) => onChange({ ...values, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
             {errors?.phone && <span className="text-base text-red-600">{errors.phone}</span>}
           </label>
         </>
       )}
-      <label className="flex items-start gap-2 text-base">
-        <input type="checkbox" name="rememberContact" className="mt-1 size-4" checked={values.remember} onChange={(e) => onChange({ ...values, remember: e.target.checked })} />
-        <span>จำชื่อและเบอร์ไว้บนเครื่องนี้ ครั้งหน้าไม่ต้องกรอกใหม่</span>
+      <label className="flex items-start gap-3 text-base">
+        <input type="checkbox" name="rememberContact" className="mt-1 size-4 accent-[var(--brand)]" checked={values.remember} onChange={(e) => onChange({ ...values, remember: e.target.checked })} />
+        <span>จำชื่อและเบอร์ไว้บนเครื่องนี้</span>
       </label>
-      <label className="flex items-start gap-2 text-base">
-        <input type="checkbox" className="mt-1 size-4" checked={values.consent} onChange={(e) => onChange({ ...values, consent: e.target.checked })} />
+      <label className="flex items-start gap-3 text-sm text-stone">
+        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={values.consent} onChange={(e) => onChange({ ...values, consent: e.target.checked })} />
         <span>
-          ยินยอมให้ร้านเก็บชื่อและเบอร์โทร เพื่อติดต่อเรื่องการจอง/ออเดอร์และเก็บประวัติตาม{" "}
+          ยินยอมให้ร้านเก็บชื่อและเบอร์โทรไว้ติดต่อและเก็บประวัติ ตาม{" "}
           <a href={`/s/${slug}/privacy`} target="_blank" rel="noreferrer" className="font-medium text-[var(--brand)] underline">ประกาศความเป็นส่วนตัว</a>
         </span>
       </label>

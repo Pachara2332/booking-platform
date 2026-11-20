@@ -123,18 +123,18 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
   }
 
   return (
-    <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+    <div className="grid gap-3 rounded-2xl border border-hairline bg-white p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">{b.services.name}</div>
-          <div className="text-base text-zinc-500">กับ{b.staff.name}</div>
+          <div className="text-base text-stone">กับ{b.staff.name}</div>
         </div>
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-sm font-semibold">{BOOKING_STATUS[b.status]}</span>
       </div>
       <div className="text-lg font-bold">
         {formatDate(b.starts_at, timeZone)} · {formatTime(b.starts_at, timeZone)}–{formatTime(b.ends_at, timeZone)}
       </div>
-      <div className="font-mono text-sm text-zinc-500">รหัส {b.code}</div>
+      <div className="font-mono text-sm text-stone">รหัส {b.code}</div>
       {message && <p className="text-base text-red-600">{message}</p>}
 
       {mode === "complete" && (
@@ -150,7 +150,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
       )}
 
       {b.status === "completed" && (
-        <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
+        <div className="grid gap-1 rounded-2xl border border-hairline bg-white p-4 text-base">
           <div className="flex justify-between"><span>ค่าบริการ</span><span>{formatBaht(b.price_satang)}</span></div>
           <div className="flex justify-between"><span>ชำระแล้ว</span><span>{formatBaht(b.paid_satang)}</span></div>
           <div className="flex justify-between font-bold"><span>คงเหลือ</span><span>{formatBaht(b.balance_satang)}</span></div>
@@ -171,7 +171,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
               onPaid={() => { setMode("view"); router.refresh(); }}
             />
           )}
-          <button type="button" className="min-h-11 text-base text-zinc-600 underline" onClick={() => setMode("view")}>กลับไปดูนัด</button>
+          <button type="button" className="min-h-11 text-base text-stone underline" onClick={() => setMode("view")}>กลับไปดูนัด</button>
         </div>
       )}
 
@@ -186,7 +186,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
           </div>
           {slots === null ? (
             <div className="grid gap-2" aria-live="polite">
-              <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-zinc-600">{slotFeedback.message}</p>
+              <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-stone">{slotFeedback.message}</p>
               {slotFeedback.canRetry && <button type="button" className="min-h-11 justify-self-start rounded-xl border border-zinc-300 px-4 font-semibold" onClick={() => setSlotAttempt((attempt) => attempt + 1)}>ลองโหลดอีกครั้ง</button>}
             </div>
           ) : slots.length ? (
@@ -198,7 +198,7 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
               ))}
             </div>
           ) : (
-            <p role="status" className="text-base text-zinc-500">{getSlotFeedback("empty", date, timeZone).message}</p>
+            <p role="status" className="text-base text-stone">{getSlotFeedback("empty", date, timeZone).message}</p>
           )}
         </div>
       )}
@@ -218,17 +218,17 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
       )}
 
       {mode === "view" && b.status === "pending_payment" && (
-        <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
+        <button type="button" className="rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
           ชำระมัดจำเพื่อยืนยัน
         </button>
       )}
       {mode === "view" && b.status === "arrived" && (
-        <button type="button" className="min-h-12 rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("complete")}>
+        <button type="button" className="min-h-12 rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("complete")}>
           ยืนยันว่าตัด/รับบริการเสร็จแล้ว
         </button>
       )}
       {mode === "view" && b.status === "completed" && b.balance_satang > 0 && (
-        <button type="button" className="min-h-12 rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
+        <button type="button" className="min-h-12 rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
           {b.balance_payment_id ? "ดู/ส่งสลิปยอดคงเหลือ" : "ชำระยอดคงเหลือ"}
         </button>
       )}
@@ -241,18 +241,18 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
           <button type="button" className="flex-1 rounded-xl border border-[var(--brand)] py-2 font-semibold text-[var(--brand)]" onClick={() => setMode("move")}>
             เลื่อนนัด
           </button>
-          <button type="button" className="flex-1 rounded-xl border border-red-300 py-2 font-semibold text-red-600" onClick={() => setMode("cancel")}>
+          <button type="button" className="flex-1 rounded-full border border-red-300 py-2 font-semibold text-red-600" onClick={() => setMode("cancel")}>
             ยกเลิก
           </button>
         </div>
       )}
       {mode === "move" && (
-        <button type="button" className="text-base text-zinc-500 underline" onClick={() => setMode("view")}>
+        <button type="button" className="text-base text-stone underline" onClick={() => setMode("view")}>
           ไม่เลื่อนแล้ว
         </button>
       )}
       {mode === "view" && !changeable && ["pending_payment", "confirmed"].includes(b.status) && (
-        <p className="text-sm text-zinc-500">ใกล้เวลานัดแล้ว หากต้องการเปลี่ยนแปลงกรุณาติดต่อร้าน</p>
+        <p className="text-sm text-stone">ใกล้เวลานัดแล้ว หากต้องการเปลี่ยนแปลงกรุณาติดต่อร้าน</p>
       )}
     </div>
   );
@@ -277,14 +277,14 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
       {orders.map((o) => {
         const idx = ORDER_STEPS.findIndex(([s]) => s === o.status);
         return (
-          <div key={o.id} className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+          <div key={o.id} className="grid gap-3 rounded-2xl border border-hairline bg-white p-4">
             <div className="text-center">
-              <div className="text-base text-zinc-500">หมายเลขคิว</div>
+              <div className="text-base text-stone">หมายเลขคิว</div>
               <div className="text-4xl font-bold text-[var(--brand)]">{o.queue_no}</div>
               <div className="font-semibold">รับ {formatTime(o.pickup_at, timeZone)} น.</div>
             </div>
             {o.status === "cancelled" ? (
-              <p className="text-center font-semibold text-zinc-500">ยกเลิกแล้ว</p>
+              <p className="text-center font-semibold text-stone">ยกเลิกแล้ว</p>
             ) : (
               <ol className="grid gap-2">
                 {ORDER_STEPS.map(([s, label], i) => (
@@ -301,7 +301,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
               (paying === o.id ? (
                 <PaymentPanel slug={slug} kind="order" refId={o.id} title={`ค่าอาหาร คิว ${o.queue_no}`} onPaid={() => { setPaying(null); router.refresh(); }} />
               ) : (
-                <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(o.id)}>
+                <button type="button" className="rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(o.id)}>
                   ชำระเงินเพื่อส่งออเดอร์เข้าครัว
                 </button>
               ))}
@@ -315,7 +315,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
                   <span>{formatBaht(i.unit_price_satang * i.qty)}</span>
                 </div>
               ))}
-              {o.notes.length > 0 && <div className="text-zinc-500">หมายเหตุ: {o.notes.join(", ")}</div>}
+              {o.notes.length > 0 && <div className="text-stone">หมายเหตุ: {o.notes.join(", ")}</div>}
               <div className="flex justify-between font-bold">
                 <span>รวม</span>
                 <span>{formatBaht(o.total_satang)}</span>
@@ -325,7 +325,7 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
               <button
                 type="button"
                 disabled={pending}
-                className="rounded-xl border border-red-300 py-2 font-semibold text-red-600"
+                className="rounded-full border border-red-300 py-2 font-semibold text-red-600"
                 onClick={() =>
                   start(async () => {
                     const r = await cancelOrder(slug, o.id);
@@ -357,10 +357,10 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
     <div className="grid gap-3">
       {message && <p className="text-base text-red-600">{message}</p>}
       {reservations.map((r) => (
-        <div key={r.id} className="grid gap-2 rounded-2xl bg-white p-4 text-base shadow-sm">
+        <div key={r.id} className="grid gap-2 rounded-2xl border border-hairline bg-white p-4 text-base">
           <div className="flex items-start justify-between gap-2">
             <span className="font-bold">{r.events.title}</span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-sm ${r.status === "cancelled" ? "bg-zinc-100 text-zinc-500" : "bg-[var(--brand)] text-white"}`}>{r.events.cancelled_at && r.status === "cancelled" ? "งานถูกยกเลิก" : RESERVATION_LABEL[r.status] ?? r.status}</span>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-sm ${r.status === "cancelled" ? "bg-zinc-100 text-stone" : "bg-[var(--brand)] text-white"}`}>{r.events.cancelled_at && r.status === "cancelled" ? "งานถูกยกเลิก" : RESERVATION_LABEL[r.status] ?? r.status}</span>
           </div>
           <p>{formatDate(r.events.starts_at, timeZone)} · เริ่ม {formatTime(r.events.starts_at, timeZone)} น.{r.events.doors_open_at && ` · ประตูเปิด ${formatTime(r.events.doors_open_at, timeZone)} น.`}</p>
           {r.events.venue_name && <p>สถานที่: {r.events.venue_name}</p>}
@@ -372,7 +372,7 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
             (paying === r.id ? (
               <PaymentPanel slug={slug} kind="event" refId={r.id} title={`${r.event_zones.kind === "ticket" ? "ค่าบัตร" : "มัดจำโต๊ะ"} ${r.events.title}`} onPaid={() => { setPaying(null); router.refresh(); }} />
             ) : (
-              <button type="button" className="rounded-xl bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(r.id)}>
+              <button type="button" className="rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setPaying(r.id)}>
                 {r.event_zones.kind === "ticket" ? "ชำระค่าบัตรเพื่อยืนยันที่นั่ง" : "ชำระมัดจำเพื่อยืนยันโต๊ะ"}
               </button>
             ))}
@@ -380,7 +380,7 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
             <button
               type="button"
               disabled={pending}
-              className="rounded-xl border border-red-300 py-2 font-semibold text-red-600"
+              className="rounded-full border border-red-300 py-2 font-semibold text-red-600"
               onClick={() =>
                 start(async () => {
                   const result = await cancelReservation(slug, r.id);

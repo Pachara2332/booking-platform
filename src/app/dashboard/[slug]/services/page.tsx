@@ -12,7 +12,7 @@ export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/s
   if (!isAppointmentShop(shop.type)) notFound();
   if (!canManageShop(role)) return <OwnerOnly />;
   const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }, { data: ownerProfile }] = await Promise.all([
-    supabase.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang, active").eq("shop_id", shop.id).order("sort").order("name"),
+    supabase.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang, active, photo_path").eq("shop_id", shop.id).order("sort").order("name"),
     supabase.from("staff").select("id, name").eq("shop_id", shop.id).eq("active", true).order("sort"),
     supabase.from("staff_services").select("staff_id, service_id").eq("shop_id", shop.id),
     supabase.from("services").select("id, accepts_reference_photo").eq("shop_id", shop.id),
@@ -50,7 +50,7 @@ export default async function ServicesPage(props: PageProps<"/dashboard/[slug]/s
       {(services ?? []).map((s) => {
         const staffIds = (links ?? []).filter((link) => link.service_id === s.id).map((link) => link.staff_id);
         const staffNames = (staff ?? []).filter((member) => staffIds.includes(member.id)).map((member) => member.name);
-        return <ServiceItem key={s.id} slug={slug} allStaff={staff ?? []} service={{ ...s, accepts_reference_photo: referenceFlagsByService.get(s.id) ?? false, staffIds, staffNames }} />;
+        return <ServiceItem key={s.id} slug={slug} allStaff={staff ?? []} service={{ ...s, photoUrl: s.photo_path ? supabase.storage.from("item-photos").getPublicUrl(s.photo_path).data.publicUrl : null, accepts_reference_photo: referenceFlagsByService.get(s.id) ?? false, staffIds, staffNames }} />;
       })}
       {!services?.length && <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-5 text-base text-zinc-600">ยังไม่มีบริการ เพิ่มรายการแรกได้จากปุ่มด้านบน</p>}
     </section>

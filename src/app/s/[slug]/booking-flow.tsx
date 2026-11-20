@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Image from "next/image";
 import { BottomBar, Chip, Choice, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
 import type { SavedContact } from "@/lib/customer";
@@ -10,15 +10,17 @@ import { formatDate, formatTime } from "@/lib/format";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { groupServicesByCategory } from "@/lib/service-categories";
 import { ForgetDeviceButton } from "./forget-device";
+import { Icon } from "@/components/icons";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
 
-type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean };
+type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean; photo_url: string | null };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
 
 const STEPS = ["บริการ", "ช่าง", "วันเวลา", "ยืนยัน"];
 const WEEKDAYS = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const MONTH_FORMAT = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" });
+const PERIODS = [["เช้า", 0], ["บ่าย", 12], ["เย็น", 17]] as const;
 
 async function compressReferencePhoto(file: File) {
   if (!file.type.startsWith("image/") || file.size > 20_971_520) throw new Error("เลือกรูปภาพขนาดไม่เกิน 20 MB");
@@ -100,15 +102,19 @@ export function BookingFlow({
   const slots = slotView?.status === "ready" ? slotView.slots : null;
   const slotFeedbackState = slotView?.status === "rate_limited" ? "rate_limited" : slotView?.status === "error" ? "error" : "loading";
   const slotFeedback = date ? getSlotFeedback(slotFeedbackState, date, timeZone) : { message: "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้", canRetry: false };
-  const dateGroups = Array.from(new Set(dates.map((d) => d.date.slice(0, 7))).values()).map((month) => {
-    const monthDates = dates.filter((d) => d.date.startsWith(month));
-    return {
-      month,
-      label: MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)),
-      offset: new Date(`${monthDates[0].date}T00:00:00Z`).getUTCDay(),
-      dates: monthDates,
-    };
-  });
+  const dateStripRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<HTMLElement>(null);
+  const slotPeriods = PERIODS.map(([label, from], i) => ({
+    label,
+    slots: (slots ?? []).filter((at) => {
+      const hour = Number(formatTime(at, timeZone).slice(0, 2));
+      return hour >= from && hour < (PERIODS[i + 1]?.[1] ?? 24);
+    }),
+  })).filter((period) => period.slots.length);
+
+  useEffect(() => {
+    dateStripRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [date, step]);
 
   useEffect(() => {
     if (step !== 2 || !serviceId || !staffId || !date) return;
@@ -172,7 +178,8 @@ export function BookingFlow({
 
   function moveToStep(nextStep: number) {
     setStep(nextStep);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (nextStep === 0) window.scrollTo({ top: 0, behavior: "smooth" });
+    else flowRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function shareBooking() {
@@ -220,8 +227,8 @@ export function BookingFlow({
   if (booked?.status === "pending_payment" && service) {
     return (
       <section className="grid gap-3">
-        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
-        {bookedStylist && <p className="text-base text-zinc-600">ผู้ให้บริการ: {bookedStylist.name}</p>}
+        <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
+        {bookedStylist && <p className="text-base text-stone">ช่าง {bookedStylist.name}</p>}
         <PaymentPanel
           slug={slug}
           kind="booking"
@@ -235,38 +242,40 @@ export function BookingFlow({
 
   if (booked && service && startsAt) {
     return (
-      <section className="grid gap-4 py-4 text-center">
-        <div className="mx-auto grid size-16 place-items-center rounded-full bg-green-600 text-3xl text-white">✓</div>
-        <h2 className="text-xl font-bold">จองสำเร็จ</h2>
-        <p className="text-zinc-600">
-          {service.name} กับ{bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}
-          <br />
-          {formatDate(startsAt, timeZone)} เวลา {formatTime(startsAt, timeZone)} น.
-        </p>
-        <p className="mx-auto rounded-lg bg-white px-3 py-1 font-mono text-base shadow-sm">รหัสการจอง {booked.code}</p>
-        {deposit > 0 && <p className="text-base text-green-700">ได้รับมัดจำ {formatBaht(deposit)} แล้ว</p>}
-        <button type="button" onClick={shareBooking} className="min-h-12 rounded-xl border border-[var(--brand)] px-5 py-3 font-semibold text-[var(--brand)]">
-          แชร์หรือคัดลอกรายละเอียดนัด
-        </button>
-        <p aria-live="polite" className="text-sm text-zinc-600">{shareMessage}</p>
-        <Link href={`/s/${slug}/me`} className="rounded-xl bg-[var(--brand)] px-5 py-3 font-semibold text-white">
+      <section className="grid gap-5 py-8 text-center">
+        <div className="mx-auto grid size-16 place-items-center rounded-full bg-[var(--brand)] text-white"><Icon name="check" className="size-8" /></div>
+        <div className="grid gap-1">
+          <h2 className="text-2xl font-bold">จองแล้ว</h2>
+          <p className="text-stone">{formatDate(startsAt, timeZone)} · {formatTime(startsAt, timeZone)} น.</p>
+        </div>
+        <dl className="grid gap-2 rounded-2xl border border-hairline bg-white p-4 text-left">
+          <div className="flex justify-between gap-3"><dt className="text-stone">บริการ</dt><dd className="text-right font-semibold">{service.name}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-stone">ช่าง</dt><dd className="text-right">{bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-stone">รหัสการจอง</dt><dd className="font-mono font-semibold">{booked.code}</dd></div>
+          {deposit > 0 && <div className="flex justify-between gap-3"><dt className="text-stone">มัดจำ</dt><dd className="text-right text-green-700">ได้รับ {formatBaht(deposit)} แล้ว</dd></div>}
+        </dl>
+        <Link href={`/s/${slug}/me`} className="flex min-h-12 items-center justify-center rounded-full bg-night px-5 font-semibold text-white">
           ดูนัดของฉัน / เลื่อน / ยกเลิก
         </Link>
+        <button type="button" onClick={shareBooking} className="min-h-12 rounded-full border border-zinc-300 bg-white px-5 font-semibold">
+          แชร์รายละเอียดนัด
+        </button>
+        <p aria-live="polite" className="text-sm text-stone">{shareMessage}</p>
       </section>
     );
   }
 
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <p aria-live="polite" className="text-base font-medium text-zinc-700">
+    <section ref={flowRef} className={`grid min-w-0 scroll-mt-4 grid-cols-[minmax(0,1fr)] content-start gap-4 ${step > 0 ? "min-h-dvh" : ""}`}>
+      <p aria-live="polite" className="sr-only">
         {visibleStep < visibleStepIndexes.length - 1
           ? `ขั้นตอนที่ ${visibleStep + 1} จาก ${visibleStepIndexes.length} · เหลืออีก ${visibleStepIndexes.length - visibleStep - 1} ขั้นตอน`
           : "ขั้นตอนสุดท้าย · ตรวจสอบข้อมูลก่อนยืนยัน"}
       </p>
-      <ol className="flex min-w-0 gap-2 text-sm font-medium text-zinc-500">
+      <ol className="flex min-w-0 gap-2 text-sm font-medium text-stone">
         {visibleStepIndexes.map((stepIndex, i) => (
-          <li key={STEPS[stepIndex]} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === visibleStep ? "text-zinc-900" : ""}`}>
-            <span className={`h-1 rounded-full ${i <= visibleStep ? "bg-[var(--brand)]" : "bg-zinc-200"}`} />
+          <li key={STEPS[stepIndex]} className={`flex min-w-0 flex-1 flex-col gap-1 ${i === visibleStep ? "text-night" : ""}`}>
+            <span className={`h-1 rounded-full ${i <= visibleStep ? "bg-[var(--brand)]" : "bg-hairline"}`} />
             <button
               type="button"
               disabled={i >= visibleStep}
@@ -280,13 +289,13 @@ export function BookingFlow({
         ))}
       </ol>
 
-      {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
+      {message && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{message}</p>}
 
       {step === 0 && (
-        <div className="grid gap-3">
+        <div className="grid gap-5">
           {serviceGroups.map((group) => (
-            <section key={group.category} className="grid gap-2" aria-label={group.category}>
-              <h2 className="text-lg font-semibold">{group.category}</h2>
+            <section key={group.category} className="grid" aria-label={group.category}>
+              <h2 className="border-b border-hairline pb-2 text-lg font-bold">{group.category}</h2>
               {group.services.map((s) => (
                 <Choice
                   key={s.id}
@@ -304,20 +313,19 @@ export function BookingFlow({
                     else setStaffId(null);
                     setStartsAt(null);
                   }}
-                  aside={<span className="font-bold">{formatBaht(s.price_satang)}</span>}
+                  aside={<span className="font-semibold">{formatBaht(s.price_satang)}</span>}
+                  media={s.photo_url && <Image unoptimized src={s.photo_url} alt="" width={64} height={64} className="size-16 shrink-0 rounded-xl object-cover" />}
                 >
                   <div className="font-semibold">{s.name}</div>
-                  <div className="text-base text-zinc-500">
-                    {s.description ? `${s.description} · ` : ""}
-                    {s.duration_min} นาที
-                  </div>
+                  <div className="text-sm text-stone">{s.duration_min} นาที</div>
+                  {s.description && <div className="line-clamp-2 text-sm text-stone">{s.description}</div>}
                 </Choice>
               ))}
             </section>
           ))}
-          {!services.length && <p className="text-zinc-500">ร้านยังไม่เปิดรับจองออนไลน์</p>}
+          {!services.length && <p className="text-stone">ร้านยังไม่เปิดรับจองออนไลน์</p>}
           {service && (
-            <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <section className="grid gap-3 rounded-2xl border border-hairline bg-white p-4">
               <label htmlFor="customer-request" className="grid gap-1 text-base font-semibold">
                 {service.accepts_reference_photo ? "บอกช่างว่าต้องการทรงไหน" : "รายละเอียดเพิ่มเติมถึงช่าง"}
                 <textarea
@@ -327,10 +335,10 @@ export function BookingFlow({
                   maxLength={500}
                   rows={3}
                   placeholder={service.accepts_reference_photo ? "เช่น รองทรงต่ำ ด้านข้างเปิดเบอร์ 1 ด้านบนขอเก็บความยาว" : "รายละเอียดที่อยากให้ช่างทราบ (ไม่บังคับ)"}
-                  className="min-h-24 rounded-xl border border-zinc-300 px-3 py-3 text-base font-normal"
+                  className="min-h-24 rounded-xl border border-zinc-300 px-3 py-3 text-base font-normal focus:border-[var(--brand)] focus:outline-none"
                 />
               </label>
-              <p className="text-base text-zinc-500">{customerRequest.length}/500 ตัวอักษร</p>
+              {customerRequest.length > 400 && <p className="text-sm text-stone">{customerRequest.length}/500 ตัวอักษร</p>}
               {service.accepts_reference_photo && (
                 <div className="grid gap-2">
                   <label htmlFor="reference-photo" className="text-base font-semibold">แนบรูปทรงผมที่ชอบ (ไม่บังคับ)</label>
@@ -378,7 +386,7 @@ export function BookingFlow({
                       </div>
                     </div>
                   )}
-                  <p className="text-base text-zinc-500">รูปนี้จะเห็นเฉพาะร้าน และลบอัตโนมัติเมื่อยกเลิกนัดหรือ 30 วันหลังวันนัด</p>
+                  <p className="text-sm text-stone">รูปนี้จะเห็นเฉพาะร้าน และลบอัตโนมัติเมื่อยกเลิกนัดหรือ 30 วันหลังวันนัด</p>
                 </div>
               )}
             </section>
@@ -388,96 +396,107 @@ export function BookingFlow({
 
       {step === 1 && (
         <div className="grid gap-3">
-          {!!eligible.length && (
-            <Choice selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); setNextSlotState("idle"); }}>
-              <div className="font-semibold">ช่างคนไหนก็ได้</div>
-              <div className="text-base text-zinc-500">ระบบเลือกช่างที่รับบริการและยังว่างให้</div>
-            </Choice>
-          )}
-          {eligible.map((s) => (
-            <Choice key={s.id} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
-              <div className="font-semibold">{s.name}</div>
-              {s.title && <div className="text-base text-zinc-500">{s.title}</div>}
-            </Choice>
-          ))}
-          {!eligible.length && <p className="text-zinc-500">ยังไม่มีช่างที่รับบริการนี้</p>}
+          <h2 className="text-lg font-bold">เลือกช่าง</h2>
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {!!eligible.length && (
+              <StaffButton name="ใครก็ได้" title="ช่างที่ว่าง" selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); setNextSlotState("idle"); }}>
+                <Icon name="users" className="size-7" />
+              </StaffButton>
+            )}
+            {eligible.map((s) => (
+              <StaffButton key={s.id} name={s.name} title={s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
+                {s.name.replace(/^ช่าง\s*/, "").replace(/^[เแโใไ]/, "").slice(0, 1) || s.name.slice(0, 1)}
+              </StaffButton>
+            ))}
+          </div>
+          {!eligible.length && <p className="text-stone">ยังไม่มีช่างที่รับบริการนี้</p>}
         </div>
       )}
 
       {step === 2 && (
-        <div className="grid gap-4">
-          <div className="grid gap-2 rounded-2xl border border-[var(--brand)]/20 bg-white p-3">
-            <p className="text-base font-medium">ไม่อยากไล่เลือกวัน? ค้นหารอบว่างที่ใกล้ที่สุดตั้งแต่วันที่เลือก</p>
-            <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-semibold text-white disabled:opacity-60">
-              {nextSlotState === "loading" ? "กำลังค้นหารอบว่าง…" : "หารอบว่างถัดไป"}
-            </button>
-            {nextSlotState === "unavailable" && <p role="status" className="text-base text-zinc-600">ไม่พบรอบว่างตั้งแต่วันที่เลือก ลองเลือกวันเริ่มต้นอื่นหรือติดต่อร้าน</p>}
-            {nextSlotState === "rate_limited" && <p role="alert" className="text-base text-amber-800">ค้นหาถี่เกินไป กรุณารอสักครู่แล้วลองอีกครั้ง</p>}
-            {nextSlotState === "error" && <p role="alert" className="text-base text-red-700">ค้นหารอบว่างไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</p>}
-          </div>
-          <div className="grid gap-4">
-            {dateGroups.map((group) => (
-              <section key={group.month} className="grid gap-2">
-                <h3 className="font-semibold">{group.label}</h3>
-                <div className="grid grid-cols-7 gap-1" aria-label={group.label}>
-                  {WEEKDAYS.map((weekday) => <span key={weekday} className="py-1 text-center text-sm text-zinc-500">{weekday}</span>)}
-                  {Array.from({ length: group.offset }, (_, i) => <span key={`blank-${i}`} aria-hidden="true" />)}
-                  {group.dates.map((d) => (
-                    <button
-                      key={d.date}
-                      type="button"
-                      aria-label={`${formatDate(d.date, timeZone)}${d.open ? " เปิดให้บริการ" : " ร้านปิด"}`}
-                      aria-pressed={d.date === date}
-                      disabled={!d.open || nextSlotState === "loading"}
-                      onClick={() => { setDate(d.date); setStartsAt(null); setNextSlotState("idle"); }}
-                      className={`rounded-xl border-2 px-1.5 py-2 text-base font-semibold disabled:cursor-not-allowed disabled:border-transparent disabled:bg-zinc-100 disabled:text-zinc-400 ${d.date === date ? "border-[var(--brand)] bg-[var(--brand)] text-white" : "border-zinc-200 bg-white"}`}
-                    >
-                      {Number(d.date.slice(-2))}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-          {slots === null ? (
-            <div className="grid gap-2" aria-live="polite">
-              <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-zinc-600">{slotFeedback.message}</p>
-              {slotFeedback.canRetry && <button type="button" className="min-h-11 justify-self-start rounded-xl border border-zinc-300 px-4 font-semibold" onClick={() => setSlotAttempt((attempt) => attempt + 1)}>ลองโหลดอีกครั้ง</button>}
+        <div className="grid gap-5">
+          <div className="grid gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">เลือกวัน</h2>
+                {date && <p className="text-sm text-stone">{MONTH_FORMAT.format(new Date(`${date}T00:00:00Z`))}</p>}
+              </div>
+              <button type="button" disabled={nextSlotState === "loading"} onClick={findNextAvailableSlot} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-300 bg-white px-4 text-base font-medium disabled:opacity-60">
+                <Icon name="clock" className="size-4" />{nextSlotState === "loading" ? "กำลังหา…" : "คิวว่างเร็วสุด"}
+              </button>
             </div>
-          ) : slots.length ? (
-            <div className="grid grid-cols-4 gap-2">
-              {slots.map((s) => (
-                <Chip key={s} selected={s === startsAt} onClick={() => setStartsAt(s)}>
-                  {formatTime(s, timeZone)}
-                </Chip>
-              ))}
+            {nextSlotState === "unavailable" && <p role="status" className="text-base text-stone">ไม่พบคิวว่างตั้งแต่วันที่เลือก ลองเลือกวันอื่นหรือโทรหาร้าน</p>}
+            {nextSlotState === "rate_limited" && <p role="alert" className="text-base text-amber-800">ค้นหาถี่เกินไป รอสักครู่แล้วลองใหม่</p>}
+            {nextSlotState === "error" && <p role="alert" className="text-base text-red-700">ค้นหาไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p>}
+            <div ref={dateStripRef} className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+              {dates.map((d) => {
+                const day = new Date(`${d.date}T00:00:00Z`);
+                const selected = d.date === date;
+                return (
+                  <button
+                    key={d.date}
+                    type="button"
+                    aria-label={`${formatDate(d.date, timeZone)}${d.open ? " เปิดให้บริการ" : " ร้านปิด"}`}
+                    aria-pressed={selected}
+                    disabled={!d.open || nextSlotState === "loading"}
+                    onClick={() => { setDate(d.date); setStartsAt(null); setNextSlotState("idle"); }}
+                    className={`grid min-w-14 shrink-0 snap-start justify-items-center rounded-2xl border py-2 disabled:cursor-not-allowed disabled:border-transparent disabled:text-zinc-400 ${selected ? "border-night bg-night text-white" : "border-hairline bg-white"}`}
+                  >
+                    <span className={`text-xs ${selected ? "text-white/70" : "text-stone"}`}>{WEEKDAYS[day.getUTCDay()]}</span>
+                    <span className="text-lg leading-6 font-semibold">{d.open ? day.getUTCDate() : "ปิด"}</span>
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            <p role="status" className="text-base text-zinc-500">{date ? getSlotFeedback("empty", date, timeZone).message : "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้"}</p>
-          )}
+          </div>
+          <div className="grid gap-3">
+            <h2 className="text-lg font-bold">เวลาว่าง</h2>
+            {slots === null ? (
+              <div className="grid gap-2" aria-live="polite">
+                <p role={slotFeedbackState === "error" ? "alert" : "status"} className="text-base text-stone">{slotFeedback.message}</p>
+                {slotFeedback.canRetry && <button type="button" className="min-h-11 justify-self-start rounded-full border border-zinc-300 bg-white px-4 font-semibold" onClick={() => setSlotAttempt((attempt) => attempt + 1)}>ลองโหลดอีกครั้ง</button>}
+              </div>
+            ) : slots.length ? (
+              slotPeriods.map((period) => (
+                <section key={period.label} className="grid gap-2" aria-label={period.label}>
+                  <h3 className="text-sm text-stone">{period.label}</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {period.slots.map((s) => (
+                      <Chip key={s} selected={s === startsAt} onClick={() => setStartsAt(s)}>
+                        {formatTime(s, timeZone)}
+                      </Chip>
+                    ))}
+                  </div>
+                </section>
+              ))
+            ) : (
+              <p role="status" className="text-base text-stone">{date ? getSlotFeedback("empty", date, timeZone).message : "ร้านยังไม่มีวันที่เปิดรับจองในช่วงนี้"}</p>
+            )}
+          </div>
         </div>
       )}
 
       {step === 3 && service && staffId && startsAt && (
         <div className="grid gap-3">
-          <div className="grid min-w-0 gap-1 rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
-            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
-            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-zinc-500">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
-            <div className="flex justify-between"><span className="text-zinc-500">ราคาบริการ</span><b>{formatBaht(service.price_satang)}</b></div>
+          <h2 className="text-lg font-bold">ตรวจสอบและยืนยัน</h2>
+          <div className="grid min-w-0 gap-2 rounded-2xl border border-hairline bg-white p-4">
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
+            <div className="flex justify-between"><span className="text-stone">ราคาบริการ</span><b>{formatBaht(service.price_satang)}</b></div>
             {deposit > 0 && (
-              <div className="flex justify-between"><span className="text-zinc-500">มัดจำชำระออนไลน์</span><b>{formatBaht(deposit)}</b></div>
+              <div className="flex justify-between"><span className="text-stone">มัดจำชำระออนไลน์</span><b>{formatBaht(deposit)}</b></div>
             )}
-            <div className="mt-2 flex justify-between border-t border-dashed border-zinc-200 pt-2"><span>{deposit > 0 ? "ยอดคงเหลือหลังมัดจำ" : "ชำระหลังรับบริการ"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
+            <div className="mt-2 flex justify-between border-t border-dashed border-hairline pt-3"><span>{deposit > 0 ? "ยอดคงเหลือหลังมัดจำ" : "ชำระหลังรับบริการ"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
           {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
-            <div className="grid gap-1 rounded-xl bg-zinc-50 p-3 text-base">
+            <div className="grid gap-1 rounded-2xl border border-hairline bg-white p-4 text-base">
               {customerRequest && <p><b>คำขอถึงช่าง:</b> {customerRequest}</p>}
               {referencePhoto && <p>แนบรูปทรงผมแล้ว</p>}
             </div>
           )}
           <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-stone">
             เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
           </p>
         </div>
@@ -485,19 +504,17 @@ export function BookingFlow({
 
       <BottomBar>
         {step > 0 && (
-          <button type="button" disabled={nextSlotState === "loading"} className="rounded-xl border border-zinc-300 px-4 py-3 font-medium disabled:opacity-60" onClick={() => moveToStep(visibleStepIndexes[visibleStep - 1] ?? 0)}>
-            ย้อนกลับ
+          <button type="button" aria-label="ย้อนกลับ" disabled={nextSlotState === "loading"} className="grid size-11 shrink-0 place-items-center rounded-full border border-white/25 disabled:opacity-60" onClick={() => moveToStep(visibleStepIndexes[visibleStep - 1] ?? 0)}>
+            <Icon name="arrowLeft" className="size-5" />
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base text-zinc-600">
+          <p className="truncate text-sm text-white/70">
             {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
           </p>
           {service && (
-            <p className="text-[11px] leading-4 font-medium text-zinc-800">
-              {deposit > 0
-                ? `รวม ${formatBaht(service.price_satang)} · มัดจำ ${formatBaht(deposit)} · เหลือ ${formatBaht(service.price_satang - deposit)}`
-                : `ชำระหลังรับบริการ ${formatBaht(service.price_satang)}`}
+            <p className="truncate text-base font-semibold">
+              {deposit > 0 ? `${formatBaht(service.price_satang)} · มัดจำ ${formatBaht(deposit)}` : formatBaht(service.price_satang)}
             </p>
           )}
         </div>
@@ -515,5 +532,15 @@ export function BookingFlow({
         )}
       </BottomBar>
     </section>
+  );
+}
+
+function StaffButton({ name, title, selected, onClick, children }: { name: string; title: string | null; selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onClick} className="grid min-w-0 justify-items-center gap-1.5 rounded-2xl py-2 text-center">
+      <span className={`grid size-16 place-items-center rounded-full text-xl font-semibold ${selected ? "bg-[var(--brand)] text-white ring-2 ring-[var(--brand)] ring-offset-2 ring-offset-paper" : "bg-[color-mix(in_srgb,var(--brand)_12%,white)] text-[var(--brand)]"}`}>{children}</span>
+      <span className="w-full truncate text-base font-medium">{name}</span>
+      {title && <span className="-mt-1 w-full truncate text-xs text-stone">{title}</span>}
+    </button>
   );
 }

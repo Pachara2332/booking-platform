@@ -71,17 +71,21 @@ export async function bookableDates(shop: PublicShop) {
   }));
 }
 
+function itemPhotoUrl(path: string | null) {
+  return path ? supabaseAdmin().storage.from("item-photos").getPublicUrl(path).data.publicUrl : null;
+}
+
 export async function getBookingCatalog(shopId: string) {
   const db = supabaseAdmin();
   const [{ data: services }, { data: staff }, { data: links }, { data: referenceFlags }] = await Promise.all([
-    db.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang").eq("shop_id", shopId).eq("active", true).order("sort").order("name"),
+    db.from("services").select("id, name, category, description, duration_min, price_satang, deposit_satang, photo_path").eq("shop_id", shopId).eq("active", true).order("sort").order("name"),
     db.from("staff").select("id, name, title").eq("shop_id", shopId).eq("active", true).order("sort").order("name"),
     db.from("staff_services").select("staff_id, service_id").eq("shop_id", shopId),
     db.from("services").select("id, accepts_reference_photo").eq("shop_id", shopId).eq("active", true),
   ]);
   const referenceFlagsByService = new Map(((referenceFlags ?? []) as { id: string; accepts_reference_photo: boolean }[]).map((service) => [service.id, service.accepts_reference_photo]));
   return {
-    services: (services ?? []).map((service) => ({ ...service, accepts_reference_photo: referenceFlagsByService.get(service.id) ?? false })),
+    services: (services ?? []).map(({ photo_path, ...service }) => ({ ...service, photo_url: itemPhotoUrl(photo_path), accepts_reference_photo: referenceFlagsByService.get(service.id) ?? false })),
     staff: (staff ?? []).map((s) => ({
       ...s,
       serviceIds: (links ?? []).filter((l) => l.staff_id === s.id).map((l) => l.service_id as string),
@@ -135,7 +139,7 @@ export async function slotsFor(shop: PublicShop, serviceId: string, staffId: str
 export async function getFoodCatalog(shop: PublicShop) {
   const db = supabaseAdmin();
   const [{ data: menu }, { data: cfg }, { hours, closed }] = await Promise.all([
-    db.from("menu_items").select("id, name, description, price_satang, sold_out").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
+    db.from("menu_items").select("id, name, description, price_satang, sold_out, photo_path").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
     db.from("pickup_settings").select("interval_min, capacity, lead_min").eq("shop_id", shop.id).maybeSingle<{ interval_min: number; capacity: number; lead_min: number }>(),
     getHours(shop.id, addDays(localDate(new Date(), shop.timezone), -1)),
   ]);
@@ -172,7 +176,7 @@ export async function getFoodCatalog(shop: PublicShop) {
     const used = (taken ?? []).filter((o) => new Date(o.pickup_at).getTime() === d.getTime()).length;
     return { at: d.toISOString(), left: Math.max(cfg!.capacity - used, 0), day: localDate(d, shop.timezone) === today ? "today" as const : "tomorrow" as const };
   });
-  return { menu: menu ?? [], slots };
+  return { menu: (menu ?? []).map(({ photo_path, ...item }) => ({ ...item, photo_url: itemPhotoUrl(photo_path) })), slots };
 }
 
 export type ZoneKind = "table" | "ticket";

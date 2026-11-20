@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   update: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
+  photoPath: null as string | null,
 }));
 
 vi.mock("@/lib/auth", () => ({ getShopAccess: state.getShopAccess }));
@@ -21,6 +22,7 @@ function supabase() {
   return {
     from: (table: string) => ({
       delete: () => ({ eq: () => ({ eq: async () => ({ error: state.deleteError }) }) }),
+      select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { photo_path: state.photoPath }, error: null }) }) }) }),
       update: (values: unknown) => {
         state.update(values);
         return {
@@ -163,7 +165,9 @@ describe("deleteService", () => {
   beforeEach(() => {
     state.deleteError = { code: "23503" };
     state.updateError = null;
+    state.photoPath = null;
     state.update.mockReset();
+    state.remove.mockReset().mockResolvedValue({ error: null });
     state.getShopAccess.mockReset().mockResolvedValue({
       role: "owner",
       shop: { id: "shop-1", slug: "sample-shop" },
@@ -180,6 +184,30 @@ describe("deleteService", () => {
 
     expect(state.update).toHaveBeenCalledWith({ active: false });
     expect(result).toEqual({ ok: true, message: "นำบริการออกจากรายการจองแล้ว โดยเก็บประวัติการนัดเดิมไว้" });
+  });
+
+  it("deletes the service photo when the service itself is deleted", async () => {
+    state.deleteError = null;
+    state.photoPath = "shop-1/cut.webp";
+    const formData = new FormData();
+    formData.set("slug", "sample-shop");
+    formData.set("id", "11111111-1111-4111-8111-111111111111");
+
+    const result = await deleteService({}, formData);
+
+    expect(state.remove).toHaveBeenCalledWith("item-photos", ["shop-1/cut.webp"]);
+    expect(result).toEqual({ ok: true, message: "ลบบริการแล้ว" });
+  });
+
+  it("keeps the photo when the service is only archived", async () => {
+    state.photoPath = "shop-1/cut.webp";
+    const formData = new FormData();
+    formData.set("slug", "sample-shop");
+    formData.set("id", "11111111-1111-4111-8111-111111111111");
+
+    await deleteService({}, formData);
+
+    expect(state.remove).not.toHaveBeenCalled();
   });
 });
 

@@ -6,7 +6,7 @@ export default function Loading() {
       <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-4">
         <SkeletonBlock className="h-8 w-2/3" />
         {Array.from({ length: 3 }, (_, i) => (
-          <section key={i} className="grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
+          <section key={i} className="grid gap-3 rounded-2xl border border-hairline bg-white p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="grid flex-1 gap-2">
                 <SkeletonBlock className="h-6 w-2/3" />

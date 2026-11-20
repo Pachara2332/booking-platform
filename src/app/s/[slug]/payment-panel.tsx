@@ -124,26 +124,26 @@ export function PaymentPanel({
   }
 
   if (error) return <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{error}</p>;
-  if (!info) return <p className="rounded-2xl bg-white p-4 text-base text-zinc-500 shadow-sm">กำลังเตรียม QR…</p>;
+  if (!info) return <p className="rounded-2xl border border-hairline bg-white p-4 text-base text-stone">กำลังเตรียม QR…</p>;
   const expired = left === 0;
 
   if (info.reviewPending) {
     return (
-      <section className="grid gap-3 rounded-2xl bg-white p-5 text-center shadow-sm">
+      <section className="grid gap-3 rounded-2xl border border-hairline bg-white p-5 text-center">
         <p className="text-xl font-bold">ส่งสลิปให้ร้านตรวจแล้ว</p>
-        <p className="text-base text-zinc-600">ร้านจะตรวจยอดและเลขอ้างอิงกับรายการเงินจริงก่อนยืนยัน{info.purpose === "balance" ? "การชำระยอดคงเหลือ" : info.purpose === "order" ? "ออเดอร์" : "การจอง"}</p>
+        <p className="text-base text-stone">ร้านจะตรวจยอดและเลขอ้างอิงกับรายการเงินจริงก่อนยืนยัน{info.purpose === "balance" ? "การชำระยอดคงเหลือ" : info.purpose === "order" ? "ออเดอร์" : "การจอง"}</p>
         <p className="text-lg font-semibold">ยอดที่แจ้ง {formatBaht(parseBahtToSatang(info.reportedAmount) ?? 0)}</p>
-        <p className="break-all text-sm text-zinc-600">เลขอ้างอิง {info.reportedReference || "ไม่พบ"}</p>
+        <p className="break-all text-sm text-stone">เลขอ้างอิง {info.reportedReference || "ไม่พบ"}</p>
       </section>
     );
   }
 
   return (
-    <section className="grid gap-4 rounded-2xl bg-white p-4 text-center shadow-sm">
+    <section className="grid gap-4 rounded-2xl border border-hairline bg-white p-4 text-center">
       <div>
-        <p className="text-base text-zinc-500">{title}</p>
+        <p className="text-base text-stone">{title}</p>
         <p className="text-3xl font-bold text-[var(--brand)]">{formatBaht(info.amountSatang)}</p>
-        {info.account && <p className="text-sm text-zinc-500">พร้อมเพย์ {info.account}</p>}
+        {info.account && <p className="text-sm text-stone">พร้อมเพย์ {info.account}</p>}
       </div>
       {info.qrImageUrl
         ? <Image src={info.qrImageUrl} alt="QR รับเงินของร้าน" width={256} height={256} unoptimized className="mx-auto size-64 rounded-xl border border-zinc-200 bg-white object-contain p-2" />
@@ -153,9 +153,9 @@ export function PaymentPanel({
             <Image src={info.logoUrl} alt="โลโก้ร้าน" width={36} height={36} unoptimized className="size-9 rounded-md object-contain" />
           </span>}
         </div>}
-      <p className="text-sm text-zinc-500">{info.qrImageUrl ? "สแกน QR ของร้าน แล้วโอนตามยอดที่แสดงด้านบน" : "แคปหน้าจอ QR แล้วสแกนจากแอปธนาคาร · QR นี้ระบุยอดไว้แล้ว"}</p>
+      <p className="text-sm text-stone">{info.qrImageUrl ? "สแกน QR ของร้าน แล้วโอนตามยอดที่แสดงด้านบน" : "แคปหน้าจอ QR แล้วสแกนจากแอปธนาคาร · QR นี้ระบุยอดไว้แล้ว"}</p>
       {left !== null && (
-        <p className={`text-base font-semibold ${expired ? "text-red-600" : left < 180 ? "text-amber-700" : "text-zinc-700"}`}>
+        <p className={`text-base font-semibold ${expired ? "text-red-600" : left < 180 ? "text-amber-700" : "text-stone"}`}>
           {expired ? "หมดเวลาชำระแล้ว" : `ชำระภายใน ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} นาที`}
         </p>
       )}
@@ -166,12 +166,12 @@ export function PaymentPanel({
         </div>
       )}
       <label
-        className={`rounded-xl px-4 py-3 font-semibold text-white ${pending || expired || result?.attemptsLeft === 0 ? "pointer-events-none bg-zinc-300" : "cursor-pointer bg-[var(--brand)]"}`}
+        className={`rounded-full px-4 py-3 font-semibold text-white ${pending || expired || result?.attemptsLeft === 0 ? "pointer-events-none bg-zinc-300" : "cursor-pointer bg-[var(--brand)]"}`}
       >
         {file ? "เปลี่ยนรูปสลิป" : "เลือกรูปสลิปการโอน"}
         <input ref={input} type="file" accept="image/*" className="sr-only" disabled={pending || expired} onChange={(e) => chooseFile(e.target.files?.[0])} />
       </label>
-      {reading && <p className="text-sm text-zinc-600">{reading}</p>}
+      {reading && <p className="text-sm text-stone">{reading}</p>}
       {file && (
         <div className="grid gap-3 text-left">
           <label className="grid gap-1 text-sm font-semibold">ยอดเงินตามสลิป (บาท)
@@ -180,13 +180,13 @@ export function PaymentPanel({
           <label className="grid gap-1 text-sm font-semibold">เลขอ้างอิงรายการ
             <input value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" placeholder="ตรวจจากสลิปก่อนส่ง" className="min-h-12 rounded-xl border border-zinc-300 px-3 text-base" />
           </label>
-          <button type="button" disabled={pending || (info.reviewMode && (!amount || reference.trim().length < 4))} onClick={submit} className="min-h-12 rounded-xl bg-[var(--brand)] px-4 font-semibold text-white disabled:bg-zinc-300">
+          <button type="button" disabled={pending || (info.reviewMode && (!amount || reference.trim().length < 4))} onClick={submit} className="min-h-12 rounded-full bg-[var(--brand)] px-4 font-semibold text-white disabled:bg-zinc-300">
             {pending ? "กำลังส่งสลิป…" : info.reviewMode ? "ส่งให้ร้านตรวจสอบ" : "ส่งสลิปเพื่อตรวจสอบ"}
           </button>
         </div>
       )}
       {info.rejectReason === "merchant_rejected" && <p className="rounded-xl bg-amber-50 p-3 text-left text-sm text-amber-900">ร้านไม่พบรายการโอนนี้ กรุณาตรวจยอดและเลขอ้างอิงแล้วส่งสลิปอีกครั้ง</p>}
-      <p className="text-xs text-zinc-500">ระบบลองอ่านข้อมูลบนรูปในอุปกรณ์นี้เท่านั้น ข้อมูลที่อ่านได้อาจผิดและต้องตรวจเทียบกับสลิปก่อนส่ง</p>
+      <p className="text-xs text-stone">ระบบลองอ่านข้อมูลบนรูปในอุปกรณ์นี้เท่านั้น ข้อมูลที่อ่านได้อาจผิดและต้องตรวจเทียบกับสลิปก่อนส่ง</p>
     </section>
   );
 }
