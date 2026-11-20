@@ -3,24 +3,24 @@ import { LoadingRegion, SkeletonBlock } from "@/components/skeleton";
 export default function Loading() {
   return (
     <LoadingRegion label="กำลังโหลดหน้าร้าน">
-      <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 pt-4">
-        <SkeletonBlock className="h-32" />
-        <section className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
-          <SkeletonBlock className="size-12 shrink-0 rounded-2xl" />
-          <div className="grid flex-1 gap-2">
-            <SkeletonBlock className="h-6 w-3/4" />
-            <SkeletonBlock className="h-5 w-1/2" />
+      <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4">
+        <SkeletonBlock className="-mx-4 h-36 rounded-none" />
+        <section className="grid gap-3">
+          <SkeletonBlock className="-mt-12 size-18 rounded-2xl" />
+          <SkeletonBlock className="h-7 w-3/4" />
+          <SkeletonBlock className="h-5 w-1/2" />
+          <div className="flex gap-2">
+            <SkeletonBlock className="h-11 w-28 rounded-full" />
+            <SkeletonBlock className="h-11 w-24 rounded-full" />
           </div>
-          <SkeletonBlock className="h-5 w-20" />
         </section>
-        <div className="grid grid-cols-4 gap-2" aria-hidden="true">
-          {Array.from({ length: 4 }, (_, i) => <SkeletonBlock key={i} className="h-2" />)}
-        </div>
         {Array.from({ length: 4 }, (_, i) => (
-          <section key={i} className="grid gap-2 rounded-2xl bg-white p-4 shadow-sm">
-            <SkeletonBlock className="h-6 w-2/3" />
-            <SkeletonBlock className="h-5 w-full" />
-            <SkeletonBlock className="h-11 w-full" />
+          <section key={i} className="flex items-center gap-3 border-b border-hairline py-4">
+            <div className="grid flex-1 gap-2">
+              <SkeletonBlock className="h-5 w-2/3" />
+              <SkeletonBlock className="h-4 w-1/3" />
+            </div>
+            <SkeletonBlock className="h-5 w-14" />
           </section>
         ))}
       </main>

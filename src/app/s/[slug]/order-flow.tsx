@@ -7,6 +7,7 @@ import type { SavedContact } from "@/lib/customer";
 import { formatBaht } from "@/lib/money";
 import { formatTime } from "@/lib/format";
 import { ORDER_NOTES } from "@/lib/validation";
+import { Icon } from "@/components/icons";
 import { placeOrder } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
@@ -70,42 +71,38 @@ export function OrderFlow({
   if (placed) {
     return (
       <section className="grid gap-3">
-        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">กันคิวไว้ชั่วคราวแล้ว ชำระยอดเต็มและส่งสลิปให้ร้านตรวจ ก่อนออเดอร์เข้าครัว</p>
+        <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">กันคิวไว้ชั่วคราวแล้ว ชำระยอดเต็มและส่งสลิปให้ร้านตรวจ ก่อนออเดอร์เข้าครัว</p>
         <PaymentPanel slug={slug} kind="order" refId={placed.id} title={`ค่าอาหาร คิว ${placed.queueNo}`} onPaid={() => router.push(`/s/${slug}/me`)} />
       </section>
     );
   }
 
   return (
-    <section className="grid gap-5">
-      {message && <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">{message}</p>}
-      {paymentConfigured ? (
-        <p className="rounded-xl bg-blue-50 p-3 text-base text-blue-900">ชำระยอดเต็มและแนบสลิป ร้านตรวจยอดก่อนส่งออเดอร์เข้าครัว</p>
-      ) : (
-        <p className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">ร้านยังไม่ได้ตั้งค่ารับชำระเงินออนไลน์ จึงยังสั่งอาหารผ่านระบบนี้ไม่ได้</p>
-      )}
+    <section className="grid gap-6">
+      {message && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{message}</p>}
+      {!paymentConfigured && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">ร้านยังไม่ได้ตั้งค่ารับชำระเงินออนไลน์ จึงยังสั่งอาหารผ่านระบบนี้ไม่ได้</p>}
 
-      <div className="grid gap-3">
-        <h2 className="text-lg font-bold">เมนูของร้าน</h2>
+      <div className="grid">
+        <h2 className="border-b border-hairline pb-2 text-lg font-bold">เมนู</h2>
         {menu.map((m) => {
           const q = cart[m.id] ?? 0;
           return (
-            <div key={m.id} className={`flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ${m.sold_out ? "opacity-50" : ""}`}>
+            <div key={m.id} className={`flex items-center gap-3 border-b border-hairline py-4 ${m.sold_out ? "opacity-50" : ""}`}>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{m.name}</div>
-                {m.description && <div className="text-sm text-zinc-500">{m.description}</div>}
-                <div className="font-bold">{formatBaht(m.price_satang)}</div>
+                {m.description && <div className="line-clamp-2 text-sm text-stone">{m.description}</div>}
+                <div className="mt-0.5">{formatBaht(m.price_satang)}</div>
               </div>
               {m.sold_out ? (
-                <span className="rounded-full bg-zinc-100 px-2 py-1 text-sm">หมดแล้ว</span>
+                <span className="rounded-full bg-hairline px-3 py-1 text-sm">หมดแล้ว</span>
               ) : q ? (
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={`ลด ${m.name}`} className="size-9 rounded-full border border-[var(--brand)] text-[var(--brand)]" onClick={() => setQty(m.id, q - 1)}>−</button>
+                <div className="flex items-center gap-1 rounded-full bg-[var(--brand)] p-1 text-white">
+                  <button type="button" aria-label={`ลด ${m.name}`} className="grid size-9 place-items-center rounded-full" onClick={() => setQty(m.id, q - 1)}><Icon name="minus" className="size-4" /></button>
                   <output className="w-6 text-center font-bold">{q}</output>
-                  <button type="button" aria-label={`เพิ่ม ${m.name}`} className="size-9 rounded-full bg-[var(--brand)] text-white" onClick={() => setQty(m.id, q + 1)}>+</button>
+                  <button type="button" aria-label={`เพิ่ม ${m.name}`} className="grid size-9 place-items-center rounded-full" onClick={() => setQty(m.id, q + 1)}><Icon name="plus" className="size-4" /></button>
                 </div>
               ) : (
-                <button type="button" aria-label={`เพิ่ม ${m.name}`} className="size-9 rounded-full bg-[var(--brand)] text-xl text-white" onClick={() => setQty(m.id, 1)}>+</button>
+                <button type="button" aria-label={`เพิ่ม ${m.name}`} className="grid size-11 place-items-center rounded-full border border-zinc-300 bg-white" onClick={() => setQty(m.id, 1)}><Icon name="plus" className="size-5" /></button>
               )}
             </div>
           );
@@ -124,33 +121,34 @@ export function OrderFlow({
       </div>
 
       <div className="grid gap-2">
-        <h2 className="text-lg font-bold">เวลารับใน 24 ชั่วโมงข้างหน้า</h2>
+        <h2 className="text-lg font-bold">เวลารับที่ร้าน</h2>
         {hasAvailableSlots ? (
           <>
             <div className="flex gap-2">
               <Chip selected={selectedDay === "today"} disabled={!hasTodaySlots} onClick={() => { setPickupDay("today"); setPickupAt(null); }}>วันนี้</Chip>
               <Chip selected={selectedDay === "tomorrow"} disabled={!hasTomorrowSlots} onClick={() => { setPickupDay("tomorrow"); setPickupAt(null); }}>พรุ่งนี้</Chip>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-            {daySlots.map((s) => (
-              <Chip key={s.at} selected={s.at === pickupAt} disabled={s.left === 0} onClick={() => setPickupAt(s.at)}>
-                <span className="block">{formatTime(s.at, timeZone)}</span>
-                <span className="block text-[11px] font-normal">{s.left ? `เหลือ ${s.left}` : "เต็ม"}</span>
-              </Chip>
-            ))}
+            <div className="flex flex-wrap gap-2">
+              {daySlots.map((s) => (
+                <Chip key={s.at} selected={s.at === pickupAt} disabled={s.left === 0} onClick={() => setPickupAt(s.at)}>
+                  {formatTime(s.at, timeZone)}<span className="ml-1.5 text-xs font-normal opacity-75">{s.left ? `เหลือ ${s.left}` : "เต็ม"}</span>
+                </Chip>
+              ))}
             </div>
           </>
         ) : (
-          <p className="text-base text-zinc-500">ยังไม่มีเวลารับที่ว่างใน 24 ชั่วโมงข้างหน้า</p>
+          <p className="text-base text-stone">ยังไม่มีเวลารับที่ว่างใน 24 ชั่วโมงข้างหน้า</p>
         )}
         {errors?.items && <p className="text-sm text-red-600">{errors.items}</p>}
       </div>
+
+      {paymentConfigured && <p className="text-sm text-stone">ชำระยอดเต็มผ่าน QR แล้วแนบสลิป ร้านตรวจยอดก่อนเริ่มทำอาหาร</p>}
 
       {count > 0 && pickupAt && <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />}
 
       <BottomBar>
         <div className="min-w-0 flex-1">
-          <div className="text-base text-zinc-500">{count ? `${count} รายการ${pickupAt ? ` · รับ${selectedSlot?.day === "tomorrow" ? "พรุ่งนี้" : "วันนี้"} ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
+          <div className="truncate text-sm text-white/70">{count ? `${count} รายการ${pickupAt ? ` · รับ${selectedSlot?.day === "tomorrow" ? "พรุ่งนี้" : "วันนี้"} ${formatTime(pickupAt, timeZone)}` : ""}` : "ตะกร้าว่าง"}</div>
           <div className="text-lg font-bold">{formatBaht(total)}</div>
         </div>
         <PrimaryButton disabled={!paymentConfigured || !count || !pickupAt || pending} onClick={submit}>
