@@ -95,7 +95,7 @@ describe("slip check", () => {
   it("rejects wrong amount, receiver, age and unreadable slips", () => {
     expect(checkSlip({ ...slip, amountSatang: 19999 }, expected)).toMatchObject({ ok: false, reason: "amount_mismatch" });
     expect(checkSlip({ ...slip, receiverAccount: "xxx-xxx-9999" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
-    expect(checkSlip({ ...slip, receiverAccount: "" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
+    expect(checkSlip({ ...slip, receiverAccount: "" }, expected)).toMatchObject({ ok: false, reason: "receiver_unverified" });
     expect(checkSlip({ ...slip, receiverAccount: "66812345678" }, expected).ok).toBe(true);
     expect(checkSlip({ ...slip, receiverAccount: "5678" }, expected)).toMatchObject({ ok: false, reason: "wrong_receiver" });
     expect(checkSlip({ ...slip, transferredAt: new Date("2029-12-31T00:00:00Z") }, expected)).toMatchObject({ ok: false, reason: "too_old" });

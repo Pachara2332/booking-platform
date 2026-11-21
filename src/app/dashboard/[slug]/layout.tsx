@@ -30,8 +30,10 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
     shop.type === "food"
       ? [
           { href: `${base}/kitchen`, label: "หน้าจอครัว", icon: "chef", group: daily },
+          { href: `${base}/counter`, label: "ขายหน้าร้าน", icon: "store", group: daily },
           { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
+          { href: `${base}/loyalty`, label: "บัตรสะสมแต้ม", icon: "check", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
           { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
@@ -46,6 +48,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/check-in`, label: "เช็คอินหน้างาน", icon: "shield", group: daily },
           { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
+          { href: `${base}/loyalty`, label: "บัตรสะสมแต้ม", icon: "check", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
           { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
@@ -56,6 +59,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
           { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
+          { href: `${base}/loyalty`, label: "บัตรสะสมแต้ม", icon: "check", group: daily },
           { href: `${base}/settings`, label: "ข้อมูลร้าน", icon: "store", group: settings },
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
           { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
@@ -64,7 +68,8 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
         ];
-  const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message"].includes(i.icon)));
+  if (canManageShop(role)) items.splice(items.findIndex((i) => i.group === settings), 0, { href: `${base}/reports`, label: "รายงาน", icon: "chart", group: daily });
+  const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message", "store", "check"].includes(i.icon)));
 
   const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
   const iconButton = `grid size-11 place-items-center rounded-control text-white hover:bg-shell-raised ${focus}`;

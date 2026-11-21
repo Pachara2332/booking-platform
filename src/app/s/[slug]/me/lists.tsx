@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { Chip } from "@/components/customer";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { formatBaht } from "@/lib/money";
@@ -9,6 +10,9 @@ import { formatDate, formatTime } from "@/lib/format";
 import { cancelBooking, cancelOrder, cancelReservation, confirmServiceCompleted, fetchSlots, reschedule } from "../actions";
 import { PaymentPanel } from "../payment-panel";
 import { EventTicket } from "../event-ticket";
+import { CancelPolicy, cancelRule } from "../cancel-policy";
+
+type Policy = { hours: number; text: string | null };
 
 type Booking = {
   id: string;
@@ -37,7 +41,7 @@ type Order = {
   status: string;
   total_satang: number;
   notes: string[];
-  order_items: { name_snapshot: string; qty: number; unit_price_satang: number }[];
+  order_items: { name_snapshot: string; qty: number; unit_price_satang: number; options?: { name: string }[] | null; note?: string | null }[];
 };
 
 const BOOKING_STATUS: Record<string, string> = {
@@ -64,19 +68,19 @@ function nextDays(n: number) {
   });
 }
 
-export function MyBookings({ slug, timeZone, bookings }: { slug: string; timeZone: string; bookings: Booking[] }) {
+export function MyBookings({ slug, timeZone, bookings, policy }: { slug: string; timeZone: string; bookings: Booking[]; policy: Policy }) {
   return (
     <div className="grid gap-3">
       {bookings.map((b) => (
-        <BookingCard key={b.id} slug={slug} timeZone={timeZone} b={b} />
+        <BookingCard key={b.id} slug={slug} timeZone={timeZone} b={b} policy={policy} />
       ))}
     </div>
   );
 }
 
-function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b: Booking }) {
+function BookingCard({ slug, timeZone, b, policy }: { slug: string; timeZone: string; b: Booking; policy: Policy }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"view" | "move" | "cancel" | "pay" | "complete">("view");
+  const [mode, setMode] = useState<"view" | "move" | "pay" | "complete">("view");
   const [date, setDate] = useState(nextDays(1)[0]);
   const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
   const [slotAttempt, setSlotAttempt] = useState(0);
@@ -203,20 +207,6 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
         </div>
       )}
 
-      {mode === "cancel" && (
-        <div className="grid gap-2 rounded-xl bg-red-50 p-3 text-base">
-          <b>ยืนยันยกเลิกนัดนี้?</b>
-          <div className="flex gap-2">
-            <button type="button" disabled={pending} className="rounded-lg bg-red-600 px-3 py-2 font-semibold text-white" onClick={() => run(() => cancelBooking(slug, b.id))}>
-              ยืนยันยกเลิก
-            </button>
-            <button type="button" className="rounded-lg border border-zinc-300 px-3 py-2" onClick={() => setMode("view")}>
-              ไม่ยกเลิก
-            </button>
-          </div>
-        </div>
-      )}
-
       {mode === "view" && b.status === "pending_payment" && (
         <button type="button" className="rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("pay")}>
           ชำระมัดจำเพื่อยืนยัน
@@ -236,14 +226,31 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
         <p role="status" className="rounded-xl bg-green-50 p-3 text-center font-semibold text-green-800">ชำระครบแล้ว</p>
       )}
 
+      {mode === "view" && ["pending_payment", "confirmed"].includes(b.status) && (
+        <CancelPolicy rule={cancelRule("salon", policy.hours, b.status === "pending_payment" || b.paid_satang > 0)} policy={policy.text} />
+      )}
       {mode === "view" && changeable && (
         <div className="flex gap-2">
           <button type="button" className="flex-1 rounded-xl border border-[var(--brand)] py-2 font-semibold text-[var(--brand)]" onClick={() => setMode("move")}>
             เลื่อนนัด
           </button>
-          <button type="button" className="flex-1 rounded-full border border-red-300 py-2 font-semibold text-red-600" onClick={() => setMode("cancel")}>
+          <ConfirmButton
+            title="ยกเลิกนัดนี้?"
+            description="ถ้าจ่ายมัดจำไว้แล้ว การคืนเงินเป็นไปตามเงื่อนไขของร้าน"
+            confirmLabel="ยกเลิกนัด"
+            className="flex-1 rounded-full border border-red-300 py-2 font-semibold text-red-600 disabled:opacity-50"
+            onConfirm={async () => {
+              setMessage(undefined);
+              const r = await cancelBooking(slug, b.id);
+              if (!r.ok) {
+                setMessage(r.message);
+                return;
+              }
+              router.refresh();
+            }}
+          >
             ยกเลิก
-          </button>
+          </ConfirmButton>
         </div>
       )}
       {mode === "move" && (
@@ -258,9 +265,8 @@ function BookingCard({ slug, timeZone, b }: { slug: string; timeZone: string; b:
   );
 }
 
-export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: string; orders: Order[] }) {
+export function MyOrders({ slug, timeZone, orders, policy }: { slug: string; timeZone: string; orders: Order[]; policy: Policy }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
   const [paying, setPaying] = useState<string | null>(null);
   const active = orders.some((o) => ["wait", "cooking", "ready", "pending_payment"].includes(o.status));
@@ -308,11 +314,13 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
             {o.status === "ready" && <p className="rounded-xl bg-green-600 p-3 text-center font-semibold text-white">อาหารพร้อมแล้ว มารับได้เลย</p>}
             <div className="grid gap-1 border-t border-zinc-100 pt-2 text-base">
               {o.order_items.map((i, k) => (
-                <div key={k} className="flex justify-between">
-                  <span>
+                <div key={k} className="flex justify-between gap-3">
+                  <span className="min-w-0">
                     {i.name_snapshot} × {i.qty}
+                    {!!i.options?.length && <span className="block text-sm text-stone">{i.options.map((c) => c.name).join(", ")}</span>}
+                    {i.note && <span className="block text-sm text-stone">หมายเหตุ: {i.note}</span>}
                   </span>
-                  <span>{formatBaht(i.unit_price_satang * i.qty)}</span>
+                  <span className="shrink-0">{formatBaht(i.unit_price_satang * i.qty)}</span>
                 </div>
               ))}
               {o.notes.length > 0 && <div className="text-stone">หมายเหตุ: {o.notes.join(", ")}</div>}
@@ -321,21 +329,21 @@ export function MyOrders({ slug, timeZone, orders }: { slug: string; timeZone: s
                 <span>{formatBaht(o.total_satang)}</span>
               </div>
             </div>
+            {(o.status === "wait" || o.status === "pending_payment") && <CancelPolicy rule={cancelRule("food", policy.hours, true)} policy={policy.text} />}
             {(o.status === "wait" || o.status === "pending_payment") && (
-              <button
-                type="button"
-                disabled={pending}
-                className="rounded-full border border-red-300 py-2 font-semibold text-red-600"
-                onClick={() =>
-                  start(async () => {
-                    const r = await cancelOrder(slug, o.id);
-                    if (!r.ok) setMessage(r.message);
-                    router.refresh();
-                  })
-                }
+              <ConfirmButton
+                title={`ยกเลิกออเดอร์คิว ${o.queue_no}?`}
+                description="ถ้าชำระเงินไปแล้ว ร้านจะติดต่อคืนเงินให้"
+                confirmLabel="ยกเลิกออเดอร์"
+                className="rounded-full border border-red-300 py-2 font-semibold text-red-600 disabled:opacity-50"
+                onConfirm={async () => {
+                  const r = await cancelOrder(slug, o.id);
+                  if (!r.ok) setMessage(r.message);
+                  router.refresh();
+                }}
               >
                 ยกเลิกออเดอร์
-              </button>
+              </ConfirmButton>
             )}
           </div>
         );
@@ -348,9 +356,8 @@ const RESERVATION_LABEL: Record<string, string> = { pending_payment: "รอช�
 
 type Reservation = { id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; ticket_code: string; qr: string | null; changeable: boolean; events: { title: string; starts_at: string; doors_open_at: string | null; venue_name: string | null; cancelled_at: string | null }; event_zones: { name: string; kind: "table" | "ticket" } };
 
-export function MyReservations({ slug, timeZone, reservations }: { slug: string; timeZone: string; reservations: Reservation[] }) {
+export function MyReservations({ slug, timeZone, reservations, policy }: { slug: string; timeZone: string; reservations: Reservation[]; policy: Policy }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
   const [paying, setPaying] = useState<string | null>(null);
   return (
@@ -376,21 +383,21 @@ export function MyReservations({ slug, timeZone, reservations }: { slug: string;
                 {r.event_zones.kind === "ticket" ? "ชำระค่าบัตรเพื่อยืนยันที่นั่ง" : "ชำระมัดจำเพื่อยืนยันโต๊ะ"}
               </button>
             ))}
+          {(r.status === "pending_payment" || r.status === "confirmed") && <CancelPolicy rule={cancelRule("event", policy.hours, r.deposit_satang > 0)} policy={policy.text} />}
           {r.changeable && (
-            <button
-              type="button"
-              disabled={pending}
-              className="rounded-full border border-red-300 py-2 font-semibold text-red-600"
-              onClick={() =>
-                start(async () => {
-                  const result = await cancelReservation(slug, r.id);
-                  if (!result.ok) setMessage(result.message);
-                  router.refresh();
-                })
-              }
+            <ConfirmButton
+              title={`ยกเลิกการจอง ${r.events.title}?`}
+              description="ถ้าชำระมัดจำไปแล้ว การคืนเงินเป็นไปตามเงื่อนไขของผู้จัด"
+              confirmLabel="ยกเลิกการจอง"
+              className="rounded-full border border-red-300 py-2 font-semibold text-red-600 disabled:opacity-50"
+              onConfirm={async () => {
+                const result = await cancelReservation(slug, r.id);
+                if (!result.ok) setMessage(result.message);
+                router.refresh();
+              }}
             >
               ยกเลิกการจอง
-            </button>
+            </ConfirmButton>
           )}
         </div>
       ))}

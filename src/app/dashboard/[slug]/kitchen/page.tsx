@@ -23,7 +23,7 @@ export default async function KitchenPage(props: PageProps<"/dashboard/[slug]/ki
   const [{ data: orders }, { data: menu }, { data: cfg }, metricsResult] = await Promise.all([
     supabase
       .from("orders")
-      .select("id, queue_no, pickup_at, status, pay_method, notes, total_satang, created_at, customers(display_name, phone), order_items(name_snapshot, qty)")
+      .select("id, queue_no, pickup_at, status, pay_method, source, notes, total_satang, created_at, updated_at, customers(display_name, phone), order_items(name_snapshot, qty, options, note)")
       .eq("shop_id", shop.id)
       .gte("pickup_at", from)
       .lt("pickup_at", to)

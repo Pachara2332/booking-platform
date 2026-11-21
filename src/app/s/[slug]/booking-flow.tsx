@@ -13,6 +13,7 @@ import { ForgetDeviceButton } from "./forget-device";
 import { Icon } from "@/components/icons";
 import { book, fetchSlots, findNextSlot } from "./actions";
 import { PaymentPanel } from "./payment-panel";
+import { CancelPolicy, cancelRule } from "./cancel-policy";
 
 type Service = { id: string; name: string; category: string | null; description: string | null; duration_min: number; price_satang: number; deposit_satang: number; accepts_reference_photo: boolean; photo_url: string | null };
 type Staff = { id: string; name: string; title: string | null; serviceIds: string[] };
@@ -54,6 +55,7 @@ export function BookingFlow({
   staff,
   dates,
   cancelHours,
+  cancelPolicy,
   depositsEnabled,
   saved,
 }: {
@@ -63,6 +65,7 @@ export function BookingFlow({
   staff: Staff[];
   dates: { date: string; open: boolean }[];
   cancelHours: number;
+  cancelPolicy: string | null;
   depositsEnabled: boolean;
   saved: SavedContact | null;
 }) {
@@ -496,9 +499,7 @@ export function BookingFlow({
             </div>
           )}
           <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
-          <p className="text-sm text-stone">
-            เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด {cancelHours} ชั่วโมง{deposit > 0 ? " · ยกเลิกทันเวลาคืนมัดจำ ไม่มาตามนัดไม่คืนมัดจำ" : ""}
-          </p>
+          <CancelPolicy rule={cancelRule("salon", cancelHours, deposit > 0)} policy={cancelPolicy} />
         </div>
       )}
 

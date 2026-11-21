@@ -118,7 +118,7 @@ export async function submitSlip(slug: string, paymentId: string, amount: string
     .maybeSingle<{ id: string | null; status: string; expected_satang: number; attempts: number; created_at: string; booking_id: string | null; review_requested_at: string | null; slip_path: string | null }>();
   if (!payment?.id) return { ok: false, message: "ไม่พบรายการชำระเงิน", attemptsLeft: 0 };
   if (payment.status !== "pending") return { ok: true, reviewPending: false };
-  if (manual && payment.review_requested_at) return { ok: true, reviewPending: true };
+  if (payment.review_requested_at) return { ok: true, reviewPending: true };
   if (payment.attempts >= MAX_ATTEMPTS) return { ok: false, message: "แนบสลิปครบจำนวนครั้งแล้ว กรุณาติดต่อร้าน", attemptsLeft: 0 };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -159,6 +159,22 @@ export async function submitSlip(slug: string, paymentId: string, amount: string
     receiverAccount: ctx.promptpay ?? "",
     notBefore: new Date(new Date(payment.created_at).getTime() - 5 * 60_000),
   });
+  if (!check.ok && check.reason === "receiver_unverified" && check.slip) {
+    const { data: queued, error: queueError } = await db.rpc("record_slip_submission", {
+      p_payment: payment.id,
+      p_customer: ctx.customer.id,
+      p_reported_paid_satang: check.slip.amountSatang,
+      p_reported_trans_ref: check.slip.transRef,
+      p_slip_path: path,
+    }).single<{ status: string; review_requested_at: string | null }>();
+    if (queueError || !queued) {
+      await db.storage.from("slips").remove([path]);
+      return { ok: false, message: customerErrorMessage(queueError), attemptsLeft: MAX_ATTEMPTS - payment.attempts };
+    }
+    if (payment.slip_path && payment.slip_path !== path) await db.storage.from("slips").remove([payment.slip_path]);
+    revalidatePath(`/s/${slug}/me`);
+    return { ok: true, reviewPending: Boolean(queued.review_requested_at) };
+  }
   const { data: saved, error } = await db
     .rpc("record_slip_result", {
       p_payment: payment.id,

@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { FormMessage, SubmitButton } from "@/components/form";
+import { ConfirmButton } from "@/components/confirm-dialog";
+import { FormMessage } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
 import { richMenuConfig } from "@/lib/line/rich-menu";
@@ -33,23 +34,35 @@ export function RichMenuForm({ slug, shopType, phone, activeMenuId, previousMenu
         <input type="hidden" name="slug" value={slug} />
         <RichMenuImage shopType={shopType} />
         <p className="text-base text-zinc-600">ปุ่มจองเปิดหน้าร้าน · ปุ่มบริการและติดต่อส่งการ์ดข้อมูลในแชท{phone ? ` · เบอร์ร้าน ${phone}` : " · ยังไม่ได้ตั้งเบอร์โทรร้าน"}</p>
-        <label className="flex items-start gap-3 rounded-xl border border-zinc-200 p-4 text-base">
-          <input type="checkbox" name="confirmReplace" value="yes" className="mt-1 size-5 accent-brand" />
-          <span>ยืนยันเผยแพร่และแทนที่ Rich Menu เริ่มต้นของ LINE OA ร้านนี้</span>
-        </label>
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton className="bg-brand-strong">เผยแพร่เมนู</SubmitButton>
+          <ConfirmButton
+            title="เผยแพร่ Rich Menu?"
+            description="เมนูนี้จะแทนที่ Rich Menu เริ่มต้นของ LINE OA ร้านนี้ ลูกค้าจะเห็นเมื่อเปิดแชทใหม่"
+            confirmLabel="เผยแพร่เมนู"
+            tone="brand"
+            name="confirmReplace"
+            value="yes"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-strong px-5 text-base font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60"
+          >
+            เผยแพร่เมนู
+          </ConfirmButton>
           <FormMessage state={state} />
         </div>
       </form>
       {previousMenuId && <form action={restoreAction} className="grid gap-3 rounded-xl border border-zinc-200 p-4">
         <input type="hidden" name="slug" value={slug} />
-        <label className="flex items-start gap-3 text-base">
-          <input type="checkbox" name="confirmReplace" value="yes" className="mt-1 size-5 accent-brand" />
-          <span>ฉันเข้าใจว่าการกู้คืนจะเปลี่ยนเมนูเริ่มต้นของ LINE OA</span>
-        </label>
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton>กู้คืนเมนูก่อนหน้า</SubmitButton>
+          <ConfirmButton
+            title="กู้คืนเมนูก่อนหน้า?"
+            description="เมนูเริ่มต้นของ LINE OA ร้านนี้จะเปลี่ยนกลับเป็นเมนูก่อนหน้า"
+            confirmLabel="กู้คืนเมนู"
+            tone="brand"
+            name="confirmReplace"
+            value="yes"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60"
+          >
+            กู้คืนเมนูก่อนหน้า
+          </ConfirmButton>
           <FormMessage state={restoreState} />
         </div>
       </form>}

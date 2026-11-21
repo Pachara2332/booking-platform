@@ -63,3 +63,7 @@ body:has([data-customer-ui]) {
 ::selection {
   background: #c7d2fe;
 }
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}

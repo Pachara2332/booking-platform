@@ -11,7 +11,8 @@
     "test": "vitest run",
     "db:test": "vitest run tests/db",
     "admin:create": "node --experimental-websocket --env-file=.env.local scripts/create-admin.mjs",
-    "demo:seed": "node --experimental-websocket --env-file=.env.local scripts/seed-demo.mjs"
+    "demo:seed": "node --experimental-websocket --env-file=.env.local scripts/seed-demo.mjs",
+    "demo:photos": "node --experimental-websocket --env-file=.env.local scripts/demo-photos.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "^11.15.0",

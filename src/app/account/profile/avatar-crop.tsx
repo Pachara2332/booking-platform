@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState, type PointerEvent } from "react";
+import { modalClass } from "@/components/confirm-dialog";
 
 export type CropSource = { url: string; image: HTMLImageElement };
 type Size = { width: number; height: number };
@@ -82,7 +83,7 @@ export function AvatarCrop({ source, onCancel, onConfirm }: { source: CropSource
       }}
       aria-labelledby="avatar-crop-title"
       onClose={onCancel}
-      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/50"
+      className={`${modalClass} max-w-sm`}
     >
       <div className="grid gap-4 p-5">
         <div>

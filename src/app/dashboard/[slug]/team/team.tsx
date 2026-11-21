@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import { SecretBox } from "@/components/secret";
 import type { ActionState } from "@/lib/action";
@@ -16,15 +17,10 @@ export function Team({ slug, shopType, me, isAdmin, members }: { slug: string; s
   const router = useRouter();
   const [state, action] = useActionState<ActionState, FormData>(addMember, {});
   const [result, setResult] = useState<ActionState>({});
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const [pending, start] = useTransition();
 
-  function run(fn: () => Promise<ActionState>) {
-    setConfirm(null);
-    start(async () => {
-      setResult(await fn());
-      router.refresh();
-    });
+  async function run(fn: () => Promise<ActionState>) {
+    setResult(await fn());
+    router.refresh();
   }
 
   return (
@@ -43,25 +39,27 @@ export function Team({ slug, shopType, me, isAdmin, members }: { slug: string; s
               </div>
             </div>
             {m.user_id !== me && (m.role !== "owner" || isAdmin) && (
-              confirm === m.user_id ? (
-                <div className="flex gap-2">
-                  <button type="button" disabled={pending} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white" onClick={() => run(() => removeMember(slug, m.user_id))}>
-                    ยืนยันนำออก
-                  </button>
-                  <button type="button" className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs" onClick={() => setConfirm(null)}>
-                    ยกเลิก
-                  </button>
-                </div>
-              ) : (
-                <div className="flex gap-2">
-                  <button type="button" disabled={pending} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium" onClick={() => run(() => resetMemberPassword(slug, m.user_id))}>
-                    รีเซ็ตรหัสผ่าน
-                  </button>
-                  <button type="button" disabled={pending} className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600" onClick={() => setConfirm(m.user_id)}>
-                    นำออก
-                  </button>
-                </div>
-              )
+              <div className="flex gap-2">
+                <ConfirmButton
+                  title={`รีเซ็ตรหัสผ่านของ ${loginName(m.email)}?`}
+                  description="รหัสผ่านเดิมจะใช้ไม่ได้ทันที ระบบจะแสดงรหัสผ่านชั่วคราวใหม่ครั้งเดียวให้ส่งต่อ"
+                  confirmLabel="รีเซ็ตรหัสผ่าน"
+                  tone="brand"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                  onConfirm={() => run(() => resetMemberPassword(slug, m.user_id))}
+                >
+                  รีเซ็ตรหัสผ่าน
+                </ConfirmButton>
+                <ConfirmButton
+                  title={`นำ ${loginName(m.email)} ออกจากร้าน?`}
+                  description="บัญชีนี้จะเข้าหลังร้านของร้านนี้ไม่ได้อีก จนกว่าจะเพิ่มกลับเข้ามาใหม่"
+                  confirmLabel="นำออก"
+                  className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 disabled:opacity-50"
+                  onConfirm={() => run(() => removeMember(slug, m.user_id))}
+                >
+                  นำออก
+                </ConfirmButton>
+              </div>
             )}
           </div>
         ))}
