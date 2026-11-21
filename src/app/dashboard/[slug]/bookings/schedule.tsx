@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
+import { ConfirmButton, modalClass } from "@/components/confirm-dialog";
 import { Select } from "@/components/form";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
@@ -137,14 +138,16 @@ export function Schedule({
     return d.toISOString().slice(0, 10);
   };
 
-  function act(fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) {
+  async function apply(fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) {
     setMessage(undefined);
-    start(async () => {
-      const r = await fn();
-      if (!r.ok) setMessage(r.message);
-      else after?.();
-      router.refresh();
-    });
+    const r = await fn();
+    if (!r.ok) setMessage(r.message);
+    else after?.();
+    router.refresh();
+  }
+
+  function act(fn: () => Promise<{ ok: boolean; message?: string }>, after?: () => void) {
+    start(() => apply(fn, after));
   }
 
   useEffect(() => {
@@ -227,13 +230,25 @@ export function Schedule({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {(ACTIONS[current.status] ?? []).filter(([next]) => !(current.status === "completed" && next === "arrived" && current.hasBalancePayment)).map(([s, label, kind]) => (
+        {(ACTIONS[current.status] ?? []).filter(([next]) => !(current.status === "completed" && next === "arrived" && current.hasBalancePayment)).map(([s, label, kind]) => s === "cancelled" ? (
+          <ConfirmButton
+            key={s}
+            title="ยกเลิกนัดนี้?"
+            description={`นัดของ ${current.customers?.display_name ?? current.walkin_name ?? "ลูกค้า walk-in"} จะถูกยกเลิกและเปิดเวลานี้ให้คนอื่นจอง ย้อนกลับไม่ได้`}
+            confirmLabel="ยกเลิกนัด"
+            disabled={pending}
+            className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
+            onConfirm={() => apply(() => setBookingStatus(slug, current.id, s), () => setSelected(null))}
+          >
+            {label}
+          </ConfirmButton>
+        ) : (
           <button
             key={s}
             type="button"
             disabled={pending}
             className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 ${BTN[kind]}`}
-            onClick={() => act(() => setBookingStatus(slug, current.id, s), s === "cancelled" ? () => setSelected(null) : undefined)}
+            onClick={() => act(() => setBookingStatus(slug, current.id, s))}
           >
             {label}
           </button>
@@ -329,7 +344,7 @@ export function Schedule({
         ref={overviewDialog}
         aria-labelledby="staff-booking-overview-title"
         onClose={() => setOverviewStaffId(null)}
-        className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/50"
+        className={`${modalClass} max-w-xl`}
       >
         <div className="grid gap-4 p-5">
           <div className="flex items-start justify-between gap-3">

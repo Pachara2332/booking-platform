@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import { addEventWalkIn, cancelEvent, deleteZone, moveReservation, saveDiscountCode, saveEvent, saveZone, setDiscountActive, setReservationStatus, setReservationTable } from "./actions";
@@ -132,7 +133,14 @@ export function ZoneForm({ slug, eventId, zone }: { slug: string; eventId: strin
         <form action={deleteAction} className="flex flex-wrap items-center gap-3">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={zone.id} />
-          <button className="min-h-11 rounded-xl border border-red-300 px-3 text-base font-medium text-red-600">ลบโซน</button>
+          <ConfirmButton
+            title={`ลบโซน “${zone.name}”?`}
+            description="ลบได้เฉพาะโซนที่ยังไม่มีการจอง ลบแล้วย้อนกลับไม่ได้"
+            confirmLabel="ลบโซน"
+            className="min-h-11 rounded-xl border border-red-300 px-3 text-base font-medium text-red-600 disabled:opacity-50"
+          >
+            ลบโซน
+          </ConfirmButton>
           <FormMessage state={deleteState} />
         </form>
       )}
@@ -158,12 +166,12 @@ export function ReservationActions({ slug, id, status, tableLabel, tables, zoneI
   const [moveZone, setMoveZone] = useState(zoneId);
   const [moveParty, setMoveParty] = useState(partySize);
   const moveMax = zones.find((z) => z.id === moveZone)?.maxPartySize ?? partySize;
-  const run = (task: () => Promise<{ ok: true } | { ok: false; message: string }>) =>
-    start(async () => {
-      const r = await task();
-      setMessage(r.ok ? undefined : r.message);
-      router.refresh();
-    });
+  const apply = async (task: () => Promise<{ ok: true } | { ok: false; message: string }>) => {
+    const r = await task();
+    setMessage(r.ok ? undefined : r.message);
+    router.refresh();
+  };
+  const run = (task: () => Promise<{ ok: true } | { ok: false; message: string }>) => start(() => apply(task));
   return (
     <div className="grid gap-2">
       {tables && status !== "cancelled" && (
@@ -197,12 +205,24 @@ export function ReservationActions({ slug, id, status, tableLabel, tables, zoneI
         </details>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {(NEXT[status] ?? []).map(([next, label]) => (
+        {(NEXT[status] ?? []).map(([next, label]) => next === "cancelled" ? (
+          <ConfirmButton
+            key={next}
+            title="ยกเลิกการจองนี้?"
+            description="ที่นั่งจะว่างให้คิวรอถัดไป ย้อนกลับไม่ได้"
+            confirmLabel="ยกเลิกการจอง"
+            disabled={pending}
+            className="min-h-11 rounded-xl border border-red-300 px-3 text-base font-medium text-red-600 disabled:opacity-50"
+            onConfirm={() => apply(() => setReservationStatus(slug, id, next))}
+          >
+            {label}
+          </ConfirmButton>
+        ) : (
           <button
             key={next}
             type="button"
             disabled={pending}
-            className={`min-h-11 rounded-xl border px-3 text-base font-medium disabled:opacity-50 ${next === "cancelled" ? "border-red-300 text-red-600" : "border-zinc-300"}`}
+            className="min-h-11 rounded-xl border border-zinc-300 px-3 text-base font-medium disabled:opacity-50"
             onClick={() => run(() => setReservationStatus(slug, id, next))}
           >
             {label}
@@ -223,13 +243,17 @@ export function CancelEventForm({ slug, eventId, summary }: { slug: string; even
       <ul className="grid gap-1 text-base text-red-900">
         {summary.map((line) => <li key={line}>{line}</li>)}
       </ul>
-      <label className="flex min-h-11 items-center gap-3 text-base">
-        <input type="checkbox" name="confirm" required className="size-5 accent-red-600" />
-        ยืนยันยกเลิกงานนี้ ย้อนกลับไม่ได้
-      </label>
-      {state.errors?.confirm && <p className="text-base font-medium text-red-700">{state.errors.confirm}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button className="min-h-11 rounded-xl bg-red-600 px-4 text-base font-semibold text-white">ยกเลิกงาน</button>
+        <ConfirmButton
+          title="ยกเลิกงานนี้?"
+          description={<ul className="grid gap-1">{summary.map((line) => <li key={line}>{line}</li>)}<li className="font-semibold text-red-700">ย้อนกลับไม่ได้</li></ul>}
+          confirmLabel="ยกเลิกงาน"
+          name="confirm"
+          value="on"
+          className="min-h-11 rounded-xl bg-red-600 px-4 text-base font-semibold text-white disabled:opacity-50"
+        >
+          ยกเลิกงาน
+        </ConfirmButton>
         <FormMessage state={state} />
       </div>
     </form>

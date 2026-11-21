@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { formatDate, formatTime } from "@/lib/format";
 import { leaveWaitlist } from "../actions";
 
@@ -10,7 +11,6 @@ export type WaitlistEntry = { id: string; event_id: string; party_size: number; 
 
 export function MyWaitlist({ slug, timeZone, entries }: { slug: string; timeZone: string; entries: WaitlistEntry[] }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
   const [message, setMessage] = useState<string>();
   return (
     <section className="grid gap-3">
@@ -27,20 +27,19 @@ export function MyWaitlist({ slug, timeZone, entries }: { slug: string; timeZone
           {w.status === "notified" && (
             <Link href={`/s/${slug}/e/${w.event_id}`} className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] font-semibold text-white">จองเลย</Link>
           )}
-          <button
-            type="button"
-            disabled={pending}
+          <ConfirmButton
+            title="ออกจากคิวรอ?"
+            description={`${w.events.title} · ${w.event_zones.name} ถ้าอยากกลับมาต้องต่อคิวใหม่ท้ายแถว`}
+            confirmLabel="ออกจากคิว"
             className="min-h-11 rounded-full border border-red-300 font-semibold text-red-600 disabled:opacity-60"
-            onClick={() =>
-              start(async () => {
-                const result = await leaveWaitlist(slug, w.id);
-                if (!result.ok) setMessage(result.message);
-                router.refresh();
-              })
-            }
+            onConfirm={async () => {
+              const result = await leaveWaitlist(slug, w.id);
+              if (!result.ok) setMessage(result.message);
+              router.refresh();
+            }}
           >
             ออกจากคิว
-          </button>
+          </ConfirmButton>
         </div>
       ))}
     </section>

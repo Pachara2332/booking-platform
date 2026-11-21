@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
@@ -58,7 +59,18 @@ export function MessengerMenuForm({ slug, shopType }: { slug: string; shopType: 
           </li>
         ))}
       </ol>
-      <div className="flex flex-wrap items-center gap-3"><SubmitButton>เผยแพร่เมนู</SubmitButton><FormMessage state={state} /></div>
+      <div className="flex flex-wrap items-center gap-3">
+        <ConfirmButton
+          title="เผยแพร่เมนู Messenger?"
+          description="ปุ่มเริ่มต้นใช้งานและเมนูถาวรของเพจจะถูกแทนที่ด้วยเมนูนี้"
+          confirmLabel="เผยแพร่เมนู"
+          tone="brand"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-base font-semibold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-60"
+        >
+          เผยแพร่เมนู
+        </ConfirmButton>
+        <FormMessage state={state} />
+      </div>
     </form>
   );
 }

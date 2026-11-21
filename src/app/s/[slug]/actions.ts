@@ -246,7 +246,7 @@ export async function placeOrder(slug: string, input: unknown): Promise<Result<{
       p_pickup_at: d.pickupAt,
       p_pay_method: "prepaid",
       p_notes: d.notes,
-      p_items: d.items.map((i) => ({ menu_item_id: i.menuItemId, qty: i.qty })),
+      p_items: d.items.map((i) => ({ menu_item_id: i.menuItemId, qty: i.qty, choice_ids: i.choiceIds, note: i.note })),
     })
     .single<{ id: string; queue_no: number; status: string }>();
   if (error || !data) return { ok: false, message: customerErrorMessage(error) };

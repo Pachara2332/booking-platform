@@ -13,11 +13,13 @@ type Order = {
   pickup_at: string;
   status: string;
   pay_method: string;
+  source: string;
   notes: string[];
   total_satang: number;
   created_at: string;
+  updated_at: string;
   customers: { display_name: string | null; phone: string | null } | null;
-  order_items: { name_snapshot: string; qty: number }[];
+  order_items: { name_snapshot: string; qty: number; options: { name: string }[] | null; note: string | null }[];
 };
 
 const NEXT: Record<string, [string, string, string]> = {
@@ -86,8 +88,9 @@ export function KitchenBoard({
   const picked = visible.filter((o) => o.status === "picked").length;
   const cancelled = visible.filter((o) => o.status === "cancelled");
   const sales = visible.filter((o) => o.status !== "cancelled").reduce((s, o) => s + o.total_satang, 0);
-  const times = Array.from(new Set(active.map((o) => o.pickup_at))).sort();
-  const fresh = (o: Order) => now !== null && o.status === "wait" && now - new Date(o.created_at).getTime() < 10 * 60000;
+  const walkIns = active.filter((o) => o.source === "walkin");
+  const times = Array.from(new Set(active.filter((o) => o.source !== "walkin").map((o) => o.pickup_at))).sort();
+  const fresh = (o: Order) => now !== null && o.status === "wait" && now - new Date(o.source === "walkin" ? o.updated_at : o.created_at).getTime() < 10 * 60000;
 
   return (
     <div className="-mx-4 grid gap-4 bg-zinc-950 p-4 text-zinc-100 sm:-mx-6 sm:rounded-2xl">
@@ -105,9 +108,17 @@ export function KitchenBoard({
       )}
 
       <div className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
+        {walkIns.length > 0 && (
+          <section className="grid content-start gap-2 rounded-2xl bg-zinc-900 p-3">
+            <h3 className="flex justify-between font-semibold">หน้าร้าน <span className="text-sm text-zinc-400">{walkIns.length}</span></h3>
+            {walkIns.map((o) => (
+              <Ticket key={o.id} o={o} fresh={fresh(o)} pending={pending} onNext={(s) => act(() => setOrderStatus(slug, o.id, s))} onUndo={(s) => act(() => setOrderStatus(slug, o.id, s))} />
+            ))}
+          </section>
+        )}
         {times.map((t) => {
-          const list = active.filter((o) => o.pickup_at === t);
-          const all = visible.filter((o) => o.pickup_at === t && o.status !== "cancelled").length;
+          const list = active.filter((o) => o.pickup_at === t && o.source !== "walkin");
+          const all = visible.filter((o) => o.pickup_at === t && o.status !== "cancelled" && o.source !== "walkin").length;
           return (
             <section key={t} className="grid content-start gap-2 rounded-2xl bg-zinc-900 p-3">
               <h3 className="flex justify-between font-semibold">
@@ -175,11 +186,18 @@ function Ticket({
     <article className={`overflow-hidden rounded-xl border bg-zinc-800 ${fresh ? "border-orange-500 ring-2 ring-orange-500" : "border-zinc-700"}`}>
       <header className={`flex items-center justify-between px-3 py-2 font-bold ${fresh ? "bg-orange-600" : o.status === "cooking" ? "bg-amber-900" : "bg-zinc-700"}`}>
         <span>#{o.queue_no}{showTime && timeZone ? ` · ${formatTime(o.pickup_at, timeZone)}` : ""}</span>
-        <span className="text-xs font-semibold">{fresh ? "ใหม่" : LABEL[o.status]}</span>
+        <span className="flex items-center gap-1.5 text-xs font-semibold">
+          {o.source === "walkin" && <span className="rounded bg-sky-900 px-1.5 py-0.5 text-sky-200">หน้าร้าน</span>}
+          {fresh ? "ใหม่" : LABEL[o.status]}
+        </span>
       </header>
       <ul className="px-3 py-2 text-[15px]">
         {o.order_items.map((i, k) => (
-          <li key={k}><b className="text-orange-400">{i.qty}×</b> {i.name_snapshot}</li>
+          <li key={k}>
+            <b className="text-orange-400">{i.qty}×</b> {i.name_snapshot}
+            {!!i.options?.length && <div className="pl-6 text-sm text-zinc-300">{i.options.map((c) => c.name).join(", ")}</div>}
+            {i.note && <div className="pl-6 text-sm font-semibold text-amber-200">“{i.note}”</div>}
+          </li>
         ))}
       </ul>
       {o.notes.length > 0 && (

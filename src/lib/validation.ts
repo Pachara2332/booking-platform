@@ -62,6 +62,16 @@ export const shopInfoSchema = z.object({
   depositsEnabled: checkbox,
 });
 
+export const CANCEL_POLICY_MAX = 500;
+
+export const cancelPolicySchema = z.object({
+  cancelPolicy: z
+    .string()
+    .transform((v) => v.replace(/\r\n?/g, "\n").trim())
+    .pipe(z.string().max(CANCEL_POLICY_MAX, `ยาวไม่เกิน ${CANCEL_POLICY_MAX} ตัวอักษร`).refine((v) => !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v), "มีอักขระที่ใช้ไม่ได้"))
+    .transform((v) => (v === "" ? null : v)),
+});
+
 export const liffSettingsSchema = z.object({
   liffId: z.string().trim().regex(/^\d{8,20}-[A-Za-z0-9]{8,}$/, "LIFF ID ไม่ถูกต้อง"),
   liffChannelId: z.string().trim().regex(/^\d{8,20}$/, "LINE Login channel ID ไม่ถูกต้อง"),
@@ -103,6 +113,18 @@ export const menuItemSchema = z.object({
   soldOut: checkbox,
 });
 
+export const menuOptionGroupSchema = z.object({
+  name: text(60),
+  required: checkbox,
+  maxSelect: intIn(1, 20),
+});
+
+export const menuOptionChoiceSchema = z.object({
+  name: text(60),
+  price: baht.refine((v) => v <= 10_000_000, "เพิ่มราคาได้ไม่เกิน 100,000 บาท"),
+  soldOut: checkbox,
+});
+
 export const pickupSchema = z.object({
   intervalMin: intIn(5, 120),
   capacity: intIn(1, 500),
@@ -110,6 +132,7 @@ export const pickupSchema = z.object({
 });
 
 export const ORDER_NOTES = ["ไม่เผ็ด", "เผ็ดมาก", "ไม่ใส่ผัก", "แยกน้ำ", "ขอช้อนส้อม"] as const;
+export const ITEM_NOTE_MAX = 140;
 
 export const contactSchema = z.object({
   name: text(60),
@@ -130,7 +153,14 @@ export const orderSchema = contactSchema.extend({
   pickupAt: z.string().datetime({ offset: true }),
   notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
   items: z
-    .array(z.object({ menuItemId: z.string().uuid(), qty: z.number().int().min(1).max(50) }))
+    .array(
+      z.object({
+        menuItemId: z.string().uuid(),
+        qty: z.number().int().min(1).max(50),
+        choiceIds: z.array(z.string().uuid()).max(60).default([]),
+        note: z.string().trim().max(ITEM_NOTE_MAX, `หมายเหตุยาวไม่เกิน ${ITEM_NOTE_MAX} ตัวอักษร`).default(""),
+      }),
+    )
     .min(1, "เลือกอย่างน้อย 1 เมนู")
     .max(30),
 });

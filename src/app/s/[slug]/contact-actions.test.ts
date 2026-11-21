@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   store: { set: vi.fn(), delete: vi.fn() },
   upsertCustomer: vi.fn(),
   rpcError: null as { message: string } | null,
+  rpcCalls: [] as unknown[][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -30,7 +31,7 @@ vi.mock("@/lib/shop-public", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: () => ({
     from: () => ({ select: () => ({ eq() { return this; }, maybeSingle: async () => ({ data: { accepts_reference_photo: false }, error: null }) }) }),
-    rpc: () => ({ single: async () => (state.rpcError ? { data: null, error: state.rpcError } : { data: { id: "b1", code: "A1", status: "confirmed", staff_id: "s1", queue_no: 7 }, error: null }) }),
+    rpc: (...args: unknown[]) => (state.rpcCalls.push(args), { single: async () => (state.rpcError ? { data: null, error: state.rpcError } : { data: { id: "b1", code: "A1", status: "confirmed", staff_id: "s1", queue_no: 7 }, error: null }) }),
   }),
 }));
 
@@ -58,6 +59,7 @@ describe("remembered customer contact", () => {
     state.store.delete.mockReset();
     state.upsertCustomer.mockReset().mockResolvedValue("customer-1");
     state.rpcError = null;
+    state.rpcCalls = [];
   });
 
   it("books with the phone on file when the customer keeps saved details", async () => {
@@ -103,6 +105,23 @@ describe("remembered customer contact", () => {
     expect(result.ok).toBe(true);
     expect(state.upsertCustomer).toHaveBeenCalledWith("shop-1", "May", "0990094187");
     expect(state.store.set).toHaveBeenCalledWith("remember_contact_shop-1", "1", expect.objectContaining({ httpOnly: true }));
+  });
+
+  it("sends chosen options and the line note for the server to price", async () => {
+    state.shop = { id: "shop-1", slug: "sample-shop", type: "food", deposits_enabled: true };
+    const choice = "44444444-4444-4444-8444-444444444444";
+    const result = await placeOrder("sample-shop", order({ phone: "0811111111", items: [{ menuItemId: ITEM, qty: 2, choiceIds: [choice], note: " no peanuts " }, { menuItemId: ITEM, qty: 1 }] }));
+    expect(result.ok).toBe(true);
+    expect(state.rpcCalls[0]).toEqual(["create_order", expect.objectContaining({
+      p_items: [{ menu_item_id: ITEM, qty: 2, choice_ids: [choice], note: "no peanuts" }, { menu_item_id: ITEM, qty: 1, choice_ids: [], note: "" }],
+    })]);
+  });
+
+  it("rejects a line note over the limit before calling the database", async () => {
+    state.shop = { id: "shop-1", slug: "sample-shop", type: "food", deposits_enabled: true };
+    const result = await placeOrder("sample-shop", order({ phone: "0811111111", items: [{ menuItemId: ITEM, qty: 1, note: "x".repeat(141) }] }));
+    expect(result.ok).toBe(false);
+    expect(state.rpcCalls).toHaveLength(0);
   });
 
   it("forgets this device by dropping the guest identity and the opt-in", async () => {

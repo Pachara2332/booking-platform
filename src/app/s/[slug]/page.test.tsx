@@ -57,6 +57,16 @@ describe("customer shop header", () => {
     expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("FLOW"));
   });
 
+  it("shows the shop cancel policy in the header only when set", async () => {
+    expect(await render()).not.toContain("นโยบายการยกเลิกและคืนเงิน");
+    state.shop = { ...state.shop, cancel_before_hours: 3, deposits_enabled: true, cancel_policy: "ยกเลิกหลัง 3 ชม. ไม่คืนมัดจำ" };
+    const header = (await render()).match(/<header[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
+    expect(header).toContain("นโยบายการยกเลิกและคืนเงิน");
+    expect(header).toContain("เลื่อนหรือยกเลิกเองได้ก่อนเวลานัด 3 ชั่วโมง");
+    expect(header).toContain("ยกเลิกหลัง 3 ชม. ไม่คืนมัดจำ");
+    expect(state.flowProps.at(-1)?.cancelPolicy).toBe("ยกเลิกหลัง 3 ชม. ไม่คืนมัดจำ");
+  });
+
   it("makes call and map tap targets at least 44px", async () => {
     const out = await render();
     for (const link of out.match(/<a[^>]*href="(?:tel:|https:\/\/www\.google)[^>]*>/g) ?? []) expect(link).toContain("min-h-11");
