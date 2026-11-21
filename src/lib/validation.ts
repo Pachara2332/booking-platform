@@ -198,6 +198,7 @@ export const reserveTableSchema = contactSchema.extend({
   zoneId: z.string().uuid(),
   partySize: z.number().int().min(1, "อย่างน้อย 1 คน").max(50, "สูงสุด 50 คน"),
   discountCode: z.string().trim().toUpperCase().max(20, "โค้ดยาวไม่เกิน 20 ตัว").optional().default(""),
+  tableId: z.string().uuid().nullable().optional().default(null),
 });
 
 export const discountCodeSchema = z.object({

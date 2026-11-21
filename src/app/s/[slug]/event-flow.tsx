@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { BottomBar, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
 import type { SavedContact } from "@/lib/customer";
-import type { PublicEvent, PublicZone } from "@/lib/shop-public";
+import type { PublicEvent, PublicTable, PublicZone } from "@/lib/shop-public";
 import { maxParty, payWord, unit, Venue, when, type BookingWindow } from "./event-shared";
 import { formatBaht } from "@/lib/money";
 import { joinWaitlist, previewDiscount, reserveTable } from "./actions";
@@ -23,17 +23,19 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
   const router = useRouter();
   const [step, setStep] = useState<Step>("zone");
   const [zoneId, setZoneId] = useState<string | null>(null);
+  const [tableId, setTableId] = useState<string | null>(null);
   const [partySize, setPartySize] = useState(2);
   const [contact, setContact] = useState(() => emptyContact(saved));
   const [errors, setErrors] = useState<Record<string, string>>();
   const [message, setMessage] = useState<string>();
   const [pending, start] = useTransition();
-  const [reserved, setReserved] = useState<{ id: string; status: string; ticketCode: string; qr: string | null; event: PublicEvent; zone: PublicZone }>();
+  const [reserved, setReserved] = useState<{ id: string; status: string; ticketCode: string; qr: string | null; event: PublicEvent; zone: PublicZone; tableLabel: string | null }>();
   const [waitlisted, setWaitlisted] = useState(false);
   const [codeInput, setCodeInput] = useState("");
   const [discount, setDiscount] = useState<{ code: string; amount: number; key: string }>();
   const [codeMessage, setCodeMessage] = useState<string>();
   const zone = selected.zones.find((z) => z.id === zoneId);
+  const table = selected.tables.find((t) => t.id === tableId && t.zone_id === zoneId);
   const waiting = zone?.left === 0;
   const partyMax = (z: PublicZone) => (z.left === 0 ? z.max_party_size : maxParty(z));
   const index = STEPS.findIndex(([key]) => key === step);
@@ -60,8 +62,9 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function pickZone(z: PublicZone) {
+  function pickZone(z: PublicZone, pick: PublicTable | null = null) {
     setZoneId(z.id);
+    setTableId(pick?.id ?? null);
     setPartySize((n) => Math.min(Math.max(n, 1), partyMax(z)));
     go("party");
   }
@@ -84,15 +87,19 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
       return;
     }
     start(async () => {
-      const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember, discountCode: applied?.code ?? "" });
+      const r = await reserveTable(slug, { eventId: selected.id, zoneId: zone.id, partySize, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember, discountCode: applied?.code ?? "", tableId: table?.id ?? null });
       if (r.ok) {
-        setReserved({ ...r.data, event: selected, zone });
+        setReserved({ ...r.data, event: selected, zone, tableLabel: table?.label ?? null });
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
       setErrors(r.errors);
       setMessage(r.message);
       if (r.errors?.partySize) setStep("party");
+      else if (table && !r.errors) {
+        setTableId(null);
+        setStep("zone");
+      }
       router.refresh();
     });
   }
@@ -110,7 +117,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
     return (
       <section className="grid gap-4">
         <p className="rounded-2xl bg-green-50 p-4 text-base font-semibold text-green-900">จองแล้ว เก็บตั๋วนี้ไว้โชว์ที่หน้างาน</p>
-        <EventTicket timeZone={timeZone} ticket={{ title: reserved.event.title, startsAt: reserved.event.starts_at, doorsOpenAt: reserved.event.doors_open_at, venueName: reserved.event.venue_name, zoneName: reserved.zone.name, kind: reserved.zone.kind, tableLabel: null, partySize, code: reserved.ticketCode, qr: reserved.qr, checkedIn: false }} />
+        <EventTicket timeZone={timeZone} ticket={{ title: reserved.event.title, startsAt: reserved.event.starts_at, doorsOpenAt: reserved.event.doors_open_at, venueName: reserved.event.venue_name, zoneName: reserved.zone.name, kind: reserved.zone.kind, tableLabel: reserved.tableLabel, partySize, code: reserved.ticketCode, qr: reserved.qr, checkedIn: false }} />
         <Venue event={reserved.event} />
         <Link href={`/s/${slug}/me`} className="flex min-h-12 items-center justify-center rounded-full bg-night font-semibold text-white">ดูการจองของฉัน</Link>
       </section>
@@ -156,6 +163,33 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
             </div>
           </div>
           {bookingWindow.label && <p className={`rounded-2xl p-4 text-base ${bookingWindow.open ? "border border-hairline bg-white text-stone" : "bg-amber-50 font-semibold text-amber-900"}`}>{bookingWindow.label}</p>}
+          {selected.floor_plan_url && selected.tables.length > 0 && (
+            <div className="mt-2 grid gap-2">
+              <h2 className="text-lg font-bold">เลือกโต๊ะจากแผนผัง <span className="text-sm font-normal text-stone">(ไม่บังคับ)</span></h2>
+              <div className="relative overflow-hidden rounded-2xl border border-hairline bg-white">
+                <Image src={selected.floor_plan_url} alt={`แผนผัง ${selected.title}`} width={1200} height={800} unoptimized className="h-auto w-full" />
+                {selected.tables.map((t) => {
+                  const z = selected.zones.find((x) => x.id === t.zone_id);
+                  const off = t.taken || !z || z.left === 0 || !bookingWindow.open;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      disabled={off}
+                      aria-pressed={t.id === tableId}
+                      aria-label={`โต๊ะ ${t.label} · ${z?.name ?? ""}${t.taken ? " · จองแล้ว" : ""}`}
+                      onClick={() => z && pickZone(z, t)}
+                      style={{ left: `${t.x}%`, top: `${t.y}%` }}
+                      className="absolute grid min-h-9 min-w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-[var(--brand)] px-1.5 text-sm font-bold text-white shadow-md disabled:bg-zinc-400 disabled:text-zinc-100 aria-pressed:ring-4 aria-pressed:ring-night/40"
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-sm text-stone">แตะเลขโต๊ะเพื่อเลือก · สีเทาคือมีคนจองแล้ว · หรือเลือกโซนด้านล่าง ร้านจะจัดโต๊ะให้</p>
+            </div>
+          )}
           <div className="mt-2 grid">
             <h2 className="border-b border-hairline pb-2 text-lg font-bold">เลือกโซน</h2>
             {selected.zones.map((z) => (
@@ -174,7 +208,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
       {step === "party" && zone && (
         <div className="grid gap-4 rounded-2xl border border-hairline bg-white p-5">
           <h2 className="text-xl font-bold">{zone.kind === "ticket" ? "กี่ที่นั่ง" : "มากี่คน"}</h2>
-          <p className="text-base text-stone">{zone.name} · {zone.kind === "ticket" ? `สูงสุด ${partyMax(zone)} ที่` : `โต๊ะละไม่เกิน ${zone.max_party_size} คน`}</p>
+          <p className="text-base text-stone">{zone.name}{table ? ` · โต๊ะ ${table.label}` : ""} · {zone.kind === "ticket" ? `สูงสุด ${partyMax(zone)} ที่` : `โต๊ะละไม่เกิน ${zone.max_party_size} คน`}</p>
           {waiting && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">โซนนี้เต็มแล้ว เข้าคิวรอได้ ถ้ามีคนยกเลิกร้านจะแจ้งให้จอง</p>}
           <div className="flex items-center justify-center gap-6">
             <button type="button" aria-label="ลดจำนวนคน" disabled={partySize <= 1} className="size-14 rounded-full border-2 border-[var(--brand)] text-2xl text-[var(--brand)] disabled:opacity-30" onClick={() => setPartySize(partySize - 1)}>−</button>
@@ -204,6 +238,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
           <dl className="grid gap-2 rounded-2xl border border-hairline bg-white p-4 text-base">
             <div className="flex justify-between gap-3"><dt className="text-stone">งาน</dt><dd className="text-right font-semibold">{selected.title}</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-stone">โซน</dt><dd className="text-right">{zone.name}</dd></div>
+            {table && <div className="flex justify-between gap-3"><dt className="text-stone">โต๊ะ</dt><dd className="text-right font-semibold">{table.label}</dd></div>}
             <div className="flex justify-between gap-3"><dt className="text-stone">จำนวน</dt><dd className="text-right">{partySize} {zone.kind === "ticket" ? "ที่นั่ง" : "คน"}</dd></div>
             {applied && <div className="flex justify-between gap-3"><dt className="text-stone">ส่วนลด {applied.code}</dt><dd className="text-right text-green-700">−{formatBaht(applied.amount)}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-dashed border-hairline pt-3"><dt className="text-stone">{base ? `${payWord(zone.kind)}ที่ต้องชำระ` : "ค่าใช้จ่าย"}</dt><dd className="text-right font-bold">{base ? formatBaht(total) : "ฟรี"}</dd></div>
@@ -216,7 +251,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
         {index > 0 && (
           <button type="button" aria-label="ย้อนกลับ" className="grid size-11 shrink-0 place-items-center rounded-full border border-white/25" onClick={() => go(STEPS[index - 1][0])}><Icon name="arrowLeft" className="size-5" /></button>
         )}
-        <div className="min-w-0 flex-1 truncate text-sm text-white/70">{zone ? `${zone.name} · ${partySize} คน` : selected.title}</div>
+        <div className="min-w-0 flex-1 truncate text-sm text-white/70">{zone ? `${zone.name}${table ? ` · โต๊ะ ${table.label}` : ""} · ${partySize} คน` : selected.title}</div>
         {step === "zone" && zone && <PrimaryButton onClick={() => go("party")}>ต่อไป</PrimaryButton>}
         {step === "party" && <PrimaryButton onClick={() => go("contact")}>ต่อไป</PrimaryButton>}
         {step === "contact" && <PrimaryButton disabled={pending} onClick={submit}>{pending ? "กำลังส่ง…" : waiting ? "เข้าคิวรอ" : total ? `จองและชำระ ${formatBaht(total)}` : `จอง${unit(zone?.kind ?? "table")}`}</PrimaryButton>}

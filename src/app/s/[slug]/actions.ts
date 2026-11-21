@@ -337,7 +337,7 @@ export async function reserveTable(slug: string, input: unknown): Promise<Result
   const customerId = await upsertCustomer(shop.id, d.name, d.phone);
   if (!customerId) return { ok: false, message: "กรุณาเข้าสู่ระบบ LINE ใหม่" };
   const { data, error } = await supabaseAdmin()
-    .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_code: d.discountCode || null })
+    .rpc("create_event_reservation", { p_shop: shop.id, p_customer: customerId, p_event: d.eventId, p_zone: d.zoneId, p_party_size: d.partySize, p_code: d.discountCode || null, p_table: d.tableId })
     .single<{ id: string; status: string; ticket_code: string }>();
   if (error || !data) return { ok: false, message: error?.code === "P0006" ? "งานหรือโซนนี้ไม่เปิดรับจองแล้ว" : customerErrorMessage(error) };
   await rememberContact(shop.id, fields.rememberContact === true);

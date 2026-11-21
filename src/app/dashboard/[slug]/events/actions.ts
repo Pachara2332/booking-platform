@@ -263,3 +263,113 @@ export async function setReservationTable(slug: string, id: string, label: strin
   refresh(slug);
   return { ok: true };
 }
+
+const pinSchema = z.object({
+  eventId: uuid,
+  zoneId: uuid,
+  label: z.string().trim().min(1, "ใส่เลขโต๊ะ").max(20, "เลขโต๊ะยาวไม่เกิน 20 ตัวอักษร"),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+});
+
+async function ownerOf(slug: string) {
+  const access = await getShopAccess(slug);
+  return canManageShop(access.role) && access.shop.type === "event" ? access : null;
+}
+
+export async function uploadFloorPlan(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const eventId = uuid.safeParse(formData.get("eventId"));
+  if (!eventId.success) return { message: "ข้อมูลไม่ถูกต้อง" };
+  const checked = await validateShopImage(formData.get("plan"), "poster");
+  if (checked.error) return { errors: { plan: checked.error.replace("โปสเตอร์", "แผนผัง") } };
+  if (!checked.file) return { errors: { plan: "เลือกรูปแผนผังร้าน" } };
+  const { data: before } = await access.supabase.from("events").select("floor_plan_path, cancelled_at").eq("id", eventId.data).eq("shop_id", access.shop.id).maybeSingle<{ floor_plan_path: string | null; cancelled_at: string | null }>();
+  if (!before) return { message: "ไม่พบงาน" };
+  if (before.cancelled_at) return { message: CANCELLED };
+  const storage = access.supabase.storage.from("event-posters");
+  const path = `${access.shop.id}/plan-${randomUUID()}.${POSTER_TYPES[checked.file.type]}`;
+  const { error: uploadError } = await storage.upload(path, checked.file, { contentType: checked.file.type, cacheControl: "31536000", upsert: false });
+  if (uploadError) return { message: "อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  const { error } = await access.supabase.from("events").update({ floor_plan_path: path }).eq("id", eventId.data).eq("shop_id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { message: dbErrorMessage(error) };
+  }
+  if (before.floor_plan_path) await storage.remove([before.floor_plan_path]);
+  refresh(access.shop.slug);
+  return { ok: true, message: "บันทึกแผนผังแล้ว แตะบนรูปเพื่อวางโต๊ะ" };
+}
+
+export async function removeFloorPlan(slug: string, eventId: string): Promise<OpsResult> {
+  const access = await ownerOf(slug);
+  if (!access || !uuid.safeParse(eventId).success) return { ok: false, message: "ไม่มีสิทธิ์จัดการร้านนี้" };
+  const { data: before } = await access.supabase.from("events").select("floor_plan_path").eq("id", eventId).eq("shop_id", access.shop.id).maybeSingle<{ floor_plan_path: string | null }>();
+  if (!before?.floor_plan_path) return { ok: true };
+  const { error: pinError } = await access.supabase.from("event_tables").delete().eq("event_id", eventId).eq("shop_id", access.shop.id);
+  if (pinError) return { ok: false, message: dbErrorMessage(pinError) };
+  const { error } = await access.supabase.from("events").update({ floor_plan_path: null }).eq("id", eventId).eq("shop_id", access.shop.id);
+  if (error) return { ok: false, message: dbErrorMessage(error) };
+  await access.supabase.storage.from("event-posters").remove([before.floor_plan_path]);
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function addTablePin(slug: string, input: unknown): Promise<OpsResult> {
+  const access = await ownerOf(slug);
+  if (!access) return { ok: false, message: "ไม่มีสิทธิ์จัดการร้านนี้" };
+  const parsed = pinSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" };
+  const p = parsed.data;
+  const { error } = await access.supabase.from("event_tables").insert({ shop_id: access.shop.id, event_id: p.eventId, zone_id: p.zoneId, label: p.label, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+  if (error) return { ok: false, message: error.code === "23505" ? `มีโต๊ะ ${p.label} ในงานนี้แล้ว` : error.code === "42501" ? "วางโต๊ะได้เฉพาะโซนแบบโต๊ะของงานนี้" : dbErrorMessage(error) };
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function deleteTablePin(slug: string, id: string): Promise<OpsResult> {
+  const access = await ownerOf(slug);
+  if (!access || !uuid.safeParse(id).success) return { ok: false, message: "ไม่มีสิทธิ์จัดการร้านนี้" };
+  const { error } = await access.supabase.from("event_tables").delete().eq("id", id).eq("shop_id", access.shop.id);
+  if (error) return { ok: false, message: dbErrorMessage(error) };
+  refresh(slug);
+  return { ok: true };
+}
+
+export async function copyFloorPlan(slug: string, fromEventId: string, toEventId: string): Promise<OpsResult> {
+  const access = await ownerOf(slug);
+  if (!access || !uuid.safeParse(fromEventId).success || !uuid.safeParse(toEventId).success || fromEventId === toEventId) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const db = access.supabase;
+  const [{ data: source }, { data: target }] = await Promise.all([
+    db.from("events").select("floor_plan_path, event_zones(id, name, kind), event_tables(zone_id, label, x, y)").eq("id", fromEventId).eq("shop_id", access.shop.id).maybeSingle<{ floor_plan_path: string | null; event_zones: { id: string; name: string; kind: string }[]; event_tables: { zone_id: string; label: string; x: number; y: number }[] }>(),
+    db.from("events").select("floor_plan_path, cancelled_at, event_zones(id, name, kind)").eq("id", toEventId).eq("shop_id", access.shop.id).maybeSingle<{ floor_plan_path: string | null; cancelled_at: string | null; event_zones: { id: string; name: string; kind: string }[] }>(),
+  ]);
+  if (!source?.floor_plan_path || !target) return { ok: false, message: "ไม่พบแผนผังที่จะคัดลอก" };
+  if (target.cancelled_at) return { ok: false, message: CANCELLED };
+  if (target.floor_plan_path) return { ok: false, message: "งานนี้มีแผนผังแล้ว ลบแผนผังเดิมก่อน" };
+  const storage = db.storage.from("event-posters");
+  const path = `${access.shop.id}/plan-${randomUUID()}.${source.floor_plan_path.split(".").pop()}`;
+  const original = await fetch(storage.getPublicUrl(source.floor_plan_path).data.publicUrl).catch(() => null);
+  const type = original?.headers.get("content-type") ?? "";
+  if (!original?.ok || !POSTER_TYPES[type]) return { ok: false, message: "คัดลอกรูปแผนผังไม่สำเร็จ ลองอัปโหลดใหม่" };
+  const { error: copyError } = await storage.upload(path, await original.blob(), { contentType: type, cacheControl: "31536000", upsert: false });
+  if (copyError) return { ok: false, message: "คัดลอกรูปแผนผังไม่สำเร็จ ลองอัปโหลดใหม่" };
+  const { error } = await db.from("events").update({ floor_plan_path: path }).eq("id", toEventId).eq("shop_id", access.shop.id);
+  if (error) {
+    await storage.remove([path]);
+    return { ok: false, message: dbErrorMessage(error) };
+  }
+  const zoneByName = new Map(target.event_zones.filter((z) => z.kind === "table").map((z) => [z.name, z.id]));
+  const nameOf = new Map(source.event_zones.map((z) => [z.id, z.name]));
+  const pins = source.event_tables.flatMap((t) => {
+    const zoneId = zoneByName.get(nameOf.get(t.zone_id) ?? "");
+    return zoneId ? [{ shop_id: access.shop.id, event_id: toEventId, zone_id: zoneId, label: t.label, x: t.x, y: t.y }] : [];
+  });
+  if (pins.length) {
+    const { error: pinError } = await db.from("event_tables").insert(pins);
+    if (pinError) return { ok: false, message: dbErrorMessage(pinError) };
+  }
+  refresh(slug);
+  return { ok: true };
+}

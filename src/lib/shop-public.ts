@@ -195,12 +195,15 @@ export async function getFoodCatalog(shop: PublicShop) {
 
 export type ZoneKind = "table" | "ticket";
 export type PublicZone = { id: string; name: string; kind: ZoneKind; max_party_size: number; deposit_satang: number; left: number };
-export type PublicEvent = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_url: string | null; zones: PublicZone[] };
+export type PublicEvent = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_url: string | null; floor_plan_url: string | null; tables: PublicTable[]; zones: PublicZone[] };
+export type PublicTable = { id: string; zone_id: string; label: string; x: number; y: number; taken: boolean };
 
-type EventCatalogRow = Omit<PublicEvent, "zones" | "poster_url"> & {
+type EventCatalogRow = Omit<PublicEvent, "zones" | "poster_url" | "floor_plan_url" | "tables"> & {
   poster_path: string | null;
+  floor_plan_path: string | null;
+  event_tables: Omit<PublicTable, "taken">[];
   event_zones: (Omit<PublicZone, "left"> & { table_count: number; sort: number })[];
-  event_reservations: { zone_id: string; party_size: number; status: string; hold_expires_at: string | null }[];
+  event_reservations: { zone_id: string; party_size: number; status: string; hold_expires_at: string | null; table_label: string | null }[];
 };
 
 export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> {
@@ -209,15 +212,20 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
   const now = new Date();
   const { data } = await db
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, party_size, status, hold_expires_at)")
+    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, event_tables(id, zone_id, label, x, y), event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, party_size, status, hold_expires_at, table_label)")
     .eq("shop_id", shop.id)
     .eq("active", true)
     .gt("starts_at", now.toISOString())
     .order("starts_at")
     .limit(30);
-  return ((data ?? []) as EventCatalogRow[]).map(({ poster_path, event_zones, event_reservations, ...event }) => ({
+  const holding = (r: EventCatalogRow["event_reservations"][number]) => r.status !== "cancelled" && !(r.status === "pending_payment" && r.hold_expires_at && new Date(r.hold_expires_at) < now);
+  return ((data ?? []) as EventCatalogRow[]).map(({ poster_path, floor_plan_path, event_tables, event_zones, event_reservations, ...event }) => ({
     ...event,
     poster_url: poster_path ? db.storage.from("event-posters").getPublicUrl(poster_path).data.publicUrl : null,
+    floor_plan_url: floor_plan_path ? db.storage.from("event-posters").getPublicUrl(floor_plan_path).data.publicUrl : null,
+    tables: floor_plan_path
+      ? event_tables.map((t) => ({ id: t.id, zone_id: t.zone_id, label: t.label, x: Number(t.x), y: Number(t.y), taken: event_reservations.some((r) => r.table_label === t.label && holding(r)) }))
+      : [],
     zones: [...event_zones]
       .sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
       .map((zone) => ({
@@ -227,7 +235,7 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
         max_party_size: zone.max_party_size,
         deposit_satang: zone.deposit_satang,
         left: Math.max(zone.table_count - event_reservations
-          .filter((r) => r.zone_id === zone.id && r.status !== "cancelled" && !(r.status === "pending_payment" && r.hold_expires_at && new Date(r.hold_expires_at) < now))
+          .filter((r) => r.zone_id === zone.id && holding(r))
           .reduce((n, r) => n + (zone.kind === "ticket" ? r.party_size : 1), 0), 0),
       })),
   }));
