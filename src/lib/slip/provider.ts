@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { serverEnv } from "@/lib/env";
 import type { SlipProvider } from "./index";
+import { slipok } from "./slipok";
 
 const mock: SlipProvider = {
   name: "mock",
@@ -20,8 +21,9 @@ const mock: SlipProvider = {
 
 export async function slipProviderReady() {
   try {
-    const mode = serverEnv().SLIP_PROVIDER;
-    return mode === "manual" || slipProvider().name === "mock";
+    const { SLIP_PROVIDER, SLIPOK_API_KEY, SLIPOK_BRANCH_ID } = serverEnv();
+    if (SLIP_PROVIDER === "slipok") return Boolean(SLIPOK_API_KEY && SLIPOK_BRANCH_ID);
+    return SLIP_PROVIDER === "manual" || slipProvider().name === "mock";
   } catch {
     return false;
   }
@@ -39,6 +41,7 @@ export function slipProvider(): SlipProvider {
     }
     return mock;
   }
+  if (SLIP_PROVIDER === "slipok") return slipok;
   if (SLIP_PROVIDER === "manual") throw new Error("manual slip review does not use an automated provider");
   throw new Error(`unknown slip provider ${SLIP_PROVIDER}`);
 }

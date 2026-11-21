@@ -13,6 +13,7 @@ import { DeleteCustomerAccount } from "./delete-account";
 import { ForgetDeviceButton } from "../forget-device";
 import { MessengerOptIn } from "./messenger-opt-in";
 import { MyWaitlist, type WaitlistEntry } from "./waitlist";
+import { LoyaltyCard } from "./loyalty-card";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -42,7 +43,7 @@ async function loadMine(shop: PublicShop, customerId: string) {
   if (shop.type === "food") {
     const { data } = await db
       .from("orders")
-      .select("id, queue_no, pickup_at, status, total_satang, notes, order_items(name_snapshot, qty, unit_price_satang)")
+      .select("id, queue_no, pickup_at, status, total_satang, notes, order_items(name_snapshot, qty, unit_price_satang, options, note)")
       .eq("customer_id", customerId)
       .gte("pickup_at", since)
       .order("pickup_at", { ascending: false });
@@ -77,9 +78,10 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const [customer, identity] = await Promise.all([findCustomer(shop.id), customerIdentity(shop.id, false)]);
   const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [], waitlist: [] };
   let content = <p className="rounded-2xl border border-hairline bg-white p-4 text-base text-stone">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
-  if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} />;
-  if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} />;
-  if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} />;
+  const policy = { hours: shop.cancel_before_hours, text: shop.cancel_policy ?? null };
+  if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} policy={policy} />;
+  if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} policy={policy} />;
+  if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} policy={policy} />;
 
   return (
     <main data-customer-ui className="mx-auto grid w-full max-w-md gap-4 px-4 py-6" style={{ "--brand": brandColor(shop) } as CSSProperties}>
@@ -97,6 +99,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       {searchParams.deleted === "1" && <p role="status" className="rounded-2xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
       {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
+      <LoyaltyCard slug={slug} />
       <h2 className="mt-4 text-lg font-bold">บัญชีและข้อมูลของฉัน</h2>
       <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}

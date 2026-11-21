@@ -13,12 +13,13 @@ import { joinWaitlist, previewDiscount, reserveTable } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
 import { PaymentPanel } from "./payment-panel";
 import { EventTicket } from "./event-ticket";
+import { CancelPolicy, cancelRule } from "./cancel-policy";
 import { Icon } from "@/components/icons";
 
 type Step = "zone" | "party" | "contact";
 const STEPS: [Step, string][] = [["zone", "เลือกโซน"], ["party", "จำนวนคน"], ["contact", "ข้อมูลติดต่อ"]];
 
-export function EventFlow({ slug, timeZone, event: selected, booking: bookingWindow, cancelHours, saved }: { slug: string; timeZone: string; event: PublicEvent; booking: BookingWindow; cancelHours: number; saved: SavedContact | null }) {
+export function EventFlow({ slug, timeZone, event: selected, booking: bookingWindow, cancelHours, cancelPolicy, saved }: { slug: string; timeZone: string; event: PublicEvent; booking: BookingWindow; cancelHours: number; cancelPolicy: string | null; saved: SavedContact | null }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("zone");
   const [zoneId, setZoneId] = useState<string | null>(null);
@@ -206,8 +207,8 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
             <div className="flex justify-between gap-3"><dt className="text-stone">จำนวน</dt><dd className="text-right">{partySize} {zone.kind === "ticket" ? "ที่นั่ง" : "คน"}</dd></div>
             {applied && <div className="flex justify-between gap-3"><dt className="text-stone">ส่วนลด {applied.code}</dt><dd className="text-right text-green-700">−{formatBaht(applied.amount)}</dd></div>}
             <div className="flex justify-between gap-3 border-t border-dashed border-hairline pt-3"><dt className="text-stone">{base ? `${payWord(zone.kind)}ที่ต้องชำระ` : "ค่าใช้จ่าย"}</dt><dd className="text-right font-bold">{base ? formatBaht(total) : "ฟรี"}</dd></div>
-            <p className="text-sm text-stone">ยกเลิกเองได้ก่อนเริ่มงาน {cancelHours} ชม.</p>
           </dl>
+          <CancelPolicy rule={cancelRule("event", cancelHours, total > 0)} policy={cancelPolicy} />
         </div>
       )}
 

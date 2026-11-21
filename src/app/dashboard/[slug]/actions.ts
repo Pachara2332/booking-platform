@@ -7,6 +7,7 @@ import { getShopAccess } from "@/lib/auth";
 import { canManageShop, isAppointmentShop } from "@/lib/shop-access";
 import { dbErrorMessage, type ActionState } from "@/lib/action";
 import {
+  cancelPolicySchema,
   fieldErrors,
   liffSettingsSchema,
   menuItemSchema,
@@ -82,6 +83,17 @@ export async function updateShopInfo(_: ActionState, formData: FormData): Promis
   if (error) return { message: dbErrorMessage(error) };
   revalidatePath(`/s/${access.shop.slug}`);
   return done(access.shop.slug);
+}
+
+export async function updateCancelPolicy(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { denied, access } = await owner(formData);
+  if (denied) return denied;
+  const parsed = cancelPolicySchema.safeParse(fields(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error } = await access.supabase.from("shops").update({ cancel_policy: parsed.data.cancelPolicy }).eq("id", access.shop.id);
+  if (error) return { message: dbErrorMessage(error) };
+  revalidatePath(`/s/${access.shop.slug}`, "layout");
+  return done(access.shop.slug, "บันทึกนโยบายแล้ว");
 }
 
 const logoTypes = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;

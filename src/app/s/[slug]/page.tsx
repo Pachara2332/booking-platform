@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { BookingFlow } from "./booking-flow";
 import { OrderFlow } from "./order-flow";
 import { bookingWindow, leftLabel, when } from "./event-shared";
+import { cancelRule } from "./cancel-policy";
 
 const TYPE_ICON = { salon: "scissors", barber: "scissors", food: "utensils", event: "calendar" } as const;
 const monthShort = (iso: string, timeZone: string) => new Intl.DateTimeFormat("th-TH", { month: "short", timeZone }).format(new Date(iso));
@@ -62,6 +63,15 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
             {hoursDisplay.days.map((day) => <div key={day.weekday} className="flex justify-between gap-3"><dt>{day.name}</dt><dd className="text-right text-stone">{day.label}</dd></div>)}
           </dl>
         </details>}
+        {shop.cancel_policy && <details className="group text-base">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-medium text-[var(--brand)]">
+            <Icon name="shield" className="size-4" />นโยบายการยกเลิกและคืนเงิน<Icon name="chevronDown" className="size-4 transition group-open:rotate-180" />
+          </summary>
+          <div className="grid gap-2 rounded-2xl border border-hairline bg-white p-4">
+            <p className="text-sm text-stone">{cancelRule(shop.type, shop.cancel_before_hours, shop.deposits_enabled)}</p>
+            <p className="whitespace-pre-line break-words">{shop.cancel_policy}</p>
+          </div>
+        </details>}
       </header>
       {shop.type === "food" ? <FoodSection shop={shop} /> : shop.type === "event" ? <EventSection shop={shop} /> : <BookingSection shop={shop} />}
     </main>
@@ -70,12 +80,12 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
 
 async function BookingSection({ shop }: { shop: PublicShop }) {
   const [{ services, staff }, dates, saved] = await Promise.all([getBookingCatalog(shop.id), bookableDates(shop), savedContactFor(shop.id)]);
-  return <BookingFlow slug={shop.slug} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} depositsEnabled={shop.deposits_enabled} saved={saved} />;
+  return <BookingFlow slug={shop.slug} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} cancelPolicy={shop.cancel_policy ?? null} depositsEnabled={shop.deposits_enabled} saved={saved} />;
 }
 
 async function FoodSection({ shop }: { shop: PublicShop }) {
   const [{ menu, slots }, saved] = await Promise.all([getFoodCatalog(shop), savedContactFor(shop.id)]);
-  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} saved={saved} />;
+  return <OrderFlow slug={shop.slug} timeZone={shop.timezone} menu={menu} slots={slots} paymentConfigured={shop.deposits_enabled} cancelPolicy={shop.cancel_policy ?? null} saved={saved} />;
 }
 
 async function EventSection({ shop }: { shop: PublicShop }) {

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
@@ -144,7 +145,7 @@ export function ShopPaymentQrForm({ slug, qrUrl }: { slug: string; qrUrl: string
       </form>
       {qrUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
         <input type="hidden" name="slug" value={slug} />
-        <SubmitButton>เอา QR ออก</SubmitButton>
+        <ConfirmButton title="เอา QR รับเงินออก?" description="ลูกค้าจะชำระเงินออนไลน์ไม่ได้จนกว่าจะตั้ง QR หรือพร้อมเพย์ใหม่" confirmLabel="เอา QR ออก" className="min-h-11 rounded-xl border border-red-200 px-4 text-base font-semibold text-red-700 disabled:opacity-50">เอา QR ออก</ConfirmButton>
         <FormMessage state={removeState} />
       </form>}
       <p className="text-xs text-zinc-500">รูป QR นี้จะแสดงให้ลูกค้าเห็นเพื่อโอนเงิน การอ่าน QR/OCR ไม่ยืนยันว่าเงินเข้าบัญชี ร้านต้องตรวจรายการในแอปธนาคารก่อนกดยืนยัน</p>
@@ -178,7 +179,7 @@ export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logo
           </form>
           {logoUrl && <form action={removeAction} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="slug" value={slug} />
-            <SubmitButton>เอาโลโก้ออก</SubmitButton>
+            <ConfirmButton title="เอาโลโก้ร้านออก?" confirmLabel="เอาโลโก้ออก" className="min-h-11 rounded-xl border border-red-200 px-4 text-base font-semibold text-red-700 disabled:opacity-50">เอาโลโก้ออก</ConfirmButton>
             <FormMessage state={removeState} />
           </form>}
         </div>
@@ -194,7 +195,7 @@ export function ShopBrandForm({ slug, logoUrl, bannerUrl }: { slug: string; logo
           </form>
           {bannerUrl && <form action={removeBannerAction} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="slug" value={slug} />
-            <SubmitButton>เอาภาพปกออก</SubmitButton>
+            <ConfirmButton title="เอาภาพปกร้านออก?" confirmLabel="เอาภาพปกออก" className="min-h-11 rounded-xl border border-red-200 px-4 text-base font-semibold text-red-700 disabled:opacity-50">เอาภาพปกออก</ConfirmButton>
             <FormMessage state={removeBannerState} />
           </form>}
         </div>
@@ -406,7 +407,7 @@ export function ItemPhotoForm({ slug, kind, id, photoUrl }: { slug: string; kind
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="kind" value={kind} />
           <input type="hidden" name="id" value={id} />
-          <SubmitButton>เอารูปออก</SubmitButton>
+          <ConfirmButton title="เอารูปเมนูนี้ออก?" confirmLabel="เอารูปออก" className="min-h-11 rounded-xl border border-red-200 px-4 text-base font-semibold text-red-700 disabled:opacity-50">เอารูปออก</ConfirmButton>
           <FormMessage state={removeState} />
         </form>}
       </div>

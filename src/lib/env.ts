@@ -14,7 +14,9 @@ export function serverEnv() {
   return z
     .object({
       SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-      SLIP_PROVIDER: z.enum(["mock", "manual"]).default("manual"),
+      SLIP_PROVIDER: z.enum(["mock", "manual", "slipok"]).default("manual"),
+      SLIPOK_API_KEY: z.string().optional(),
+      SLIPOK_BRANCH_ID: z.string().optional(),
       CUSTOMER_SESSION_SECRET: z.string().min(32),
     })
     .parse(process.env);

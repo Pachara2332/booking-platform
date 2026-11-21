@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { ConfirmButton } from "@/components/confirm-dialog";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { SLIP_REASON_TEXT } from "@/lib/slip";
@@ -63,30 +64,26 @@ export function PaymentsTable({
     });
   }
 
-  function refund(id: string) {
-    start(async () => {
-      const r = await markRefunded(slug, id);
-      if (!r.ok) setMessage(r.message);
-      router.refresh();
-    });
+  async function refund(id: string) {
+    const r = await markRefunded(slug, id);
+    if (!r.ok) setMessage(r.message);
+    router.refresh();
   }
 
-  function confirm(id: string) {
-    const payment = payments.find((item) => item.id === id);
-    const amount = amounts[id] ?? (payment?.reported_paid_satang ? (payment.reported_paid_satang / 100).toFixed(2) : "");
-    start(async () => {
-      const r = await confirmSlipReview(slug, id, amount);
-      if (!r.ok) setMessage(r.message);
-      router.refresh();
-    });
+  function amountFor(p: Payment) {
+    return amounts[p.id] ?? (p.reported_paid_satang ? (p.reported_paid_satang / 100).toFixed(2) : "");
   }
 
-  function reject(id: string) {
-    start(async () => {
-      const r = await rejectSlipReview(slug, id);
-      if (!r.ok) setMessage(r.message);
-      router.refresh();
-    });
+  async function confirm(p: Payment) {
+    const r = await confirmSlipReview(slug, p.id, amountFor(p));
+    if (!r.ok) setMessage(r.message);
+    router.refresh();
+  }
+
+  async function reject(id: string) {
+    const r = await rejectSlipReview(slug, id);
+    if (!r.ok) setMessage(r.message);
+    router.refresh();
   }
 
   return (
@@ -142,22 +139,49 @@ export function PaymentsTable({
                   </button>
                 )}
                 {isOwner && p.status === "refund_pending" && (
-                  <button type="button" disabled={pending} onClick={() => refund(p.id)} className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white">
+                  <ConfirmButton
+                    title="บันทึกว่าคืนเงินแล้ว?"
+                    description={`ยืนยันว่าโอนคืน ${formatBaht(p.paid_satang ?? p.expected_satang)} ให้ ${who?.display_name ?? "ลูกค้า"} แล้ว รายการนี้จะเปลี่ยนเป็นคืนเงินแล้ว`}
+                    confirmLabel="คืนเงินแล้ว"
+                    tone="brand"
+                    disabled={pending}
+                    onConfirm={() => refund(p.id)}
+                    className="rounded-xl bg-zinc-900 px-3 py-2 text-sm font-semibold text-white"
+                  >
                     คืนเงินแล้ว
-                  </button>
+                  </ConfirmButton>
                 )}
                 {isOwner && p.review_requested_at && (
                   <div className="grid w-full gap-2 sm:w-72">
                     <label className="grid gap-1 text-xs font-semibold text-zinc-700">ยอดที่ตรวจในบัญชีแล้ว (บาท)
                       <input
                         inputMode="decimal"
-                        value={amounts[p.id] ?? (p.reported_paid_satang ? (p.reported_paid_satang / 100).toFixed(2) : "")}
+                        value={amountFor(p)}
                         onChange={(event) => setAmounts({ ...amounts, [p.id]: event.target.value })}
                         className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm"
                       />
                     </label>
-                    <button type="button" disabled={pending} onClick={() => confirm(p.id)} className="rounded-xl bg-green-700 px-3 py-2 text-sm font-semibold text-white">ยืนยันรับเงิน</button>
-                    <button type="button" disabled={pending} onClick={() => reject(p.id)} className="rounded-xl border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">ปฏิเสธและให้ส่งใหม่</button>
+                    <ConfirmButton
+                      title={`ยืนยันรับเงิน ${amountFor(p) || "-"} บาท?`}
+                      description={`ตรวจแล้วว่ายอดนี้เข้าบัญชีร้านจริง ระบบจะบันทึกว่า ${who?.display_name ?? "ลูกค้า"} ชำระแล้ว`}
+                      confirmLabel="ยืนยันรับเงิน"
+                      tone="brand"
+                      disabled={pending}
+                      onConfirm={() => confirm(p)}
+                      className="rounded-xl bg-green-700 px-3 py-2 text-sm font-semibold text-white"
+                    >
+                      ยืนยันรับเงิน
+                    </ConfirmButton>
+                    <ConfirmButton
+                      title="ปฏิเสธสลิปนี้?"
+                      description={`${who?.display_name ?? "ลูกค้า"} จะต้องส่งสลิปใหม่`}
+                      confirmLabel="ปฏิเสธสลิป"
+                      disabled={pending}
+                      onConfirm={() => reject(p.id)}
+                      className="rounded-xl border border-red-300 px-3 py-2 text-sm font-semibold text-red-700"
+                    >
+                      ปฏิเสธและให้ส่งใหม่
+                    </ConfirmButton>
                   </div>
                 )}
               </div>

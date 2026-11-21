@@ -16,6 +16,7 @@ export type PublicShop = {
   banner_path: string | null;
   timezone: string;
   cancel_before_hours: number;
+  cancel_policy?: string | null;
   slot_step_min: number;
   booking_lead_min: number;
   booking_days_ahead: number;
@@ -32,7 +33,7 @@ export const getPublicShop = cache(async (slug: string) => {
   await connection();
   const { data } = await supabaseAdmin()
     .from("shops")
-    .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, payment_qr_path, cancel_before_hours, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled, liff_id, liff_channel_id, theme")
+    .select("id, slug, type, name, address, phone, logo_path, banner_path, timezone, payment_qr_path, cancel_before_hours, cancel_policy, slot_step_min, booking_lead_min, booking_days_ahead, deposits_enabled, liff_id, liff_channel_id, theme")
     .eq("slug", slug)
     .eq("active", true)
     .maybeSingle<PublicShop>();
@@ -136,10 +137,23 @@ export async function slotsFor(shop: PublicShop, serviceId: string, staffId: str
   }).map((d) => d.toISOString());
 }
 
+type OptionRow = { id: string; name: string; sort: number; created_at: string };
+const bySort = (a: OptionRow, b: OptionRow) => a.sort - b.sort || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+
+export function menuOptions(groups: (OptionRow & { min_select: number; max_select: number; menu_option_choices: (OptionRow & { price_delta_satang: number; sold_out: boolean })[] | null })[]) {
+  return [...groups].sort(bySort).map((g) => ({
+    id: g.id,
+    name: g.name,
+    min: g.min_select,
+    max: g.max_select,
+    choices: [...(g.menu_option_choices ?? [])].sort(bySort).map((c) => ({ id: c.id, name: c.name, price_satang: c.price_delta_satang, sold_out: c.sold_out })),
+  }));
+}
+
 export async function getFoodCatalog(shop: PublicShop) {
   const db = supabaseAdmin();
   const [{ data: menu }, { data: cfg }, { hours, closed }] = await Promise.all([
-    db.from("menu_items").select("id, name, description, price_satang, sold_out, photo_path").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
+    db.from("menu_items").select("id, name, description, price_satang, sold_out, photo_path, menu_option_groups(id, name, min_select, max_select, sort, created_at, menu_option_choices(id, name, price_delta_satang, sold_out, sort, created_at))").eq("shop_id", shop.id).eq("active", true).order("sort").order("name"),
     db.from("pickup_settings").select("interval_min, capacity, lead_min").eq("shop_id", shop.id).maybeSingle<{ interval_min: number; capacity: number; lead_min: number }>(),
     getHours(shop.id, addDays(localDate(new Date(), shop.timezone), -1)),
   ]);
@@ -176,7 +190,7 @@ export async function getFoodCatalog(shop: PublicShop) {
     const used = (taken ?? []).filter((o) => new Date(o.pickup_at).getTime() === d.getTime()).length;
     return { at: d.toISOString(), left: Math.max(cfg!.capacity - used, 0), day: localDate(d, shop.timezone) === today ? "today" as const : "tomorrow" as const };
   });
-  return { menu: (menu ?? []).map(({ photo_path, ...item }) => ({ ...item, photo_url: itemPhotoUrl(photo_path) })), slots };
+  return { menu: (menu ?? []).map(({ photo_path, menu_option_groups, ...item }) => ({ ...item, photo_url: itemPhotoUrl(photo_path), options: menuOptions(menu_option_groups ?? []) })), slots };
 }
 
 export type ZoneKind = "table" | "ticket";
