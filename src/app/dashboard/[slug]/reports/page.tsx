@@ -12,7 +12,7 @@ type Bar = { key: string; label: string; value: number; display: string; note?: 
 type FoodReport = {
   kind: "food";
   days: { day: string; orders: number; revenue_satang: number }[];
-  totals: { orders: number; revenue_satang: number; cancelled: number };
+  totals: { orders: number; revenue_satang: number; partial_satang: number; partial_orders: number; cancelled: number };
   channels: { channel: "online" | "walkin"; orders: number; revenue_satang: number }[];
   methods: { method: string; revenue_satang: number }[];
   items: { name: string; qty: number; revenue_satang: number }[];
@@ -103,9 +103,9 @@ function FoodView({ report, timeZone }: { report: FoodReport; timeZone: string }
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Tile label="ยอดขาย" value={formatBaht(t.revenue_satang)} note="ออนไลน์ที่ชำระแล้ว + หน้าร้าน" />
+        <Tile label="ยอดขาย" value={formatBaht(t.revenue_satang)} note={t.partial_satang ? `รวมเงินที่รับแล้ว ${formatBaht(t.partial_satang)} จาก ${count(t.partial_orders)} ออเดอร์หน้าร้านที่ยังจ่ายไม่ครบ` : "ออนไลน์ที่ชำระแล้ว + หน้าร้าน"} />
         <Tile label="ออเดอร์" value={count(t.orders)} />
-        <Tile label="เฉลี่ยต่อบิล" value={formatBaht(t.orders ? Math.round(t.revenue_satang / t.orders) : 0)} />
+        <Tile label="เฉลี่ยต่อบิล" value={formatBaht(t.orders ? Math.round((t.revenue_satang - t.partial_satang) / t.orders) : 0)} />
         <Tile label="ยกเลิก" value={count(t.cancelled)} note="ไม่นับออเดอร์ที่หมดเวลาชำระ" />
       </div>
       <Section title="ยอดขายรายวัน">

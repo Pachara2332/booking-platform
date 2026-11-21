@@ -197,6 +197,22 @@ describe("counter payments", () => {
     await expect(as(STAFF, () => db.query(`select cancel_counter_order($1)`, [paid.id]))).rejects.toMatchObject({ code: "P0007" });
   });
 
+  it("cancels earlier days' counter orders that took no money when the next counter order is made", async () => {
+    const stale = async (queue: number) =>
+      (await db.query<{ id: string }>(
+        `insert into orders (shop_id, business_date, queue_no, pickup_at, status, pay_method, total_satang, source)
+         values ($1, (now() at time zone 'Asia/Bangkok')::date - 1, $2, now() - interval '1 day', 'pending_payment', 'prepaid', 5500, 'walkin') returning id`,
+        [SHOP, queue],
+      )).rows[0].id;
+    const untouched = await stale(901);
+    const partlyPaid = await stale(902);
+    await db.query(`insert into order_counter_payments (shop_id, order_id, method, amount_satang, received_satang, recorded_by) values ($1, $2, 'cash', 2000, 2000, $3)`, [SHOP, partlyPaid, STAFF]);
+    const today = await sell(STAFF, [{ menu_item_id: rice, qty: 1 }]);
+    await sell(STAFF, [{ menu_item_id: rice, qty: 1 }]);
+    const statuses = await db.query<{ id: string; status: string }>(`select id, status from orders where id = any($1::uuid[])`, [[untouched, partlyPaid, today.id]]);
+    expect(Object.fromEntries(statuses.rows.map((r) => [r.id, r.status]))).toEqual({ [untouched]: "cancelled", [partlyPaid]: "pending_payment", [today.id]: "pending_payment" });
+  });
+
   it("does not notify the shop LINE about its own counter sales and keeps online orders requiring a customer", async () => {
     await db.exec(`update shops set line_notify_user_id = 'U${"c".repeat(32)}', line_channel_id = 'chan', line_token_secret_id = gen_random_uuid() where id = '${SHOP}'`);
     const order = await sell(STAFF, [{ menu_item_id: rice, qty: 1 }]);

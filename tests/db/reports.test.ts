@@ -91,6 +91,9 @@ beforeAll(async () => {
   await counterPay(o3, "promptpay", 3000, null);
   await order("2026-03-11", "online", "cancelled", 5000, [[rice, 1, 5000]], "2026-03-11T10:00:00+07:00");
   await order("2026-03-11", "walkin", "cancelled", 5000, [[rice, 1, 5000]]);
+  const open = await order("2026-03-11", "walkin", "pending_payment", 6000, [[rice, 1, 5000], [tea, 1, 1000]]);
+  await counterPay(open, "cash", 2000, 2000);
+  await order("2026-03-11", "walkin", "pending_payment", 5000, [[rice, 1, 5000]]);
   await order("2026-03-11", "online", "pending_payment", 5000, [[rice, 1, 5000]], "2099-01-01T00:00:00Z");
   await order("2026-03-12", "online", "picked", 5000, [[rice, 1, 5000]]);
 
@@ -133,20 +136,20 @@ describe("shop_report", () => {
     ]);
   });
 
-  it("splits food sales by day, channel and payment method", async () => {
+  it("splits food sales by day, channel and payment method and counts money taken on unfinished counter orders", async () => {
     const r = await report(OWNER, FOOD);
     expect(r.days).toEqual([
       { day: "2026-03-10", orders: 2, revenue_satang: 19000 },
-      { day: "2026-03-11", orders: 1, revenue_satang: 4000 },
+      { day: "2026-03-11", orders: 1, revenue_satang: 6000 },
     ]);
-    expect(r.totals).toEqual({ orders: 3, revenue_satang: 23000, cancelled: 1 });
+    expect(r.totals).toEqual({ orders: 3, revenue_satang: 25000, partial_satang: 2000, partial_orders: 1, cancelled: 1 });
     expect(r.channels).toEqual([
       { channel: "online", orders: 1, revenue_satang: 12000 },
-      { channel: "walkin", orders: 2, revenue_satang: 11000 },
+      { channel: "walkin", orders: 2, revenue_satang: 13000 },
     ]);
     expect(r.methods).toEqual([
       { method: "slip", revenue_satang: 12000 },
-      { method: "cash", revenue_satang: 8000 },
+      { method: "cash", revenue_satang: 10000 },
       { method: "promptpay", revenue_satang: 3000 },
     ]);
     expect(r.items).toEqual([

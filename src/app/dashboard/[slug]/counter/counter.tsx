@@ -14,7 +14,7 @@ import { cancelCounterOrder, counterPromptPayQr, createCounterOrder, recordCount
 type Item = { id: string; name: string; price_satang: number; sold_out: boolean; photo_url: string | null; options: OptionGroup[] };
 type Method = "cash" | "promptpay";
 type Payment = { method: Method; amount_satang: number; change_satang: number | null };
-export type OpenOrder = { id: string; queue_no: number; total_satang: number; items: { name: string; qty: number; options: string[]; note: string | null }[]; payments: Payment[] };
+export type OpenOrder = { id: string; queue_no: number; day: string | null; total_satang: number; items: { name: string; qty: number; options: string[]; note: string | null }[]; payments: Payment[] };
 
 const QUICK = [10000, 50000, 100000];
 const METHOD_LABEL: Record<Method, string> = { cash: "เงินสด", promptpay: "พร้อมเพย์" };
@@ -59,7 +59,7 @@ export function Counter({ slug, menu, open, promptPay }: { slug: string; menu: I
       }
       setCart([]);
       if (r.data.paid) setDone({ queueNo: r.data.queueNo, change: 0 });
-      else setOrder({ id: r.data.id, queue_no: r.data.queueNo, total_satang: r.data.totalSatang, items: lines.map((l) => ({ name: items.get(l.itemId)!.name, qty: l.qty, options: chosen(items.get(l.itemId)!, l.choiceIds).map((c) => c.name), note: l.note || null })), payments: [] });
+      else setOrder({ id: r.data.id, queue_no: r.data.queueNo, day: null, total_satang: r.data.totalSatang, items: lines.map((l) => ({ name: items.get(l.itemId)!.name, qty: l.qty, options: chosen(items.get(l.itemId)!, l.choiceIds).map((c) => c.name), note: l.note || null })), payments: [] });
     });
   }
 
@@ -110,7 +110,7 @@ export function Counter({ slug, menu, open, promptPay }: { slug: string; menu: I
             <div className="flex flex-wrap gap-2">
               {open.map((o) => (
                 <button key={o.id} type="button" onClick={() => setOrder(o)} className="min-h-11 rounded-xl border border-amber-300 bg-white px-3 text-base font-semibold text-amber-900">
-                  #{o.queue_no} · ค้าง {formatBaht(o.total_satang - o.payments.reduce((s, p) => s + p.amount_satang, 0))}
+                  #{o.queue_no}{o.day ? ` · ${o.day}` : ""} · ค้าง {formatBaht(o.total_satang - o.payments.reduce((s, p) => s + p.amount_satang, 0))}
                 </button>
               ))}
             </div>
@@ -374,7 +374,7 @@ function PayPanel({
       <button type="button" onClick={onClose} className="justify-self-start text-base font-medium text-brand-strong">← กลับไปหน้าขาย</button>
       <section className="grid gap-3 rounded-2xl border border-line bg-white p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-xl font-bold text-ink">คิว #{order.queue_no}</h2>
+          <h2 className="text-xl font-bold text-ink">คิว #{order.queue_no}{order.day ? ` · ${order.day}` : ""}</h2>
           <span className="text-base text-muted">ยอดรวม {formatBaht(order.total_satang)}</span>
         </div>
         <ul className="grid gap-1 text-base text-ink">
