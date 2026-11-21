@@ -125,6 +125,27 @@ export const menuOptionChoiceSchema = z.object({
   soldOut: checkbox,
 });
 
+export const prepaidProductSchema = z
+  .object({
+    kind: z.enum(["credit", "course"]),
+    name: text(80),
+    price: baht.refine((v) => v > 0, "ต้องมากกว่า 0"),
+    credit: z.string().trim().optional().default(""),
+    serviceId: z.string().optional().default(""),
+    sessions: z.string().trim().optional().default(""),
+  })
+  .transform((d, ctx) => {
+    if (d.kind === "credit") {
+      const credit = parseBahtToSatang(d.credit);
+      if (credit === null || credit <= 0 || credit > 100_000_000) ctx.addIssue({ code: "custom", path: ["credit"], message: "กรอกมูลค่าเครดิตที่ลูกค้าได้" });
+      return { kind: d.kind, name: d.name, price: d.price, credit: credit ?? 0, serviceId: null, sessions: null };
+    }
+    const sessions = Number(d.sessions);
+    if (!/^[0-9a-f-]{36}$/.test(d.serviceId)) ctx.addIssue({ code: "custom", path: ["serviceId"], message: "เลือกบริการ" });
+    if (!Number.isInteger(sessions) || sessions < 1 || sessions > 200) ctx.addIssue({ code: "custom", path: ["sessions"], message: "1–200 ครั้ง" });
+    return { kind: d.kind, name: d.name, price: d.price, credit: null, serviceId: d.serviceId, sessions };
+  });
+
 export const pickupSchema = z.object({
   intervalMin: intIn(5, 120),
   capacity: intIn(1, 500),
@@ -188,6 +209,7 @@ export const eventZoneSchema = z
     tableCount: intIn(1, 5000),
     maxPartySize: intIn(1, 50),
     deposit: baht,
+    minSpend: baht.optional().default(0),
   })
   .refine((d) => d.kind === "ticket" || d.tableCount <= 500, { path: ["tableCount"], message: "สูงสุด 500 โต๊ะ" })
   .refine((d) => d.kind === "table" || d.deposit * d.maxPartySize <= 100_000_000, { path: ["deposit"], message: "ค่าบัตรรวมต่อการจองต้องไม่เกิน 1,000,000 บาท" });

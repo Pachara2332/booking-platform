@@ -135,7 +135,7 @@ export async function saveZone(_: ActionState, formData: FormData): Promise<Acti
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const z0 = parsed.data;
   if (z0.deposit > 0 && !access.shop.deposits_enabled) return { errors: { deposit: "เปิดรับมัดจำผ่าน QR ที่หน้าข้อมูลร้านก่อน" } };
-  const row = { name: z0.zoneName, kind: z0.kind, table_count: z0.tableCount, max_party_size: z0.maxPartySize, deposit_satang: z0.deposit };
+  const row = { name: z0.zoneName, kind: z0.kind, table_count: z0.tableCount, max_party_size: z0.maxPartySize, deposit_satang: z0.deposit, min_spend_satang: z0.kind === "table" ? z0.minSpend : 0 };
   const { error } = id.id
     ? await access.supabase.from("event_zones").update(row).eq("id", id.id).eq("event_id", eventId.data).eq("shop_id", access.shop.id)
     : await access.supabase.from("event_zones").insert({ ...row, shop_id: access.shop.id, event_id: eventId.data });
@@ -372,4 +372,14 @@ export async function copyFloorPlan(slug: string, fromEventId: string, toEventId
   }
   refresh(slug);
   return { ok: true };
+}
+
+export async function recordBillCredit(slug: string, id: string, amountSatang: number): Promise<{ ok: boolean; message: string }> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  if (shop.type !== "event" || role === "kitchen" || !uuid.safeParse(id).success || !z.number().int().positive().safeParse(amountSatang).success) return { ok: false, message: "ยอดไม่ถูกต้อง" };
+  const { error } = await supabase.rpc("use_event_bill_credit", { p_reservation: id, p_amount: amountSatang });
+  if (error) return { ok: false, message: error.code === "P0026" ? "ยอดเกินมัดจำที่เหลือ" : error.code === "P0007" ? "โต๊ะนี้ไม่มีมัดจำหักบิล" : dbErrorMessage(error) };
+  revalidatePath(`/dashboard/${slug}/check-in`);
+  revalidatePath(`/dashboard/${slug}/events`);
+  return { ok: true, message: "บันทึกหักบิลแล้ว" };
 }

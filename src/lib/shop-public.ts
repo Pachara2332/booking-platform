@@ -194,7 +194,7 @@ export async function getFoodCatalog(shop: PublicShop) {
 }
 
 export type ZoneKind = "table" | "ticket";
-export type PublicZone = { id: string; name: string; kind: ZoneKind; max_party_size: number; deposit_satang: number; left: number };
+export type PublicZone = { id: string; name: string; kind: ZoneKind; max_party_size: number; deposit_satang: number; min_spend_satang: number; left: number };
 export type PublicEvent = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_url: string | null; floor_plan_url: string | null; tables: PublicTable[]; zones: PublicZone[] };
 export type PublicTable = { id: string; zone_id: string; label: string; x: number; y: number; taken: boolean };
 
@@ -212,7 +212,7 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
   const now = new Date();
   const { data } = await db
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, event_tables(id, zone_id, label, x, y), event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, party_size, status, hold_expires_at, table_label)")
+    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, event_tables(id, zone_id, label, x, y), event_zones(id, name, kind, table_count, max_party_size, deposit_satang, min_spend_satang, sort), event_reservations(zone_id, party_size, status, hold_expires_at, table_label)")
     .eq("shop_id", shop.id)
     .eq("active", true)
     .gt("starts_at", now.toISOString())
@@ -234,6 +234,7 @@ export async function getEventCatalog(shop: PublicShop): Promise<PublicEvent[]> 
         kind: zone.kind,
         max_party_size: zone.max_party_size,
         deposit_satang: zone.deposit_satang,
+        min_spend_satang: zone.min_spend_satang,
         left: Math.max(zone.table_count - event_reservations
           .filter((r) => r.zone_id === zone.id && holding(r))
           .reduce((n, r) => n + (zone.kind === "ticket" ? r.party_size : 1), 0), 0),

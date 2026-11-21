@@ -14,6 +14,7 @@ import { ForgetDeviceButton } from "../forget-device";
 import { MessengerOptIn } from "./messenger-opt-in";
 import { MyWaitlist, type WaitlistEntry } from "./waitlist";
 import { LoyaltyCard } from "./loyalty-card";
+import { PrepaidCard } from "./prepaid-card";
 
 async function loadMine(shop: PublicShop, customerId: string) {
   const db = supabaseAdmin();
@@ -99,6 +100,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       {searchParams.deleted === "1" && <p role="status" className="rounded-2xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
       {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
+      {customer && (shop.type === "salon" || shop.type === "barber") && <PrepaidCard shopId={shop.id} customerId={customer.id} />}
       <LoyaltyCard slug={slug} />
       <h2 className="mt-4 text-lg font-bold">บัญชีและข้อมูลของฉัน</h2>
       <PhoneMembership key={customer?.id ?? "guest"} slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
