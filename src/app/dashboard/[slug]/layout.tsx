@@ -57,6 +57,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
       : [
           ...(canManageShop(role) ? [{ href: base, label: "ภาพรวมร้าน", icon: "store" as const, group: daily }] : []),
           { href: `${base}/bookings`, label: "ตารางนัด", icon: "calendar", group: daily },
+          { href: `${base}/prepaid`, label: "แพ็กเกจ/เครดิต", icon: "card", group: daily },
           { href: `${base}/inbox`, label: "แชทลูกค้า", icon: "message", group: daily },
           { href: `${base}/payments`, label: "การชำระเงิน", icon: "wallet", group: daily },
           { href: `${base}/loyalty`, label: "บัตรสะสมแต้ม", icon: "check", group: daily },

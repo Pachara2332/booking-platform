@@ -196,7 +196,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
               <button key={z.id} type="button" disabled={!bookingWindow.open} onClick={() => pickZone(z)} className="-mx-4 flex min-h-16 items-center gap-3 border-b border-hairline px-4 py-4 text-left disabled:opacity-50 aria-pressed:bg-[color-mix(in_srgb,var(--brand)_9%,transparent)]" aria-pressed={z.id === zoneId}>
                 <span className="grid min-w-0 flex-1 gap-0.5">
                   <span className="text-base font-bold">{z.name}</span>
-                  <span className="text-sm text-stone">{z.left ? `เหลือ ${z.left} ${unit(z.kind)}` : "เต็มแล้ว · เข้าคิวรอได้"} · {z.kind === "ticket" ? `สูงสุด ${z.max_party_size} ที่/การจอง` : `นั่งได้ ${z.max_party_size} คน/โต๊ะ`}</span>
+                  <span className="text-sm text-stone">{z.left ? `เหลือ ${z.left} ${unit(z.kind)}` : "เต็มแล้ว · เข้าคิวรอได้"} · {z.kind === "ticket" ? `สูงสุด ${z.max_party_size} ที่/การจอง` : `นั่งได้ ${z.max_party_size} คน/โต๊ะ`}{z.min_spend_satang ? ` · ขั้นต่ำ ${formatBaht(z.min_spend_satang)}/โต๊ะ` : ""}</span>
                 </span>
                 <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${z.deposit_satang ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-800"}`}>{z.deposit_satang ? `${formatBaht(z.deposit_satang)}${z.kind === "ticket" ? "/คน" : ""}` : "ฟรี"}</span>
               </button>
@@ -217,6 +217,7 @@ export function EventFlow({ slug, timeZone, event: selected, booking: bookingWin
           </div>
           {errors?.partySize && <p className="text-center text-base text-red-600">{errors.partySize}</p>}
           {!waiting && <p className="text-center text-base">{total ? `${payWord(zone.kind)} ${formatBaht(total)} ชำระผ่าน QR หลังกดจอง` : "จองฟรี ไม่ต้องจ่ายล่วงหน้า"}</p>}
+          {zone.min_spend_satang > 0 && <p className="rounded-2xl bg-amber-50 p-3 text-center text-base text-amber-900">ขั้นต่ำ {formatBaht(zone.min_spend_satang)} ต่อโต๊ะ{zone.deposit_satang ? ` · มัดจำ ${formatBaht(zone.deposit_satang)} หักจากบิลค่าอาหารและเครื่องดื่มได้` : ""}</p>}
         </div>
       )}
 

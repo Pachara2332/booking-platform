@@ -4,6 +4,7 @@ import { getShopAccess } from "@/lib/auth";
 import { formatDate, formatTime } from "@/lib/format";
 import { inputClass } from "@/components/form";
 import { CheckInButton } from "./check-in-button";
+import { BillCredit } from "./bill-credit";
 import { TicketScanner } from "./scanner";
 
 type Ticket = {
@@ -15,7 +16,7 @@ type Ticket = {
   arrived_count: number;
   arrived_at: string | null;
   events: { id: string; title: string; starts_at: string } | null;
-  event_zones: { name: string; kind: "table" | "ticket" } | null;
+  event_zones: { name: string; kind: "table" | "ticket"; min_spend_satang: number } | null;
   customers: { display_name: string | null; phone: string | null } | null;
 };
 
@@ -35,7 +36,7 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
   const raw = typeof search.code === "string" ? search.code.replace(/[\s-]/g, "").toUpperCase() : "";
   const code = /^[0-9A-F]{10}$/.test(raw) ? raw : null;
   const typed = typeof search.code === "string" ? search.code.trim() : "";
-  const fields = "id, status, party_size, table_label, ticket_code, arrived_count, arrived_at, events(id, title, starts_at), event_zones(name, kind), customers(display_name, phone)";
+  const fields = "id, status, party_size, table_label, ticket_code, arrived_count, arrived_at, events(id, title, starts_at), event_zones(name, kind, min_spend_satang), customers(display_name, phone)";
   const { data } = code
     ? await supabase
         .from("event_reservations")
@@ -64,6 +65,7 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
   const now = new Date().getTime();
   const remaining = ticket && (ticket.status === "confirmed" || ticket.status === "arrived") ? ticket.party_size - ticket.arrived_count : 0;
   const justDone = search.done === "1";
+  const { data: billLeft } = ticket?.event_zones?.min_spend_satang && ["confirmed", "arrived"].includes(ticket.status) ? await supabase.rpc("event_bill_credit_left", { p_reservation: ticket.id }) : { data: null };
   const secondsAgo = ticket?.arrived_at ? Math.round((now - new Date(ticket.arrived_at).getTime()) / 1000) : null;
 
   return (
@@ -101,6 +103,7 @@ export default async function CheckInPage(props: PageProps<"/dashboard/[slug]/ch
           <p className="text-base">{ticket.event_zones?.name}{ticket.table_label ? ` · โต๊ะ ${ticket.table_label}` : ""}</p>
           {ticket.events && <p className="text-base text-zinc-600">{ticket.events.title} · {formatDate(ticket.events.starts_at, tz)} {formatTime(ticket.events.starts_at, tz)} น.</p>}
           <p className="font-mono text-sm text-zinc-500">รหัส {ticket.ticket_code}</p>
+          {ticket.event_zones?.min_spend_satang && typeof billLeft === "number" ? <BillCredit key={`${ticket.id}-${billLeft}`} slug={slug} id={ticket.id} left={billLeft} minSpend={ticket.event_zones.min_spend_satang} /> : null}
           {remaining > 0 && <CheckInButton key={`${ticket.id}-${ticket.arrived_count}`} slug={slug} id={ticket.id} code={ticket.ticket_code} remaining={remaining} />}
           {ticket.events && <Link href={`/dashboard/${slug}/events?event=${ticket.events.id}&tab=list`} className="w-fit text-base font-medium text-brand underline">ดูรายชื่อทั้งงาน</Link>}
         </section>

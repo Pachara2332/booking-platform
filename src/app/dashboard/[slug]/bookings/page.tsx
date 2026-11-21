@@ -33,7 +33,7 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
     supabase.from("opening_hours").select("opens, closes").eq("shop_id", shop.id).eq("weekday", weekdayOf(date)).maybeSingle<{ opens: string; closes: string }>(),
     supabase
       .from("bookings")
-      .select("id, code, starts_at, ends_at, status, source, walkin_name, price_satang, deposit_satang, staff_id, service_id, services(name), customers(display_name, phone, visit_count, note)")
+      .select("id, code, starts_at, ends_at, status, source, walkin_name, price_satang, deposit_satang, staff_id, service_id, customer_id, services(name), customers(display_name, phone, visit_count, note)")
       .eq("shop_id", shop.id)
       .neq("status", "cancelled")
       .lt("starts_at", to)
@@ -65,6 +65,16 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
     photoBookingIds = (photoResult.data ?? []).map((photo) => photo.booking_id as string);
     bookingPayments = (paymentResult.data ?? []) as typeof bookingPayments;
   }
+  const customerIds = [...new Set((bookings ?? []).map((booking) => booking.customer_id).filter((id): id is string => Boolean(id)))];
+  const { data: ledgerData } = customerIds.length
+    ? await supabase.from("prepaid_ledger").select("customer_id, kind, service_id, amount_satang, sessions").eq("shop_id", shop.id).in("kind", ["credit", "course"]).in("customer_id", customerIds)
+    : { data: null };
+  const creditBy = new Map<string, number>();
+  const sessionsBy = new Map<string, number>();
+  for (const row of (ledgerData ?? []) as { customer_id: string; kind: string; service_id: string | null; amount_satang: number; sessions: number }[]) {
+    if (row.kind === "credit") creditBy.set(row.customer_id, (creditBy.get(row.customer_id) ?? 0) + row.amount_satang);
+    else sessionsBy.set(`${row.customer_id}:${row.service_id}`, (sessionsBy.get(`${row.customer_id}:${row.service_id}`) ?? 0) + row.sessions);
+  }
   const requestsByBooking = new Map(requests.map((request) => [request.id, request.customer_request]));
   const paidByBooking = new Map<string, number>();
   const balancePaymentBookings = new Set<string>();
@@ -92,6 +102,8 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
         paid_satang: paidByBooking.get(booking.id) ?? 0,
         balance_satang: Math.max(booking.price_satang - (paidByBooking.get(booking.id) ?? 0), 0),
         hasBalancePayment: balancePaymentBookings.has(booking.id),
+        prepaidCredit: booking.customer_id ? creditBy.get(booking.customer_id) ?? 0 : 0,
+        prepaidSessions: booking.customer_id ? sessionsBy.get(`${booking.customer_id}:${booking.service_id}`) ?? 0 : 0,
         customer_request: requestsByBooking.get(booking.id) ?? "",
         hasReferencePhoto: photoBookingIds.includes(booking.id),
       })) as never}
