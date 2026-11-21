@@ -133,6 +133,8 @@ async function deliver(row: OutboxRow) {
       const result = await db.from("payments").select("status, review_requested_at, reported_paid_satang").eq("id", row.payload.paymentId).eq("shop_id", row.shop_id).maybeSingle<{ status: string; review_requested_at: string | null; reported_paid_satang: number | null }>();
       if (result.error) throw new Error("payment unavailable");
       message = paymentReviewMessage(shop, result.data);
+    } else if (row.template === "shop_support_reply") {
+      message = `ทีมงาน Queue Desk ตอบข้อความของร้าน ${shop.name} แล้ว ดูได้ที่เมนู "ติดต่อทีมงาน" ในหลังร้าน`;
     } else if (isEventReservation) {
       const result = await db.from("event_reservations").select("status, party_size, table_label, deposit_satang, events(title, starts_at, venue_name, cancelled_at), event_zones(name, kind)").eq("id", row.payload.reservationId).eq("shop_id", row.shop_id).maybeSingle<Reservation>();
       if (result.error) throw new Error("reservation unavailable");
@@ -146,7 +148,7 @@ async function deliver(row: OutboxRow) {
       if (result.error) throw new Error("order unavailable");
       order = result.data;
     }
-    if (!isEventReservation && row.template !== "shop_payment_review" && row.template !== "event_waitlist_open") message = lineMessage(row, shop, booking, order);
+    if (!isEventReservation && row.template !== "shop_payment_review" && row.template !== "shop_support_reply" && row.template !== "event_waitlist_open") message = lineMessage(row, shop, booking, order);
     if (!message) {
       outcome = "cancelled";
       error = "stale event";

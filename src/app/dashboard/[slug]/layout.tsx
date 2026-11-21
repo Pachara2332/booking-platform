@@ -69,6 +69,7 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
         ];
+  if (role === "owner") items.push({ href: `${base}/support`, label: "ติดต่อทีมงาน", icon: "message", group: settings });
   if (canManageShop(role)) items.splice(items.findIndex((i) => i.group === settings), 0, { href: `${base}/reports`, label: "รายงาน", icon: "chart", group: daily });
   const visible = canManageShop(role) ? items : items.filter((i) => i.group === daily && !(role === "kitchen" && ["wallet", "message", "store", "check"].includes(i.icon)));
 
