@@ -131,7 +131,6 @@ export const pickupSchema = z.object({
   leadMin: intIn(0, 1440),
 });
 
-export const ORDER_NOTES = ["ไม่เผ็ด", "เผ็ดมาก", "ไม่ใส่ผัก", "แยกน้ำ", "ขอช้อนส้อม"] as const;
 export const ITEM_NOTE_MAX = 140;
 
 export const contactSchema = z.object({
@@ -151,7 +150,7 @@ export const bookSchema = contactSchema.extend({
 
 export const orderSchema = contactSchema.extend({
   pickupAt: z.string().datetime({ offset: true }),
-  notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
+  notes: z.array(z.string().trim().min(1).max(ITEM_NOTE_MAX, `หมายเหตุยาวไม่เกิน ${ITEM_NOTE_MAX} ตัวอักษร`)).max(1).default([]),
   items: z
     .array(
       z.object({
@@ -198,6 +197,7 @@ export const reserveTableSchema = contactSchema.extend({
   zoneId: z.string().uuid(),
   partySize: z.number().int().min(1, "อย่างน้อย 1 คน").max(50, "สูงสุด 50 คน"),
   discountCode: z.string().trim().toUpperCase().max(20, "โค้ดยาวไม่เกิน 20 ตัว").optional().default(""),
+  tableId: z.string().uuid().nullable().optional().default(null),
 });
 
 export const discountCodeSchema = z.object({

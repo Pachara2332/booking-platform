@@ -25,7 +25,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
   const bannerUrl = shop.banner_path ? supabaseAdmin().storage.from("shop-banners").getPublicUrl(shop.banner_path).data.publicUrl : null;
   const today = localDate(new Date(), shop.timezone);
   let hoursDisplay = null;
-  if (shop.type !== "food" && shop.type !== "event") {
+  if (shop.type !== "event") {
     const { hours, closed } = await getHours(shop.id, today);
     hoursDisplay = getShopHoursDisplay(hours, closed, today);
   }

@@ -20,11 +20,12 @@ import { EventTicket } from "@/app/s/[slug]/event-ticket";
 import { CancelEventForm, DiscountCodeForm, DiscountToggle, EventForm, ReservationActions, WalkInForm, ZoneForm, type EventFormValues, type ZoneKind } from "./forms";
 import { inputClass } from "@/components/form";
 import { ShareEventLink } from "./share-event-link";
+import { FloorPlanEditor, type PlanPin } from "./floor-plan";
 import { STATUS_LABEL, STATUSES, eventHref, eventPublicPath, eventTab, filterReservations, searchTerm, statusFilter } from "./view";
 
 type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max_party_size: number; deposit_satang: number; sort: number };
 type Booked = { zone_id: string; status: string; party_size: number };
-type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
+type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; floor_plan_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
 type ReservationRow = { id: string; zone_id: string; party_size: number; status: string; table_label: string | null; deposit_satang: number; created_at: string; ticket_code: string; arrived_count: number; discount_code_id: string | null; customers: { display_name: string | null; phone: string | null } | null };
 type Access = Awaited<ReturnType<typeof getShopAccess>>;
@@ -74,7 +75,7 @@ async function loadEvents(supabase: Access["supabase"], shopId: string) {
   const now = Date.now();
   const { data } = await supabase
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, party_size)")
+    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, party_size)")
     .eq("shop_id", shopId)
     .gte("starts_at", new Date(now - 7 * 86_400_000).toISOString())
     .order("starts_at")
@@ -174,6 +175,12 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
   const { data: codeData } = settings
     ? await supabase.from("event_discount_codes").select("id, code, kind, value, max_uses, expires_at, active").eq("shop_id", shop.id).eq("event_id", selected.id).order("created_at")
     : { data: null };
+  const [{ data: pinData }, { data: sourceData }] = settings
+    ? await Promise.all([
+        supabase.from("event_tables").select("id, zone_id, label, x, y").eq("shop_id", shop.id).eq("event_id", selected.id).order("label"),
+        selected.floor_plan_path ? Promise.resolve({ data: [] }) : supabase.from("events").select("id, title").eq("shop_id", shop.id).neq("id", selected.id).not("floor_plan_path", "is", null).order("starts_at", { ascending: false }).limit(20),
+      ])
+    : [{ data: null }, { data: null }];
   const codes = (codeData ?? []) as { id: string; code: string; kind: "percent" | "amount"; value: number; max_uses: number | null; expires_at: string | null; active: boolean }[];
   const [{ data: auditData }, { data: memberData }] = settings
     ? await Promise.all([
@@ -207,6 +214,9 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
     ...(paid.length ? [`ชำระมัดจำหรือค่าบัตรแล้ว ${paid.length} รายการ รวม ${formatBaht(paid.reduce((n, r) => n + r.deposit_satang, 0))} ต้องคืนเงิน รายการที่ชำระผ่านระบบจะขึ้น "รอคืนเงิน" ที่หน้าการชำระเงิน`] : []),
     "งานจะหายจากหน้าลูกค้า ลูกค้าที่เชื่อม LINE จะได้รับข้อความแจ้งยกเลิก",
   ];
+  const takenLabels = new Set(reservations.filter((r) => r.status !== "cancelled" && r.table_label).map((r) => r.table_label));
+  const pins: PlanPin[] = ((pinData ?? []) as Omit<PlanPin, "taken">[]).map((p) => ({ ...p, x: Number(p.x), y: Number(p.y), taken: takenLabels.has(p.label) }));
+  const planUrl = selected.floor_plan_path ? supabase.storage.from("event-posters").getPublicUrl(selected.floor_plan_path).data.publicUrl : null;
   const posterUrl = selected.poster_path ? supabase.storage.from("event-posters").getPublicUrl(selected.poster_path).data.publicUrl : null;
   const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
   const formValues: EventFormValues = {
@@ -383,6 +393,10 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
                 ))}
                 <h3 className="text-base font-semibold">เพิ่มโซน</h3>
                 <ZoneForm slug={slug} eventId={selected.id} />
+              </section>
+              <section className="grid gap-2">
+                <h2 className="text-lg font-semibold">แผนผังโต๊ะ</h2>
+                <FloorPlanEditor slug={slug} eventId={selected.id} planUrl={planUrl} zones={selected.event_zones.filter((z) => z.kind === "table").map((z) => ({ id: z.id, name: z.name }))} pins={pins} sources={(sourceData ?? []) as { id: string; title: string }[]} />
               </section>
               <section className="grid gap-2">
                 <h2 className="text-lg font-semibold">แก้ไขงาน</h2>

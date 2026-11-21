@@ -18,6 +18,7 @@ vi.mock("./forms", () => ({
   WalkInForm: () => createElement("p", null, "WALKIN-FORM"),
   ZoneForm: () => createElement("p", null, "ZONE-FORM"),
 }));
+vi.mock("./floor-plan", () => ({ FloorPlanEditor: () => createElement("p", null, "FLOOR-PLAN") }));
 vi.mock("@/app/s/[slug]/event-ticket", () => ({ EventTicket: () => createElement("p", null, "TICKET") }));
 vi.mock("@/lib/auth", () => ({
   getShopAccess: async () => {
@@ -28,7 +29,7 @@ vi.mock("@/lib/auth", () => ({
         maybeSingle: async () => ({ data: null }),
         single: async () => ({ data: null }),
       };
-      for (const method of ["select", "eq", "gte", "in", "order", "limit"]) builder[method] = () => builder;
+      for (const method of ["select", "eq", "neq", "not", "gte", "in", "order", "limit"]) builder[method] = () => builder;
       return builder;
     };
     return { shop: { id: "shop-1", type: "event", timezone: "Asia/Bangkok" }, role: state.role, supabase: { from: query, rpc: (name: string) => query(name), storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) } } };

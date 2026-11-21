@@ -32,6 +32,10 @@ export function customerErrorMessage(error: { code?: string } | null | undefined
       return "โค้ดส่วนลดใช้ไม่ได้ หรือหมดอายุแล้ว";
     case "P0024":
       return "โค้ดส่วนลดถูกใช้ครบแล้ว";
+    case "P0041":
+      return "โต๊ะนี้ไม่เปิดให้จองแล้ว เลือกโต๊ะอื่นได้เลย";
+    case "P0042":
+      return "โต๊ะนี้เพิ่งมีคนจองไป เลือกโต๊ะอื่นได้เลย";
     case "P0016":
       return "คุณจองงานนี้ไว้แล้ว ดูได้ที่การจองของฉัน";
     case "P0017":
