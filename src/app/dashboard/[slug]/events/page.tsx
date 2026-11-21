@@ -23,7 +23,7 @@ import { ShareEventLink } from "./share-event-link";
 import { FloorPlanEditor, type PlanPin } from "./floor-plan";
 import { STATUS_LABEL, STATUSES, eventHref, eventPublicPath, eventTab, filterReservations, searchTerm, statusFilter } from "./view";
 
-type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max_party_size: number; deposit_satang: number; sort: number };
+type Zone = { id: string; name: string; kind: ZoneKind; table_count: number; max_party_size: number; deposit_satang: number; min_spend_satang: number; sort: number };
 type Booked = { zone_id: string; status: string; party_size: number };
 type EventRow = { id: string; title: string; description: string | null; starts_at: string; doors_open_at: string | null; booking_opens_at: string | null; booking_closes_at: string | null; venue_name: string | null; venue_address: string | null; venue_map_url: string | null; poster_path: string | null; floor_plan_path: string | null; active: boolean; cancelled_at: string | null; event_zones: Zone[]; event_reservations: Booked[] };
 type Metrics = { confirmed_satang: number; pending_satang: number; pending_count: number; customer_count: number };
@@ -75,7 +75,7 @@ async function loadEvents(supabase: Access["supabase"], shopId: string) {
   const now = Date.now();
   const { data } = await supabase
     .from("events")
-    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, sort), event_reservations(zone_id, status, party_size)")
+    .select("id, title, description, starts_at, doors_open_at, booking_opens_at, booking_closes_at, venue_name, venue_address, venue_map_url, poster_path, floor_plan_path, active, cancelled_at, event_zones(id, name, kind, table_count, max_party_size, deposit_satang, min_spend_satang, sort), event_reservations(zone_id, status, party_size)")
     .eq("shop_id", shopId)
     .gte("starts_at", new Date(now - 7 * 86_400_000).toISOString())
     .order("starts_at")
@@ -388,7 +388,7 @@ export default async function EventsPage(props: PageProps<"/dashboard/[slug]/eve
                     key={z.id}
                     slug={slug}
                     eventId={selected.id}
-                    zone={{ id: z.id, name: z.name, kind: z.kind, tableCount: z.table_count, maxPartySize: z.max_party_size, deposit: z.deposit_satang, booked: zoneBooked(z, reservations), locked: reservations.some((r) => r.zone_id === z.id) }}
+                    zone={{ id: z.id, name: z.name, kind: z.kind, tableCount: z.table_count, maxPartySize: z.max_party_size, deposit: z.deposit_satang, minSpend: z.min_spend_satang, booked: zoneBooked(z, reservations), locked: reservations.some((r) => r.zone_id === z.id) }}
                   />
                 ))}
                 <h3 className="text-base font-semibold">เพิ่มโซน</h3>

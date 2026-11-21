@@ -131,7 +131,7 @@ describe("zones", () => {
   it("adds a zone to an event and explains why a booked zone cannot be deleted", async () => {
     const f = form({ eventId: ID, zoneName: "VIP", tableCount: "5", maxPartySize: "8" });
     expect(await saveZone({}, f)).toMatchObject({ ok: true });
-    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: ID, name: "VIP", kind: "table", table_count: 5, max_party_size: 8, deposit_satang: 0 });
+    expect(state.insert).toHaveBeenCalledWith("event_zones", { shop_id: "s1", event_id: ID, name: "VIP", kind: "table", table_count: 5, max_party_size: 8, deposit_satang: 0, min_spend_satang: 0 });
     state.deleteError = { code: "23503" };
     const d = new FormData();
     d.set("slug", "match-day");

@@ -10,7 +10,7 @@ import { addEventWalkIn, cancelEvent, deleteZone, moveReservation, saveDiscountC
 
 export type EventFormValues = { id: string; title: string; description: string | null; date: string; startTime: string; doorsOpen: string; bookingOpens: string; bookingCloses: string; venueName: string | null; venueAddress: string | null; venueMapUrl: string | null; active: boolean; hasPoster: boolean };
 export type ZoneKind = "table" | "ticket";
-export type ZoneFormValues = { id: string; name: string; kind: ZoneKind; tableCount: number; maxPartySize: number; deposit: number; booked: number; locked: boolean };
+export type ZoneFormValues = { id: string; name: string; kind: ZoneKind; tableCount: number; maxPartySize: number; deposit: number; minSpend: number; booked: number; locked: boolean };
 
 const card = "grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm";
 
@@ -48,6 +48,11 @@ function ZoneFields({ state, zone }: { state: ActionState; zone?: ZoneFormValues
       <Field label={ticket ? "ค่าบัตรต่อคน (บาท)" : "มัดจำต่อโต๊ะ (บาท)"} name={fid("deposit")} error={state.errors?.deposit} hint="0 = จองฟรี">
         <input id={fid("deposit")} name="deposit" type="number" min={0} step="0.01" defaultValue={zone ? zone.deposit / 100 : 0} required className={inputClass} />
       </Field>
+      {!ticket && (
+        <Field label="ขั้นต่ำต่อโต๊ะ (บาท)" name={fid("minSpend")} error={state.errors?.minSpend} hint="มัดจำหักจากบิลได้ · 0 = ไม่มีขั้นต่ำ">
+          <input id={fid("minSpend")} name="minSpend" type="number" min={0} step="0.01" defaultValue={zone ? zone.minSpend / 100 : 0} className={inputClass} />
+        </Field>
+      )}
     </div>
   );
 }

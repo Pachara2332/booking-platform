@@ -10,6 +10,7 @@ import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { zonedTime } from "@/lib/booking/availability";
 import { addWalkin, fetchShopRescheduleSlots, getBookingReferencePhoto, recordBookingBalance, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
+import { payBookingWithPrepaid } from "../prepaid/actions";
 
 type Booking = {
   id: string;
@@ -24,6 +25,8 @@ type Booking = {
   paid_satang: number;
   balance_satang: number;
   hasBalancePayment: boolean;
+  prepaidCredit: number;
+  prepaidSessions: number;
   staff_id: string;
   service_id: string;
   services: { name: string };
@@ -257,6 +260,36 @@ export function Schedule({
       {current.status === "completed" && current.balance_satang > 0 && (
         <div className="grid gap-2 border-t border-zinc-200 pt-3">
           <h4 className="font-semibold">รับเงินที่ร้าน {formatBaht(current.balance_satang)}</h4>
+          {(current.prepaidSessions > 0 || current.prepaidCredit > 0) && (
+            <div className="flex flex-wrap gap-2">
+              {current.prepaidSessions > 0 && (
+                <ConfirmButton
+                  title="ใช้คอร์ส 1 ครั้ง?"
+                  description={`หักคอร์ส ${current.services.name} 1 ครั้ง (เหลือ ${current.prepaidSessions - 1} ครั้ง) แทนยอดคงเหลือ ${formatBaht(current.balance_satang)}`}
+                  confirmLabel="ใช้คอร์ส"
+                  tone="brand"
+                  disabled={pending}
+                  className="min-h-11 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  onConfirm={() => apply(() => payBookingWithPrepaid(slug, current.id, "course"))}
+                >
+                  ใช้คอร์ส (เหลือ {current.prepaidSessions} ครั้ง)
+                </ConfirmButton>
+              )}
+              {current.prepaidCredit > 0 && (
+                <ConfirmButton
+                  title={`หักเครดิต ${formatBaht(Math.min(current.prepaidCredit, current.balance_satang))}?`}
+                  description={`เครดิตคงเหลือ ${formatBaht(current.prepaidCredit)}${current.prepaidCredit < current.balance_satang ? ` ยังค้างอีก ${formatBaht(current.balance_satang - current.prepaidCredit)} รับเงินส่วนที่เหลือต่อได้` : ""}`}
+                  confirmLabel="หักเครดิต"
+                  tone="brand"
+                  disabled={pending}
+                  className="min-h-11 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  onConfirm={() => apply(() => payBookingWithPrepaid(slug, current.id, "credit"))}
+                >
+                  ใช้เครดิต (มี {formatBaht(current.prepaidCredit)})
+                </ConfirmButton>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {([["cash", "รับเงินสด"], ["promptpay", "รับพร้อมเพย์/โอน"]] as const).map(([method, label]) => (
               <ConfirmButton
