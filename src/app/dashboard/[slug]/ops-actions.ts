@@ -28,6 +28,17 @@ export async function setBookingStatus(slug: string, id: string, status: string)
   return { ok: true };
 }
 
+export async function recordBookingBalance(slug: string, id: string, method: string, amountSatang: number): Promise<OpsResult> {
+  const { supabase, shop, role } = await getShopAccess(slug);
+  const m = z.enum(["cash", "promptpay"]).safeParse(method);
+  if (role === "kitchen" || !isAppointmentShop(shop.type) || !uuid.safeParse(id).success || !m.success || !z.number().int().positive().safeParse(amountSatang).success) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  const { error } = await supabase.rpc("record_booking_counter_payment", { p_booking: id, p_method: m.data, p_amount: amountSatang });
+  if (error) return { ok: false, message: error.code === "P0026" ? "ยอดเกินยอดคงเหลือ ลองรีเฟรชหน้า" : error.code === "P0007" ? "บันทึกได้หลังกดบริการเสร็จ" : dbErrorMessage(error) };
+  revalidatePath(`/dashboard/${slug}/bookings`);
+  revalidatePath(`/s/${slug}/me`);
+  return { ok: true };
+}
+
 export async function getBookingReferencePhoto(slug: string, bookingId: string): Promise<{ ok: true; url: string } | OpsResult> {
   const { supabase, shop, role } = await getShopAccess(slug);
   if (role === "kitchen" || !isAppointmentShop(shop.type) || !uuid.safeParse(bookingId).success) return { ok: false, message: "ไม่พบรูปอ้างอิง" };

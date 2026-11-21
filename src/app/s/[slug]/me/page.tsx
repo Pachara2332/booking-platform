@@ -101,7 +101,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
       <LoyaltyCard slug={slug} />
       <h2 className="mt-4 text-lg font-bold">บัญชีและข้อมูลของฉัน</h2>
-      <PhoneMembership slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
+      <PhoneMembership key={customer?.id ?? "guest"} slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />
       {customer && <><CustomerDataExportLink slug={slug} /><DeleteCustomerAccount slug={slug} /></>}
       {identity?.startsWith("guest:") && (
         <section className="grid gap-2 rounded-2xl border border-hairline bg-white p-4">
