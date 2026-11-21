@@ -1,6 +1,7 @@
 import { randomUUID, webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
+import { attachDemoPhotos } from "./demo-photos/photos.mjs";
 
 const base = (process.argv[2] ?? "").trim().toLowerCase();
 const posterArg = process.argv.slice(3).find((arg) => arg.startsWith("--nr-poster="));
@@ -180,6 +181,7 @@ for (const s of SHOPS) {
     must(await db.from("opening_hours").insert([1, 2, 3, 4, 5, 6].map((d) => ({ shop_id: shop.id, weekday: d, opens: "10:30", closes: "20:00" }))), "hours");
     must(await db.from("pickup_settings").update({ interval_min: 15, capacity: 3, lead_min: 20 }).eq("shop_id", shop.id), "pickup");
     must(await db.from("menu_items").insert(s.menu.map(([name, description, price, soldOut], i) => ({ shop_id: shop.id, name, description, price_satang: price, sold_out: soldOut, sort: i + 1 }))), "menu");
+    await attachDemoPhotos(db, shop.id, "menu_items");
   } else {
     const staff = must(await db.from("staff").insert(s.staff.map(([name, title], i) => ({ shop_id: shop.id, name, title, sort: i + 1 }))).select("id"), "staff");
     const services = must(
@@ -188,6 +190,7 @@ for (const s of SHOPS) {
       }))).select("id"),
       "services",
     );
+    await attachDemoPhotos(db, shop.id, "services");
     must(await db.from("staff_services").insert(staff.flatMap((st) => services.map((sv) => ({ shop_id: shop.id, staff_id: st.id, service_id: sv.id })))), "staff_services");
   }
 
