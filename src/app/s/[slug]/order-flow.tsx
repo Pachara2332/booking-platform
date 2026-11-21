@@ -7,7 +7,7 @@ import { BottomBar, Chip, ContactFields, emptyContact, PrimaryButton } from "@/c
 import type { SavedContact } from "@/lib/customer";
 import { formatBaht } from "@/lib/money";
 import { formatTime } from "@/lib/format";
-import { ITEM_NOTE_MAX, ORDER_NOTES } from "@/lib/validation";
+import { ITEM_NOTE_MAX } from "@/lib/validation";
 import { Icon } from "@/components/icons";
 import { placeOrder } from "./actions";
 import { ForgetDeviceButton } from "./forget-device";
@@ -37,7 +37,7 @@ export function OrderFlow({
   const router = useRouter();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [picking, setPicking] = useState<Item | null>(null);
-  const [notes, setNotes] = useState<string[]>([]);
+  const [orderNote, setOrderNote] = useState("");
   const [pickupAt, setPickupAt] = useState<string | null>(null);
   const [contact, setContact] = useState(() => emptyContact(saved));
   const [errors, setErrors] = useState<Record<string, string>>();
@@ -71,13 +71,14 @@ export function OrderFlow({
     setMessage(undefined);
     start(async () => {
       const orderItems = lines.map((l) => ({ menuItemId: l.itemId, qty: l.qty, choiceIds: l.choiceIds, note: l.note }));
-      const r = await placeOrder(slug, { pickupAt, notes, items: orderItems, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
+      const r = await placeOrder(slug, { pickupAt, notes: orderNote.trim() ? [orderNote.trim()] : [], items: orderItems, name: contact.name, phone: contact.useSaved ? "" : contact.phone, consent: contact.consent, useSavedPhone: contact.useSaved, rememberContact: contact.remember });
       if (r.ok) {
         setPlaced(r.data);
         return;
       }
       setErrors(r.errors);
       setMessage(r.message);
+      document.getElementById(r.errors ? "order-contact" : "order-message")?.scrollIntoView({ behavior: "smooth", block: "start" });
       router.refresh();
     });
   }
@@ -93,8 +94,9 @@ export function OrderFlow({
 
   return (
     <section className="grid gap-6">
-      {message && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{message}</p>}
+      {message && <p id="order-message" className="scroll-mt-4 rounded-2xl bg-amber-50 p-4 text-base text-amber-900">{message}</p>}
       {!paymentConfigured && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">ร้านยังไม่ได้ตั้งค่ารับชำระเงินออนไลน์ จึงยังสั่งอาหารผ่านระบบนี้ไม่ได้</p>}
+      {paymentConfigured && !hasAvailableSlots && <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">ตอนนี้ร้านยังไม่มีเวลารับที่ว่างใน 24 ชั่วโมงข้างหน้า ดูเวลาเปิดร้านด้านบน แล้วกลับมาสั่งใหม่</p>}
 
       <div className="grid">
         <h2 className="border-b border-hairline pb-2 text-lg font-bold">เมนู</h2>
@@ -167,16 +169,10 @@ export function OrderFlow({
         </div>
       )}
 
-      <div className="grid gap-2">
-        <h2 className="text-lg font-bold">หมายเหตุถึงร้าน</h2>
-        <div className="flex flex-wrap gap-2">
-          {ORDER_NOTES.map((n) => (
-            <Chip key={n} selected={notes.includes(n)} onClick={() => setNotes((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n]))}>
-              {n}
-            </Chip>
-          ))}
-        </div>
-      </div>
+      <label className="grid gap-2">
+        <span className="text-lg font-bold">หมายเหตุถึงร้าน <span className="text-sm font-normal text-stone">(ไม่บังคับ)</span></span>
+        <textarea value={orderNote} onChange={(e) => setOrderNote(e.target.value)} maxLength={ITEM_NOTE_MAX} rows={2} placeholder="เช่น ขอช้อนส้อม แยกน้ำจิ้ม" className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-base" />
+      </label>
 
       <div className="grid gap-2">
         <h2 className="text-lg font-bold">เวลารับที่ร้าน</h2>
@@ -202,7 +198,7 @@ export function OrderFlow({
 
       {paymentConfigured && <p className="text-sm text-stone">ชำระยอดเต็มผ่าน QR แล้วแนบสลิป ร้านตรวจยอดก่อนเริ่มทำอาหาร</p>}
 
-      {count > 0 && pickupAt && <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />}
+      {count > 0 && pickupAt && <div id="order-contact" className="scroll-mt-4"><ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} /></div>}
       {count > 0 && pickupAt && <CancelPolicy rule={cancelRule("food", 0, paymentConfigured)} policy={cancelPolicy} />}
 
       {picking && <OptionSheet key={picking.id} item={picking} onClose={() => setPicking(null)} onAdd={(choiceIds, note, qty) => addLine(picking.id, choiceIds, note, qty)} />}
@@ -213,7 +209,7 @@ export function OrderFlow({
           <div className="text-lg font-bold">{formatBaht(total)}</div>
         </div>
         <PrimaryButton disabled={!paymentConfigured || !count || !pickupAt || pending} onClick={submit}>
-          {pending ? "กำลังสั่ง…" : !paymentConfigured ? "ร้านยังไม่พร้อมรับชำระเงิน" : !count ? "เลือกเมนู" : !pickupAt ? "เลือกเวลารับ" : "สั่งและชำระเงิน"}
+          {pending ? "กำลังสั่ง…" : !paymentConfigured ? "ร้านยังไม่พร้อมรับชำระเงิน" : !hasAvailableSlots ? "ยังไม่มีเวลารับ" : !count ? "เลือกเมนู" : !pickupAt ? "เลือกเวลารับ" : "สั่งและชำระเงิน"}
         </PrimaryButton>
       </BottomBar>
     </section>

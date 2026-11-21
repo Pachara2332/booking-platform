@@ -19,6 +19,7 @@ vi.mock("@/lib/auth", () => ({
       gte: () => query,
       lt: () => query,
       order: () => query,
+      limit: () => query,
       maybeSingle: () => Promise.resolve({ data: null }),
       then: (resolve: (value: { data: never[] }) => unknown) => Promise.resolve({ data: [] }).then(resolve),
     };

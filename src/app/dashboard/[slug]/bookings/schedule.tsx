@@ -9,7 +9,7 @@ import { Select } from "@/components/form";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
 import { zonedTime } from "@/lib/booking/availability";
-import { addWalkin, fetchShopRescheduleSlots, getBookingReferencePhoto, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
+import { addWalkin, fetchShopRescheduleSlots, getBookingReferencePhoto, recordBookingBalance, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
 
 type Booking = {
   id: string;
@@ -201,7 +201,7 @@ export function Schedule({
         <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
         <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
         <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
-        {current.status === "completed" && <><dt className="text-zinc-500">ชำระแล้ว</dt><dd className="text-right font-medium">{formatBaht(current.paid_satang)}</dd><dt className="font-semibold">คงเหลือ</dt><dd className="text-right font-bold">{formatBaht(current.balance_satang)}</dd></>}
+        {(current.status === "completed" || current.paid_satang > 0) && <><dt className="text-zinc-500">ชำระแล้ว</dt><dd className="text-right font-medium">{formatBaht(current.paid_satang)}</dd><dt className="font-semibold">คงเหลือ</dt><dd className="text-right font-bold">{formatBaht(current.balance_satang)}</dd></>}
         <dt className="text-zinc-500">รหัส</dt><dd className="text-right font-mono">{current.code}</dd>
         <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
       </dl>
@@ -254,6 +254,27 @@ export function Schedule({
           </button>
         ))}
       </div>
+      {current.status === "completed" && current.balance_satang > 0 && (
+        <div className="grid gap-2 border-t border-zinc-200 pt-3">
+          <h4 className="font-semibold">รับเงินที่ร้าน {formatBaht(current.balance_satang)}</h4>
+          <div className="flex flex-wrap gap-2">
+            {([["cash", "รับเงินสด"], ["promptpay", "รับพร้อมเพย์/โอน"]] as const).map(([method, label]) => (
+              <ConfirmButton
+                key={method}
+                title={`${label} ${formatBaht(current.balance_satang)}?`}
+                description={`บันทึกว่า ${current.customers?.display_name ?? current.walkin_name ?? "ลูกค้า"} ชำระยอดคงเหลือที่ร้านแล้ว ลูกค้าจะไม่ต้องจ่ายออนไลน์อีก`}
+                confirmLabel="บันทึกว่าได้รับเงินแล้ว"
+                tone="brand"
+                disabled={pending}
+                className="min-h-11 rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                onConfirm={() => apply(() => recordBookingBalance(slug, current.id, method, current.balance_satang))}
+              >
+                {label}
+              </ConfirmButton>
+            ))}
+          </div>
+        </div>
+      )}
       {["pending_payment", "confirmed"].includes(current.status) && (
         <div className="grid gap-3 border-t border-zinc-200 pt-3">
           <h4 className="font-semibold">เลื่อนนัด</h4>

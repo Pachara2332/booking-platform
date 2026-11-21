@@ -131,7 +131,6 @@ export const pickupSchema = z.object({
   leadMin: intIn(0, 1440),
 });
 
-export const ORDER_NOTES = ["ไม่เผ็ด", "เผ็ดมาก", "ไม่ใส่ผัก", "แยกน้ำ", "ขอช้อนส้อม"] as const;
 export const ITEM_NOTE_MAX = 140;
 
 export const contactSchema = z.object({
@@ -151,7 +150,7 @@ export const bookSchema = contactSchema.extend({
 
 export const orderSchema = contactSchema.extend({
   pickupAt: z.string().datetime({ offset: true }),
-  notes: z.array(z.enum(ORDER_NOTES)).max(ORDER_NOTES.length).default([]),
+  notes: z.array(z.string().trim().min(1).max(ITEM_NOTE_MAX, `หมายเหตุยาวไม่เกิน ${ITEM_NOTE_MAX} ตัวอักษร`)).max(1).default([]),
   items: z
     .array(
       z.object({

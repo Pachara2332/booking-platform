@@ -73,6 +73,7 @@ export function BookingFlow({
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
   const [date, setDate] = useState(dates.find((d) => d.open)?.date ?? dates[0]?.date);
+  const autoDate = useRef(true);
   const [slotState, setSlotState] = useState<{ key: string; status: "loading" | "ready" | "rate_limited" | "error"; slots: string[] } | null>(null);
   const [slotAttempt, setSlotAttempt] = useState(0);
   const [nextSlotState, setNextSlotState] = useState<"idle" | "loading" | "unavailable" | "rate_limited" | "error">("idle");
@@ -124,6 +125,12 @@ export function BookingFlow({
     let live = true;
     fetchSlots(slug, serviceId, staffId, date).then((result) => {
       if (!live) return;
+      const later = autoDate.current && result.status === "ready" && !result.slots.length ? dates.find((d) => d.open && d.date > date)?.date : undefined;
+      if (later) {
+        setDate(later);
+        return;
+      }
+      autoDate.current = false;
       setSlotState({
         key: slotKey,
         status: result.status,
@@ -135,7 +142,7 @@ export function BookingFlow({
     return () => {
       live = false;
     };
-  }, [step, slug, serviceId, staffId, date, slotKey]);
+  }, [step, slug, serviceId, staffId, date, slotKey, dates]);
 
   useEffect(() => () => {
     if (referencePhotoUrlRef.current) URL.revokeObjectURL(referencePhotoUrlRef.current);
@@ -442,7 +449,7 @@ export function BookingFlow({
                     aria-label={`${formatDate(d.date, timeZone)}${d.open ? " เปิดให้บริการ" : " ร้านปิด"}`}
                     aria-pressed={selected}
                     disabled={!d.open || nextSlotState === "loading"}
-                    onClick={() => { setDate(d.date); setStartsAt(null); setNextSlotState("idle"); }}
+                    onClick={() => { autoDate.current = false; setDate(d.date); setStartsAt(null); setNextSlotState("idle"); }}
                     className={`grid min-w-14 shrink-0 snap-start justify-items-center rounded-2xl border py-2 disabled:cursor-not-allowed disabled:border-transparent disabled:text-zinc-400 ${selected ? "border-night bg-night text-white" : "border-hairline bg-white"}`}
                   >
                     <span className={`text-xs ${selected ? "text-white/70" : "text-stone"}`}>{WEEKDAYS[day.getUTCDay()]}</span>
