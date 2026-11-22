@@ -10,7 +10,7 @@ import { canManageShop } from "@/lib/shop-access";
 import { shopBrandMetadata } from "@/lib/branding";
 
 const ROLE_LABEL = { owner: "เจ้าของร้าน", staff: "พนักงาน", kitchen: "ครัว", platform_admin: "ผู้ดูแลระบบ · ช่วยเหลือร้าน" } as const;
-const TYPE_LABEL = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" } as const;
+const TYPE_LABEL = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", clinic: "คลินิก", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" } as const;
 
 export async function generateMetadata({ params }: LayoutProps<"/dashboard/[slug]">) {
   const { slug } = await params;
@@ -65,8 +65,8 @@ export default async function ShopLayout(props: LayoutProps<"/dashboard/[slug]">
           { href: `${base}/line`, label: "แจ้งเตือน LINE", icon: "log", group: settings },
           { href: `${base}/messenger`, label: "Messenger", icon: "message", group: settings },
           { href: `${base}/hours`, label: "เวลาเปิด", icon: "clock", group: settings },
-          { href: `${base}/staff`, label: "ช่าง", icon: "users", group: settings },
-          { href: `${base}/services`, label: "บริการ", icon: "scissors", group: settings },
+          { href: `${base}/staff`, label: shop.type === "clinic" ? "แพทย์/พนักงาน" : "ช่าง", icon: "users", group: settings },
+          { href: `${base}/services`, label: shop.type === "clinic" ? "หัตถการ/บริการ" : "บริการ", icon: "scissors", group: settings },
           { href: `${base}/team`, label: "ทีมงาน", icon: "team", group: settings },
         ];
   if (role === "owner") items.push({ href: `${base}/support`, label: "ติดต่อทีมงาน", icon: "message", group: settings });

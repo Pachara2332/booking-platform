@@ -11,7 +11,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { BILLING_LABEL, estimateBill, monthRange, type BillingPlan } from "@/lib/billing";
 import { formatBaht } from "@/lib/money";
 
-const TYPE_LABEL: Record<ShopType, string> = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" };
+const TYPE_LABEL: Record<ShopType, string> = { salon: "ร้านเสริมสวย", barber: "บาร์เบอร์", clinic: "คลินิก", food: "ร้านอาหาร", event: "จองโต๊ะ/อีเวนต์" };
 
 export default async function AdminShopPage(props: PageProps<"/admin/shops/[id]">) {
   const { supabase } = await requireAdmin();

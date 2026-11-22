@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BRAND, brandColor, contrastWithWhite } from "./format";
+import { appointmentLabels, BRAND, brandColor, contrastWithWhite } from "./format";
+
+describe("appointmentLabels", () => {
+  it("uses neutral clinic wording without changing salon wording", () => {
+    expect(appointmentLabels("clinic")).toEqual({ staff: "แพทย์/พนักงาน", service: "หัตถการ/บริการ" });
+    expect(appointmentLabels("salon")).toEqual({ staff: "ช่าง", service: "บริการ" });
+  });
+});
 
 describe("brandColor", () => {
   it("uses the admin-set brand color when present", () => {

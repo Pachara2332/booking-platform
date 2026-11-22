@@ -78,6 +78,53 @@ const SHOPS = [
     ],
   },
   {
+    slug: "demo-clinic",
+    type: "clinic",
+    name: "คลินิกผิวใส (เดโม)",
+    member: "staff",
+    staff: [["คุณแพรว", "ผู้ดูแลผิวหน้า"], ["คุณฟ้า", "เจ้าหน้าที่คลินิก"], ["คุณต้น", "เจ้าหน้าที่คลินิก"]],
+    services: [
+      ["ปรึกษาบริการ", "พูดคุยรายละเอียดบริการก่อนนัดหมาย", 30, 0, 0],
+      ["ทำความสะอาดผิวหน้า", "บริการดูแลผิวหน้า", 45, 80000, 10000],
+      ["ทรีตเมนต์ผิวหน้า", "บริการดูแลผิวหน้าแบบนัดล่วงหน้า", 60, 150000, 20000],
+    ],
+    course: { name: "คอร์สทรีตเมนต์ผิวหน้า 3 ครั้ง", service: "ทรีตเมนต์ผิวหน้า", sessions: 3, price: 390000 },
+  },
+  {
+    slug: "demo-dental-clinic",
+    type: "clinic",
+    name: "คลินิกทันตกรรมยิ้มดี (เดโม)",
+    member: "staff",
+    staff: [["คุณมินตรา", "ทันตแพทย์"], ["คุณกานต์", "ทันตแพทย์"]],
+    services: [
+      ["ตรวจสุขภาพช่องปาก", "ตรวจและปรึกษาบริการทันตกรรม", 30, 50000, 0],
+      ["ขูดหินปูน", "บริการขูดหินปูนตามนัด", 60, 120000, 20000],
+    ],
+  },
+  {
+    slug: "demo-physio-clinic",
+    type: "clinic",
+    name: "คลินิกกายภาพขยับดี (เดโม)",
+    member: "staff",
+    staff: [["คุณแพท", "นักกายภาพบำบัด"], ["คุณนนท์", "นักกายภาพบำบัด"]],
+    services: [
+      ["ประเมินการเคลื่อนไหว", "นัดประเมินเบื้องต้นกับนักกายภาพบำบัด", 45, 80000, 10000],
+      ["กายภาพบำบัดด้วยการออกกำลังกาย", "นัดทำกิจกรรมกับนักกายภาพบำบัด", 60, 120000, 20000],
+    ],
+    course: { name: "คอร์สกายภาพบำบัด 5 ครั้ง", service: "กายภาพบำบัดด้วยการออกกำลังกาย", sessions: 5, price: 550000 },
+  },
+  {
+    slug: "demo-massage-clinic",
+    type: "clinic",
+    name: "คลินิกนวดผ่อนคลาย (เดโม)",
+    member: "staff",
+    staff: [["คุณพิม", "นักบำบัด"], ["คุณเมย์", "นักบำบัด"]],
+    services: [
+      ["นวดผ่อนคลายหลังและไหล่", "บริการนวดผ่อนคลายตามเวลาที่เลือก", 60, 90000, 10000],
+      ["นวดศีรษะและบ่า", "บริการนวดผ่อนคลายศีรษะและบ่า", 45, 70000, 0],
+    ],
+  },
+  {
     slug: "demo-food",
     type: "food",
     name: "ครัวบ้านสวน (เดโม)",
@@ -192,6 +239,10 @@ for (const s of SHOPS) {
     );
     await attachDemoPhotos(db, shop.id, "services");
     must(await db.from("staff_services").insert(staff.flatMap((st) => services.map((sv) => ({ shop_id: shop.id, staff_id: st.id, service_id: sv.id })))), "staff_services");
+    if (s.course) {
+      const courseService = must(await db.from("services").select("id").eq("shop_id", shop.id).eq("name", s.course.service).single(), "course service");
+      must(await db.from("prepaid_products").insert({ shop_id: shop.id, kind: "course", name: s.course.name, price_satang: s.course.price, service_id: courseService.id, sessions: s.course.sessions }), "course");
+    }
   }
 
   const member = await ensureAccount(alias(`${s.slug}-${s.member}`));

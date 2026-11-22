@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getShopAccess } from "@/lib/auth";
 import { canManageShop } from "@/lib/shop-access";
-import { localDate } from "@/lib/shop-public";
+import { addDays, localDate } from "@/lib/shop-public";
+import { zonedTime } from "@/lib/booking/availability";
 import { formatDate, formatTime } from "@/lib/format";
 import { formatBaht } from "@/lib/money";
 import { reportRange, type ReportPreset } from "./range";
@@ -23,6 +24,14 @@ type AppointmentReport = {
   totals: { bookings: number; completed: number; revenue_satang: number; no_show: number; cancelled: number; new_customers: number; returning_customers: number };
   staff: { name: string; bookings: number; completed: number; revenue_satang: number }[];
   services: { name: string; bookings: number; revenue_satang: number }[];
+};
+type Ratio = { numerator: number; denominator: number; percent: number | null };
+type ClinicKpi = {
+  utilization: { staff_id: string; name: string; past: Ratio; future: Ratio }[];
+  no_show: Ratio;
+  cancellation: Ratio;
+  retention: { days: number; numerator: number; denominator: number; pending: number; percent: number | null }[];
+  course: { sessions: number; value_satang: number };
 };
 type EventReport = {
   kind: "event";
@@ -126,15 +135,15 @@ function FoodView({ report, timeZone }: { report: FoodReport; timeZone: string }
   );
 }
 
-function AppointmentView({ report, timeZone }: { report: AppointmentReport; timeZone: string }) {
+function AppointmentView({ report, timeZone, clinic }: { report: AppointmentReport; timeZone: string; clinic: boolean }) {
   const t = report.totals;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Tile label="รายได้จากนัดที่เสร็จแล้ว" value={formatBaht(t.revenue_satang)} note={`เสร็จแล้ว ${count(t.completed)} นัด`} />
         <Tile label="นัดทั้งหมด" value={count(t.bookings)} note="ไม่รวมนัดที่ยกเลิก" />
-        <Tile label="ไม่มาตามนัด" value={`${pct(t.no_show, t.bookings)}%`} note={`${count(t.no_show)} นัด`} />
-        <Tile label="ยกเลิก" value={`${pct(t.cancelled, t.bookings + t.cancelled)}%`} note={`${count(t.cancelled)} นัด`} />
+        {!clinic && <Tile label="ไม่มาตามนัด" value={`${pct(t.no_show, t.bookings)}%`} note={`${count(t.no_show)} นัด`} />}
+        {!clinic && <Tile label="ยกเลิก" value={`${pct(t.cancelled, t.bookings + t.cancelled)}%`} note={`${count(t.cancelled)} นัด`} />}
         <Tile label="ลูกค้าใหม่" value={count(t.new_customers)} note="จองครั้งแรกในช่วงนี้" />
         <Tile label="ลูกค้าเก่า" value={count(t.returning_customers)} note="เคยมีนัดก่อนช่วงนี้" />
       </div>
@@ -142,13 +151,50 @@ function AppointmentView({ report, timeZone }: { report: AppointmentReport; time
         <Bars empty="ยังไม่มีนัดในช่วงนี้" rows={report.days.map((d) => ({ key: d.day, label: formatDate(d.day, timeZone), value: d.bookings, display: `${count(d.bookings)} นัด`, note: formatBaht(d.revenue_satang) }))} />
       </Section>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="แยกตามช่าง">
-          <Table head={["ช่าง", "นัด", "เสร็จ", "รายได้"]} empty="ยังไม่มีนัดในช่วงนี้" rows={report.staff.map((s) => [s.name, count(s.bookings), count(s.completed), formatBaht(s.revenue_satang)])} />
+        <Section title={`แยกตาม${clinic ? "แพทย์/พนักงาน" : "ช่าง"}`}>
+          <Table head={[clinic ? "แพทย์/พนักงาน" : "ช่าง", "นัด", "เสร็จ", "รายได้"]} empty="ยังไม่มีนัดในช่วงนี้" rows={report.staff.map((s) => [s.name, count(s.bookings), count(s.completed), formatBaht(s.revenue_satang)])} />
         </Section>
-        <Section title="บริการยอดนิยม">
-          <Table head={["บริการ", "นัด", "รายได้"]} empty="ยังไม่มีนัดในช่วงนี้" rows={report.services.map((s) => [s.name, count(s.bookings), formatBaht(s.revenue_satang)])} />
+        <Section title={clinic ? "หัตถการ/บริการยอดนิยม" : "บริการยอดนิยม"}>
+          <Table head={[clinic ? "หัตถการ/บริการ" : "บริการ", "นัด", "รายได้"]} empty="ยังไม่มีนัดในช่วงนี้" rows={report.services.map((s) => [s.name, count(s.bookings), formatBaht(s.revenue_satang)])} />
         </Section>
       </div>
+    </>
+  );
+}
+
+function RatioTile({ label, ratio, unit, note }: { label: string; ratio: Ratio; unit: string; note?: string }) {
+  return <Tile label={label} value={ratio.percent === null ? "—" : `${ratio.percent}%`} note={`${count(ratio.numerator)} จาก ${count(ratio.denominator)} ${unit}${note ? ` · ${note}` : ""}`} />;
+}
+
+function ClinicKpiView({ kpi }: { kpi: ClinicKpi }) {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <RatioTile label="ไม่มาตามนัด" ratio={kpi.no_show} unit="นัด" note="นัดที่ถึงเวลาแล้ว" />
+        <RatioTile label="ยกเลิก" ratio={kpi.cancellation} unit="นัด" note="ไม่รวมมัดจำหมดเวลา" />
+        <Tile label="คอร์สค้างให้บริการ" value={`${count(kpi.course.sessions)} ครั้ง`} note={`มูลค่าประมาณ ${formatBaht(kpi.course.value_satang)}`} />
+      </div>
+      <Section title="การใช้เวลาของแพทย์/พนักงาน">
+        {kpi.utilization.length ? <div className="grid gap-3 sm:grid-cols-2">
+          {kpi.utilization.map((staff) => <div key={staff.staff_id} className="rounded-xl bg-zinc-50 p-3">
+            <h3 className="mb-2 font-semibold">{staff.name}</h3>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div><p className="text-zinc-600">ผ่านมาแล้ว</p><p className="text-lg font-bold">{staff.past.percent === null ? "—" : `${staff.past.percent}%`}</p><p className="text-zinc-600">{count(staff.past.numerator)} จาก {count(staff.past.denominator)} นาที</p></div>
+              <div><p className="text-zinc-600">จองล่วงหน้า</p><p className="text-lg font-bold">{staff.future.percent === null ? "—" : `${staff.future.percent}%`}</p><p className="text-zinc-600">{count(staff.future.numerator)} จาก {count(staff.future.denominator)} นาที</p></div>
+            </div>
+          </div>)}
+        </div> : <p className="rounded-xl bg-zinc-50 p-4 text-zinc-600">ยังไม่มีแพทย์/พนักงาน</p>}
+      </Section>
+      <Section title="ลูกค้ากลับมาใช้บริการ">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {kpi.retention.map((row) => <div key={row.days} className="rounded-xl bg-zinc-50 p-3">
+            <h3 className="text-sm font-medium text-zinc-600">ภายใน {row.days} วัน</h3>
+            <p className="text-xl font-bold">{row.percent === null ? "—" : `${row.percent}%`}</p>
+            <p className="text-sm text-zinc-600">{count(row.numerator)} จาก {count(row.denominator)} คน</p>
+            <p className="text-sm text-zinc-600">ยังรอข้อมูล {count(row.pending)} คน</p>
+          </div>)}
+        </div>
+      </Section>
     </>
   );
 }
@@ -195,6 +241,12 @@ export default async function ReportsPage(props: PageProps<"/dashboard/[slug]/re
   const range = reportRange(today, search);
   const { data, error } = await supabase.rpc("shop_report", { p_shop: shop.id, p_from: range.from, p_to: range.to });
   const report = data as FoodReport | AppointmentReport | EventReport | null;
+  const clinicResult = shop.type === "clinic" ? await supabase.rpc("clinic_kpi", {
+    p_shop: shop.id,
+    p_from: zonedTime(range.from, "00:00", shop.timezone).toISOString(),
+    p_to: zonedTime(addDays(range.to, 1), "00:00", shop.timezone).toISOString(),
+  }) : null;
+  const clinicKpi = clinicResult?.data as ClinicKpi | null | undefined;
   const base = `/dashboard/${slug}/reports`;
 
   return (
@@ -234,7 +286,12 @@ export default async function ReportsPage(props: PageProps<"/dashboard/[slug]/re
       ) : report.kind === "event" ? (
         <EventView report={report} timeZone={shop.timezone} today={today} />
       ) : (
-        <AppointmentView report={report} timeZone={shop.timezone} />
+        <>
+          <AppointmentView report={report} timeZone={shop.timezone} clinic={shop.type === "clinic"} />
+          {shop.type === "clinic" && (clinicResult?.error || !clinicKpi
+            ? <p role="alert" className="rounded-2xl bg-amber-50 p-4 text-amber-900">โหลด KPI คลินิกไม่สำเร็จ กรุณาลองโหลดหน้าอีกครั้ง</p>
+            : <ClinicKpiView kpi={clinicKpi} />)}
+        </>
       )}
     </div>
   );

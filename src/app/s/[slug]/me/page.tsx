@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ticketQrDataUrl } from "@/lib/event-ticket";
 import { getPublicShop, type PublicShop, type ZoneKind } from "@/lib/shop-public";
 import { brandColor } from "@/lib/format";
+import { isAppointmentShop } from "@/lib/shop-access";
 import { MyBookings, MyOrders, MyReservations } from "./lists";
 import { PhoneMembership } from "./phone-membership";
 import { CustomerDataExportLink } from "./data-export";
@@ -80,7 +81,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
   const mine = customer ? await loadMine(shop, customer.id) : { orders: [], bookings: [], reservations: [], waitlist: [] };
   let content = <p className="rounded-2xl border border-hairline bg-white p-4 text-base text-stone">{shop.type === "event" ? "ยังไม่มีการจองล่าสุด" : shop.type === "food" ? "ยังไม่มีออเดอร์ล่าสุด" : "ยังไม่มีนัดล่าสุด"}</p>;
   const policy = { hours: shop.cancel_before_hours, text: shop.cancel_policy ?? null };
-  if (mine.bookings.length) content = <MyBookings slug={slug} timeZone={shop.timezone} bookings={mine.bookings as never} policy={policy} />;
+  if (mine.bookings.length) content = <MyBookings slug={slug} shopType={shop.type} timeZone={shop.timezone} bookings={mine.bookings as never} policy={policy} />;
   if (mine.orders.length) content = <MyOrders slug={slug} timeZone={shop.timezone} orders={mine.orders as never} policy={policy} />;
   if (mine.reservations.length) content = <MyReservations slug={slug} timeZone={shop.timezone} reservations={mine.reservations} policy={policy} />;
 
@@ -100,7 +101,7 @@ export default async function MePage(props: PageProps<"/s/[slug]/me">) {
       {searchParams.deleted === "1" && <p role="status" className="rounded-2xl bg-green-50 p-4 text-sm text-green-900">ลบข้อมูลระบุตัวตนแล้ว ประวัติธุรกรรมที่ต้องเก็บยังคงอยู่โดยไม่ผูกกับข้อมูลติดต่อ{searchParams.files === "pending" ? " ไฟล์แนบบางรายการลบไม่ได้ทันทีและจะถูกเก็บกวาดอัตโนมัติภายใน 90 วัน" : " รวมถึงไฟล์แนบ"}</p>}
       {content}
       {mine.waitlist.length > 0 && <MyWaitlist slug={slug} timeZone={shop.timezone} entries={mine.waitlist} />}
-      {customer && (shop.type === "salon" || shop.type === "barber") && <PrepaidCard shopId={shop.id} customerId={customer.id} />}
+      {customer && isAppointmentShop(shop.type) && <PrepaidCard shopId={shop.id} customerId={customer.id} />}
       <LoyaltyCard slug={slug} />
       <h2 className="mt-4 text-lg font-bold">บัญชีและข้อมูลของฉัน</h2>
       <PhoneMembership key={customer?.id ?? "guest"} slug={slug} phone={customer?.phone ?? null} verified={Boolean(customer?.phone_verified_at)} />

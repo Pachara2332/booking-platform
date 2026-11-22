@@ -6,6 +6,8 @@ import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import { formatBaht } from "@/lib/money";
+import type { ShopType } from "@/lib/auth";
+import { appointmentLabels } from "@/lib/format";
 import { refundPrepaid, saveProduct, sellPrepaid, setProductActive } from "./actions";
 import { productLabel, type PrepaidProduct } from "./label";
 
@@ -14,8 +16,9 @@ function Status({ result }: { result?: { ok: boolean; message: string } }) {
   return result ? <p role="status" className={`text-base font-medium ${result.ok ? "text-emerald-800" : "text-red-700"}`}>{result.message}</p> : null;
 }
 
-export function ProductForm({ slug, services }: { slug: string; services: { id: string; name: string }[] }) {
+export function ProductForm({ slug, shopType, services }: { slug: string; shopType: ShopType; services: { id: string; name: string }[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveProduct, {});
+  const labels = appointmentLabels(shopType);
   const [kind, setKind] = useState<"credit" | "course">("credit");
   return (
     <form action={action} className="grid gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -39,9 +42,9 @@ export function ProductForm({ slug, services }: { slug: string; services: { id: 
           </Field>
         ) : (
           <>
-            <Field label="บริการ" name="serviceId" error={state.errors?.serviceId}>
+            <Field label={labels.service} name="serviceId" error={state.errors?.serviceId}>
               <Select id="serviceId" name="serviceId" required defaultValue="">
-                <option value="" disabled>เลือกบริการ</option>
+                <option value="" disabled>เลือก{labels.service}</option>
                 {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
             </Field>

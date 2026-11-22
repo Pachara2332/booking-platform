@@ -1,3 +1,5 @@
+import type { ShopType } from "./auth";
+
 export function formatTime(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("th-TH", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 }
@@ -12,7 +14,11 @@ export function formatDate(isoOrDate: string, timeZone: string) {
   }).format(d);
 }
 
-export const BRAND = { salon: "#db2777", barber: "#1e3a8a", food: "#ea580c", event: "#047857" } as const;
+export const BRAND = { salon: "#db2777", barber: "#1e3a8a", clinic: "#0f766e", food: "#ea580c", event: "#047857" } as const;
+
+export function appointmentLabels(type: ShopType) {
+  return type === "clinic" ? { staff: "แพทย์/พนักงาน", service: "หัตถการ/บริการ" } : { staff: "ช่าง", service: "บริการ" };
+}
 
 export function brandColor(shop: { type: keyof typeof BRAND; theme?: { brand?: string } | null }) {
   return shop.theme?.brand || BRAND[shop.type];

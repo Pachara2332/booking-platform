@@ -85,6 +85,10 @@ export async function asUser(db: PGlite, userId: string | null, fn: () => Promis
 export const SALON = "11111111-1111-4111-8111-111111111111";
 export const BARBER = "22222222-2222-4222-8222-222222222222";
 export const FOOD = "33333333-3333-4333-8333-333333333333";
+export const CLINIC = "99999999-9999-4999-8999-999999999999";
+export const DENTAL_CLINIC = "de000001-0000-4000-8000-000000000001";
+export const PHYSIO_CLINIC = "de000002-0000-4000-8000-000000000002";
+export const MASSAGE_CLINIC = "de000003-0000-4000-8000-000000000003";
 
 export function bangkokAt(daysAhead: number, time: string, weekdays = [0, 1, 2, 3, 4, 5, 6]) {
   const d = new Date(Date.now() + 7 * 3600_000);

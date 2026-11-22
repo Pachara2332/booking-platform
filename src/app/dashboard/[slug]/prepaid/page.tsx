@@ -65,7 +65,7 @@ export default async function PrepaidPage(props: PageProps<"/dashboard/[slug]/pr
             {owner && <ProductToggle slug={slug} id={p.id} active={p.active} />}
           </div>
         ))}
-        {owner && <ProductForm slug={slug} services={services} />}
+        {owner && <ProductForm slug={slug} shopType={shop.type} services={services} />}
       </section>
       <section className="grid gap-3">
         <h2 className="text-lg font-bold">ลูกค้า</h2>

@@ -17,6 +17,7 @@ export type RichMenuConfig = z.infer<typeof configSchema>;
 const LABELS: Record<ShopType, [string, string, string]> = {
   salon: ["จองบริการ", "ดูบริการ", "ติดต่อร้าน"],
   barber: ["จองบริการ", "ดูบริการ", "ติดต่อร้าน"],
+  clinic: ["จองบริการ", "ดูบริการ", "ติดต่อร้าน"],
   food: ["เมนูร้าน", "จองบริการ", "ติดต่อร้าน"],
   event: ["งานที่จะมาถึง", "จองโต๊ะ", "ติดต่อร้าน"],
 };

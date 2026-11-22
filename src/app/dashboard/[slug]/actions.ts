@@ -18,6 +18,7 @@ import {
   staffSchema,
 } from "@/lib/validation";
 import { validateShopImage } from "@/lib/shop-image";
+import { appointmentLabels } from "@/lib/format";
 
 const idSchema = z.string().uuid().optional().or(z.literal("").transform(() => undefined));
 const ownerStaffTitle = "เจ้าของร้าน · ช่าง";
@@ -255,6 +256,7 @@ export async function saveStaff(_: ActionState, formData: FormData): Promise<Act
   const parsed = staffSchema.safeParse(fields(formData));
   if (!id.success) return { message: "ข้อมูลไม่ถูกต้อง" };
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const labels = appointmentLabels(access.shop.type);
   const row = { name: parsed.data.name, title: parsed.data.title, active: parsed.data.active };
   if (id.data) {
     const { data: existing, error: existingError } = await access.supabase
@@ -265,21 +267,22 @@ export async function saveStaff(_: ActionState, formData: FormData): Promise<Act
       .maybeSingle<{ title: string | null }>();
     if (existingError) return { message: dbErrorMessage(existingError) };
     if (existing?.title === ownerStaffTitle) row.title = ownerStaffTitle;
-    else if (parsed.data.title === ownerStaffTitle) return { errors: { title: "บทบาทนี้สงวนไว้สำหรับโปรไฟล์ช่างของเจ้าของร้าน" } };
+    else if (parsed.data.title === ownerStaffTitle) return { errors: { title: `บทบาทนี้สงวนไว้สำหรับโปรไฟล์${labels.staff}ของเจ้าของร้าน` } };
   } else if (parsed.data.title === ownerStaffTitle) {
-    return { errors: { title: "บทบาทนี้สงวนไว้สำหรับโปรไฟล์ช่างของเจ้าของร้าน" } };
+    return { errors: { title: `บทบาทนี้สงวนไว้สำหรับโปรไฟล์${labels.staff}ของเจ้าของร้าน` } };
   }
   const { error } = id.data
     ? await access.supabase.from("staff").update(row).eq("id", id.data).eq("shop_id", access.shop.id)
     : await access.supabase.from("staff").insert({ ...row, shop_id: access.shop.id });
   if (error) return { message: dbErrorMessage(error) };
-  return done(access.shop.slug, id.data ? "บันทึกแล้ว" : "เพิ่มช่างแล้ว");
+  return done(access.shop.slug, id.data ? "บันทึกแล้ว" : `เพิ่ม${labels.staff}แล้ว`);
 }
 
 export async function saveOwnerBarberServices(_: ActionState, formData: FormData): Promise<ActionState> {
   const { denied, access } = await owner(formData);
   if (denied) return denied;
-  if (!isAppointmentShop(access.shop.type)) return { message: "ร้านประเภทนี้ไม่สามารถสร้างโปรไฟล์ช่างได้" };
+  const labels = appointmentLabels(access.shop.type);
+  if (!isAppointmentShop(access.shop.type)) return { message: "ร้านประเภทนี้ไม่สามารถสร้างโปรไฟล์ผู้ให้บริการได้" };
   const staffId = idSchema.safeParse(formData.get("staffId") ?? undefined);
   if (!staffId.success) return { message: "ข้อมูลโปรไฟล์ไม่ถูกต้อง" };
   if (!staffId.data) {
@@ -287,13 +290,13 @@ export async function saveOwnerBarberServices(_: ActionState, formData: FormData
     if (!parsedStaff.success) return { errors: fieldErrors(parsedStaff.error) };
   }
   const serviceIds = z.array(z.string().uuid()).safeParse(formData.getAll("serviceId"));
-  if (!serviceIds.success || (!staffId.data && serviceIds.data.length === 0)) return { message: "เลือกบริการที่คุณรับทำอย่างน้อยหนึ่งรายการ" };
+  if (!serviceIds.success || (!staffId.data && serviceIds.data.length === 0)) return { message: `เลือก${labels.service}ที่คุณรับทำอย่างน้อยหนึ่งรายการ` };
   const uniqueServiceIds = [...new Set(serviceIds.data)];
   if (uniqueServiceIds.length !== serviceIds.data.length) return { message: "มีบริการที่เลือกซ้ำ กรุณาลองใหม่" };
   if (staffId.data) {
     const { data: profile, error: profileError } = await access.supabase.from("staff").select("id, title").eq("id", staffId.data).eq("shop_id", access.shop.id).maybeSingle<{ id: string; title: string | null }>();
     if (profileError) return { message: dbErrorMessage(profileError) };
-    if (profile?.title !== ownerStaffTitle) return { message: "ไม่พบโปรไฟล์ช่างของเจ้าของร้าน" };
+    if (profile?.title !== ownerStaffTitle) return { message: `ไม่พบโปรไฟล์${labels.staff}ของเจ้าของร้าน` };
   } else {
     const { data: existing, error: existingError } = await access.supabase
       .from("staff")
@@ -302,7 +305,7 @@ export async function saveOwnerBarberServices(_: ActionState, formData: FormData
       .eq("title", ownerStaffTitle)
       .limit(1);
     if (existingError) return { message: dbErrorMessage(existingError) };
-    if (existing?.length) return { message: "ร้านมีโปรไฟล์ช่างแล้ว ใช้หรือแก้ไขโปรไฟล์เดิมเพื่อป้องกันรายชื่อซ้ำ" };
+    if (existing?.length) return { message: `ร้านมีโปรไฟล์${labels.staff}แล้ว ใช้หรือแก้ไขโปรไฟล์เดิมเพื่อป้องกันรายชื่อซ้ำ` };
   }
   if (uniqueServiceIds.length) {
     const { data: services, error: servicesError } = await access.supabase
@@ -333,7 +336,7 @@ export async function saveOwnerBarberServices(_: ActionState, formData: FormData
   if (assignmentError) {
     if (!staffId.data) {
       const { error: cleanupError } = await access.supabase.from("staff").delete().eq("id", targetStaffId).eq("shop_id", access.shop.id);
-      if (cleanupError) return { message: "สร้างโปรไฟล์แล้ว แต่จับคู่บริการไม่สำเร็จ โปรดเปิดหน้าช่างเพื่อตรวจสอบ" };
+      if (cleanupError) return { message: `สร้างโปรไฟล์แล้ว แต่จับคู่${labels.service}ไม่สำเร็จ โปรดเปิดหน้า${labels.staff}เพื่อตรวจสอบ` };
     }
     return { message: dbErrorMessage(assignmentError) };
   }
@@ -347,7 +350,7 @@ export async function saveStaffHours(_: ActionState, formData: FormData): Promis
   const { denied, access } = await owner(formData);
   if (denied) return denied;
   const staffId = z.string().uuid().safeParse(formData.get("staffId"));
-  if (!staffId.success) return { message: "ข้อมูลช่างไม่ถูกต้อง" };
+  if (!staffId.success) return { message: `ข้อมูล${appointmentLabels(access.shop.type).staff}ไม่ถูกต้อง` };
   const days = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
     weekday,
     open: formData.get(`open-${weekday}`) === "on",
@@ -388,7 +391,7 @@ export async function saveService(_: ActionState, formData: FormData): Promise<A
     price_satang: parsed.data.price,
     deposit_satang: parsed.data.deposit,
     active: parsed.data.active,
-    ...(photoSettingError ? {} : { accepts_reference_photo: parsed.data.acceptsReferencePhoto }),
+    ...(photoSettingError ? {} : { accepts_reference_photo: access.shop.type === "clinic" ? false : parsed.data.acceptsReferencePhoto }),
   };
   const saved = id.data
     ? await access.supabase.from("services").update(row).eq("id", id.data).eq("shop_id", access.shop.id).select("id").single()

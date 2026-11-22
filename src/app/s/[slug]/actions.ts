@@ -95,6 +95,9 @@ export async function findNextSlot(slug: string, serviceId: string, staffId: str
 export async function book(slug: string, formData: FormData): Promise<Result<{ id: string; code: string; status: string; staffId: string }>> {
   const shop = await shopOf(slug, "booking");
   if (!shop) return { ok: false, message: "ไม่พบร้าน" };
+  if (shop.type === "clinic" && ((formData.get("customerRequest") ?? "").toString().trim() || formData.getAll("referencePhoto").some((value) => !(value instanceof File) || value.size > 0))) {
+    return { ok: false, message: "คลินิกไม่รับข้อความหรือรูปแนบในการจอง" };
+  }
   const parsed = bookingInputSchema.safeParse({
     serviceId: formData.get("serviceId"),
     staffId: formData.get("staffId"),

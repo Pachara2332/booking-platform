@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import Image from "next/image";
 import { BottomBar, Chip, Choice, ContactFields, emptyContact, PrimaryButton } from "@/components/customer";
 import type { SavedContact } from "@/lib/customer";
+import type { ShopType } from "@/lib/auth";
 import { formatBaht } from "@/lib/money";
-import { formatDate, formatTime } from "@/lib/format";
+import { appointmentLabels, formatDate, formatTime } from "@/lib/format";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { groupServicesByCategory } from "@/lib/service-categories";
 import { ForgetDeviceButton } from "./forget-device";
@@ -50,6 +51,7 @@ async function compressReferencePhoto(file: File) {
 
 export function BookingFlow({
   slug,
+  shopType,
   timeZone,
   services,
   staff,
@@ -60,6 +62,7 @@ export function BookingFlow({
   saved,
 }: {
   slug: string;
+  shopType: ShopType;
   timeZone: string;
   services: Service[];
   staff: Staff[];
@@ -69,6 +72,8 @@ export function BookingFlow({
   depositsEnabled: boolean;
   saved: SavedContact | null;
 }) {
+  const labels = appointmentLabels(shopType);
+  const steps = [labels.service, labels.staff, "วันเวลา", "ยืนยัน"];
   const [step, setStep] = useState(0);
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
@@ -170,8 +175,10 @@ export function BookingFlow({
       input.set("useSavedPhone", contact.useSaved ? "true" : "false");
       input.set("rememberContact", contact.remember ? "true" : "false");
       input.set("consent", contact.consent ? "true" : "false");
-      input.set("customerRequest", customerRequest);
-      if (referencePhoto) input.set("referencePhoto", referencePhoto);
+      if (shopType !== "clinic") {
+        input.set("customerRequest", customerRequest);
+        if (referencePhoto) input.set("referencePhoto", referencePhoto);
+      }
       const r = await book(slug, input);
       if (r.ok) {
         setBooked(r.data);
@@ -197,7 +204,7 @@ export function BookingFlow({
     setShareMessage("");
     const summary = [
       `นัดหมาย: ${service.name}`,
-      `ช่าง: ${bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}`,
+      `${labels.staff}: ${bookedStylist?.name ?? stylist?.name ?? `${labels.staff}ที่ว่าง`}`,
       `${formatDate(startsAt, timeZone)} เวลา ${formatTime(startsAt, timeZone)} น.`,
       `รหัสการจอง ${booked.code}`,
       `หน้าร้าน: ${window.location.origin}/s/${encodeURIComponent(slug)}`,
@@ -238,7 +245,7 @@ export function BookingFlow({
     return (
       <section className="grid gap-3">
         <p className="rounded-2xl bg-amber-50 p-4 text-base text-amber-900">กันคิวไว้ให้แล้ว ชำระมัดจำเพื่อยืนยันการจอง</p>
-        {bookedStylist && <p className="text-base text-stone">ช่าง {bookedStylist.name}</p>}
+        {bookedStylist && <p className="text-base text-stone">{labels.staff} {bookedStylist.name}</p>}
         <PaymentPanel
           slug={slug}
           kind="booking"
@@ -259,8 +266,8 @@ export function BookingFlow({
           <p className="text-stone">{formatDate(startsAt, timeZone)} · {formatTime(startsAt, timeZone)} น.</p>
         </div>
         <dl className="grid gap-2 rounded-2xl border border-hairline bg-white p-4 text-left">
-          <div className="flex justify-between gap-3"><dt className="text-stone">บริการ</dt><dd className="text-right font-semibold">{service.name}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-stone">ช่าง</dt><dd className="text-right">{bookedStylist?.name ?? stylist?.name ?? "ช่างที่ว่าง"}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-stone">{labels.service}</dt><dd className="text-right font-semibold">{service.name}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-stone">{labels.staff}</dt><dd className="text-right">{bookedStylist?.name ?? stylist?.name ?? `${labels.staff}ที่ว่าง`}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-stone">รหัสการจอง</dt><dd className="font-mono font-semibold">{booked.code}</dd></div>
           {deposit > 0 && <div className="flex justify-between gap-3"><dt className="text-stone">มัดจำ</dt><dd className="text-right text-green-700">ได้รับ {formatBaht(deposit)} แล้ว</dd></div>}
         </dl>
@@ -293,7 +300,7 @@ export function BookingFlow({
               className="text-left disabled:cursor-default"
               onClick={() => moveToStep(stepIndex)}
             >
-              {STEPS[stepIndex]}
+              {steps[stepIndex]}
             </button>
           </li>
         ))}
@@ -334,7 +341,7 @@ export function BookingFlow({
             </section>
           ))}
           {!services.length && <p className="text-stone">ร้านยังไม่เปิดรับจองออนไลน์</p>}
-          {service && (
+          {service && shopType !== "clinic" && (
             <section className="grid gap-3 rounded-2xl border border-hairline bg-white p-4">
               <label htmlFor="customer-request" className="grid gap-1 text-base font-semibold">
                 {service.accepts_reference_photo ? "บอกช่างว่าต้องการทรงไหน" : "รายละเอียดเพิ่มเติมถึงช่าง"}
@@ -406,20 +413,20 @@ export function BookingFlow({
 
       {step === 1 && (
         <div className="grid gap-3">
-          <h2 className="text-lg font-bold">เลือกช่าง</h2>
+          <h2 className="text-lg font-bold">เลือก{labels.staff}</h2>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
             {!!eligible.length && (
-              <StaffButton name="ใครก็ได้" title="ช่างที่ว่าง" selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); setNextSlotState("idle"); }}>
+              <StaffButton name="ใครก็ได้" title={`${labels.staff}ที่ว่าง`} selected={staffId === "any"} onClick={() => { setStaffId("any"); setStartsAt(null); setNextSlotState("idle"); }}>
                 <Icon name="users" className="size-7" />
               </StaffButton>
             )}
             {eligible.map((s) => (
-              <StaffButton key={s.id} name={s.name} title={s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
+              <StaffButton key={s.id} name={s.name} title={s.title === "เจ้าของร้าน · ช่าง" ? `เจ้าของร้าน · ${labels.staff}` : s.title} selected={s.id === staffId} onClick={() => { setStaffId(s.id); setStartsAt(null); setNextSlotState("idle"); }}>
                 {s.name.replace(/^ช่าง\s*/, "").replace(/^[เแโใไ]/, "").slice(0, 1) || s.name.slice(0, 1)}
               </StaffButton>
             ))}
           </div>
-          {!eligible.length && <p className="text-stone">ยังไม่มีช่างที่รับบริการนี้</p>}
+          {!eligible.length && <p className="text-stone">ยังไม่มี{labels.staff}ที่รับ{labels.service}นี้</p>}
         </div>
       )}
 
@@ -490,8 +497,8 @@ export function BookingFlow({
         <div className="grid gap-3">
           <h2 className="text-lg font-bold">ตรวจสอบและยืนยัน</h2>
           <div className="grid min-w-0 gap-2 rounded-2xl border border-hairline bg-white p-4">
-            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">บริการ</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
-            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">ช่าง</span><b className="min-w-0 break-words text-right">{stylist?.name ?? "ช่างคนไหนก็ได้"}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">{labels.service}</span><b className="min-w-0 break-words text-right">{service.name}</b></div>
+            <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">{labels.staff}</span><b className="min-w-0 break-words text-right">{stylist?.name ?? `${labels.staff}คนไหนก็ได้`}</b></div>
             <div className="flex min-w-0 justify-between gap-3"><span className="shrink-0 text-stone">วันเวลา</span><b className="min-w-0 break-words text-right">{formatDate(startsAt, timeZone)} {formatTime(startsAt, timeZone)}</b></div>
             <div className="flex justify-between"><span className="text-stone">ราคาบริการ</span><b>{formatBaht(service.price_satang)}</b></div>
             {deposit > 0 && (
@@ -499,14 +506,14 @@ export function BookingFlow({
             )}
             <div className="mt-2 flex justify-between border-t border-dashed border-hairline pt-3"><span>{deposit > 0 ? "ยอดคงเหลือหลังมัดจำ" : "ชำระหลังรับบริการ"}</span><b className="text-[var(--brand)]">{formatBaht(service.price_satang - deposit)}</b></div>
           </div>
-          {(customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
+          {shopType !== "clinic" && (customerRequest || (service.accepts_reference_photo && referencePhoto)) && (
             <div className="grid gap-1 rounded-2xl border border-hairline bg-white p-4 text-base">
               {customerRequest && <p><b>คำขอถึงช่าง:</b> {customerRequest}</p>}
               {referencePhoto && <p>แนบรูปทรงผมแล้ว</p>}
             </div>
           )}
           <ContactFields slug={slug} saved={saved} values={contact} errors={errors} onChange={setContact} forget={saved?.canForget && <ForgetDeviceButton slug={slug} onForgotten={() => setContact({ ...emptyContact(null), consent: contact.consent })} />} />
-          <CancelPolicy rule={cancelRule("salon", cancelHours, deposit > 0)} policy={cancelPolicy} />
+          <CancelPolicy rule={cancelRule(shopType, cancelHours, deposit > 0)} policy={cancelPolicy} />
         </div>
       )}
 
@@ -518,7 +525,7 @@ export function BookingFlow({
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-white/70">
-            {[service?.name, stylist?.name ?? (staffId === "any" ? "ช่างคนไหนก็ได้" : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || "เลือกบริการ"}
+            {[service?.name, stylist?.name ?? (staffId === "any" ? `${labels.staff}คนไหนก็ได้` : ""), startsAt && formatTime(startsAt, timeZone)].filter(Boolean).join(" · ") || `เลือก${labels.service}`}
           </p>
           {service && (
             <p className="truncate text-base font-semibold">

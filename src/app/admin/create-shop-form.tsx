@@ -20,6 +20,7 @@ export function CreateShopForm() {
           </option>
           <option value="salon">ร้านเสริมสวย</option>
           <option value="barber">บาร์เบอร์</option>
+          <option value="clinic">คลินิก</option>
           <option value="food">ร้านอาหารสั่งล่วงหน้า</option>
           <option value="event">จองโต๊ะ/งานอีเวนต์</option>
         </Select>

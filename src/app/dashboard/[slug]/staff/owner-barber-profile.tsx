@@ -3,15 +3,18 @@
 import { useActionState } from "react";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
+import type { ShopType } from "@/lib/auth";
+import { appointmentLabels } from "@/lib/format";
 import { saveOwnerBarberServices } from "../actions";
 
-export function OwnerBarberProfile({ slug, services, staffId, selectedServiceIds = [] }: { slug: string; services: { id: string; name: string }[]; staffId?: string; selectedServiceIds?: string[] }) {
+export function OwnerBarberProfile({ slug, shopType, services, staffId, selectedServiceIds = [] }: { slug: string; shopType: ShopType; services: { id: string; name: string }[]; staffId?: string; selectedServiceIds?: string[] }) {
   const [state, action] = useActionState<ActionState, FormData>(saveOwnerBarberServices, {});
+  const labels = appointmentLabels(shopType);
   return (
     <section className="grid gap-4 rounded-2xl border-2 border-brand/20 bg-white p-5 shadow-sm">
       <header className="grid gap-1">
         <h2 className="text-xl font-bold">{staffId ? "บริการที่เจ้าของรับทำ" : "เจ้าของรับงานเองด้วย?"}</h2>
-        <p className="text-base leading-7 text-zinc-600">{staffId ? "เลือกบริการที่ลูกค้าจองกับคุณได้ ใช้บัญชีเจ้าของร้านเดิม ไม่ต้องสร้างบัญชีพนักงานเพิ่ม" : "สร้างโปรไฟล์ช่างที่ลูกค้าเห็นและเลือกบริการที่คุณรับทำได้ในครั้งเดียว ใช้บัญชีเจ้าของร้านเดิม ไม่ต้องสร้างบัญชีพนักงานเพิ่ม"}</p>
+        <p className="text-base leading-7 text-zinc-600">{staffId ? "เลือกบริการที่ลูกค้าจองกับคุณได้ ใช้บัญชีเจ้าของร้านเดิม ไม่ต้องสร้างบัญชีพนักงานเพิ่ม" : `สร้างโปรไฟล์${labels.staff}ที่ลูกค้าเห็นและเลือกบริการที่คุณรับทำได้ในครั้งเดียว ใช้บัญชีเจ้าของร้านเดิม ไม่ต้องสร้างบัญชีพนักงานเพิ่ม`}</p>
         {!staffId && <p className="text-sm leading-6 text-zinc-500">เวลาเริ่มต้นจะใช้เวลาเปิดร้าน คุณปรับตารางเวรของตัวเองภายหลังได้</p>}
       </header>
       <form action={action} className="grid gap-4">

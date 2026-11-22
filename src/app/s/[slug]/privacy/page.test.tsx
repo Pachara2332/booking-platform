@@ -42,6 +42,13 @@ it("explains rights and points to the self-service tools", async () => {
   expect(html).toContain("2026-11-17");
 });
 
+it("omits booking requests and reference photos for clinics", async () => {
+  state.shop = { ...state.shop, type: "clinic" };
+  const html = await render();
+  expect(html).not.toContain("คำขอถึงช่าง");
+  expect(html).not.toContain("รูปอ้างอิง");
+});
+
 it("returns not found for an unknown shop", async () => {
   state.shop = null;
   await expect(render()).rejects.toThrow("not found");
