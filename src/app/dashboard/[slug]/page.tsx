@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { addDays, localDate } from "@/lib/shop-public";
 import { zonedTime } from "@/lib/booking/availability";
 import { dashboardDateRange } from "@/lib/dashboard-period";
-import { formatDate, formatTime } from "@/lib/format";
+import { appointmentLabels, formatDate, formatTime } from "@/lib/format";
 import { canManageShop } from "@/lib/shop-access";
 import { ShopMetrics } from "./metrics";
 import { ChatMetrics, type ChatMetricRow } from "./chat-metrics";
@@ -83,6 +83,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
   const confirmedTodayCount = confirmedTodayResult.count ?? 0;
   const arrivedTodayCount = arrivedTodayResult.count ?? 0;
   const ownerSoloMode = staff?.length === 1 && staff[0].title === "เจ้าของร้าน · ช่าง";
+  const labels = appointmentLabels(shop.type);
   const base = `/dashboard/${slug}`;
 
   return (
@@ -118,7 +119,7 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
             <div key={booking.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 last:border-0 last:pb-0">
               <div className="min-w-0">
                 <p className="truncate font-semibold">{formatTime(booking.starts_at, shop.timezone)} · {booking.customers[0]?.display_name ?? booking.walkin_name ?? "ลูกค้า"}</p>
-                <p className="text-sm text-zinc-600">{booking.services[0]?.name ?? "ไม่ระบุบริการ"} · {booking.staff[0]?.name ?? "ไม่ระบุช่าง"}</p>
+                <p className="text-sm text-zinc-600">{booking.services[0]?.name ?? `ไม่ระบุ${labels.service}`} · {booking.staff[0]?.name ?? `ไม่ระบุ${labels.staff}`}</p>
               </div>
               <span className="shrink-0 rounded-full bg-zinc-100 px-3 py-1 text-sm">{BOOKING_STATUS[booking.status] ?? booking.status}</span>
             </div>
@@ -134,12 +135,12 @@ export default async function ShopHome(props: PageProps<"/dashboard/[slug]">) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Link href={`${base}/bookings?date=${today}`} className="flex min-h-16 items-center rounded-2xl bg-brand px-4 font-semibold text-white shadow-sm">ตารางนัดวันนี้</Link>
           <Link href={`${base}/bookings?date=${today}&walkin=1`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เพิ่ม walk-in</Link>
-          <Link href={`${base}/services`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">{ownerSoloMode ? "บริการและบริการที่ฉันรับทำ" : "จัดการบริการ"}</Link>
+          <Link href={`${base}/services`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">{ownerSoloMode && shop.type !== "clinic" ? "บริการและบริการที่ฉันรับทำ" : `จัดการ${labels.service}`}</Link>
           {ownerSoloMode ? (
             <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลารับงานของฉัน</Link>
           ) : (
             <>
-              <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการช่าง</Link>
+              <Link href={`${base}/staff`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">จัดการ{labels.staff}</Link>
               <Link href={`${base}/hours`} className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">ตั้งเวลาเปิดร้าน</Link>
               <a href={`/s/${slug}`} target="_blank" rel="noreferrer" className="flex min-h-16 items-center rounded-2xl bg-white px-4 font-semibold shadow-sm">เปิดหน้าร้านลูกค้า</a>
             </>

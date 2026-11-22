@@ -38,7 +38,7 @@ export const createShopSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "ใช้ a-z 0-9 และ - ยาว 3–40 ตัว ไม่ขึ้นต้น/ลงท้ายด้วย -"),
-  type: z.enum(["salon", "barber", "food", "event"], { message: "เลือกประเภทร้าน" }),
+  type: z.enum(["salon", "barber", "clinic", "food", "event"], { message: "เลือกประเภทร้าน" }),
   name: text(100),
   ownerEmail: loginId("ชื่อผู้ใช้ a-z 0-9 . _ - ยาว 3–32 ตัว หรือใส่อีเมล"),
 });

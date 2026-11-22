@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { asUser, BARBER, bangkokAt, createDb, FOOD, FOOD_DAYS, SALON } from "./harness";
+import { asUser, BARBER, bangkokAt, CLINIC, createDb, DENTAL_CLINIC, FOOD, FOOD_DAYS, MASSAGE_CLINIC, PHYSIO_CLINIC, SALON } from "./harness";
 
 const OWNER_SALON = "aaaaaaaa-0000-4000-8000-000000000001";
 const OWNER_BARBER = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -240,7 +240,7 @@ describe("row level security", () => {
     await asUser(db, PLATFORM_ADMIN, async () => {
       expect((await db.query<{ is_platform_admin: boolean }>(`select is_platform_admin()`)).rows[0].is_platform_admin).toBe(true);
       const shops = await db.query<{ id: string }>(`select id from shops order by id`);
-      expect(shops.rows.map((row) => row.id)).toEqual([SALON, BARBER, FOOD].sort());
+      expect(shops.rows.map((row) => row.id)).toEqual([SALON, BARBER, FOOD, CLINIC, DENTAL_CLINIC, PHYSIO_CLINIC, MASSAGE_CLINIC].sort());
     });
   });
 

@@ -1,6 +1,6 @@
 # Booking Platform — แผนระบบจริง (ร่างให้ตรวจ)
 
-SaaS หลายร้านในระบบเดียว รองรับ 4 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, ร้านอาหารสั่งล่วงหน้า, จองโต๊ะร่วมงานอีเวนต์ (เช่น ร้านจัดงานดูบอล)
+SaaS หลายร้านในระบบเดียว รองรับ 5 ประเภทร้าน: ร้านเสริมสวย, บาร์เบอร์, คลินิก, ร้านอาหารสั่งล่วงหน้า, จองโต๊ะร่วมงานอีเวนต์ (เช่น ร้านจัดงานดูบอล)
 ต่อยอดจาก use case ในเดโม (concept-demo-site)
 
 > สถานะ: M0–M3, LIFF identity, LINE outbox, staff scheduling, branding, rate-limit hardening และ LINE inbox merge แล้ว · verified phone continuity และ UX/pilot hardening กำลังทำ
@@ -46,7 +46,7 @@ SaaS หลายร้านในระบบเดียว รองรั�
 
 | ตาราง | ฟิลด์สำคัญ |
 |---|---|
-| shops | slug, type (salon/barber/food/event), name, theme, timezone, opening_hours, promptpay_id, line_channel (เก็บ token ใน Vault), deposit_rule |
+| shops | slug, type (salon/barber/clinic/food/event), name, theme, timezone, opening_hours, promptpay_id, line_channel (เก็บ token ใน Vault), deposit_rule |
 | shop_members | shop_id, user_id, role (owner/staff/kitchen) |
 | staff | shop_id, name, title, active |
 | services | shop_id, name, duration_min, price_satang, deposit_satang |

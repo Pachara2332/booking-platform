@@ -6,6 +6,7 @@ import { ConfirmButton } from "@/components/confirm-dialog";
 import { Field, FormMessage, inputClass, Select, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
 import type { ShopType } from "@/lib/auth";
+import { appointmentLabels } from "@/lib/format";
 import { removeItemPhoto, removeShopBanner, removeShopLogo, removeShopPaymentQr, saveMenuItem, saveService, saveStaff, updateLiffSettings, updateOpeningHours, updatePickup, updateShopInfo, uploadItemPhoto, uploadShopBanner, uploadShopLogo, uploadShopPaymentQr } from "./actions";
 
 const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
@@ -263,21 +264,22 @@ export function HoursForm({ slug, shopType, hours }: { slug: string; shopType: S
   );
 }
 
-export function StaffForm({ slug, staff, ownerProfile = false }: { slug: string; staff?: { id: string; name: string; title: string | null; active: boolean }; ownerProfile?: boolean }) {
+export function StaffForm({ slug, shopType, staff, ownerProfile = false }: { slug: string; shopType: ShopType; staff?: { id: string; name: string; title: string | null; active: boolean }; ownerProfile?: boolean }) {
   const [state, action] = useForm(saveStaff);
+  const labels = appointmentLabels(shopType);
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
       {staff && <input type="hidden" name="id" value={staff.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="ชื่อช่าง" name="name" error={state.errors?.name}>
+        <Field label={`ชื่อ${labels.staff}`} name="name" error={state.errors?.name}>
           <input name="name" defaultValue={staff?.name} required className={inputClass} />
         </Field>
         {ownerProfile ? (
           <div className="grid content-start gap-1">
             <input type="hidden" name="title" value="เจ้าของร้าน · ช่าง" />
             <span className="text-base font-medium text-zinc-800">บทบาท</span>
-            <p className="text-base text-zinc-600">เจ้าของร้าน · ช่าง</p>
+            <p className="text-base text-zinc-600">เจ้าของร้าน · {labels.staff}</p>
           </div>
         ) : (
           <Field label="ความถนัด" name="title" error={state.errors?.title}>
@@ -286,17 +288,19 @@ export function StaffForm({ slug, staff, ownerProfile = false }: { slug: string;
         )}
       </div>
       <Check name="active" label="รับคิว" defaultChecked={staff?.active ?? true} />
-      <Footer state={state} label={staff ? "บันทึก" : "เพิ่มช่าง"} />
+      <Footer state={state} label={staff ? "บันทึก" : `เพิ่ม${labels.staff}`} />
     </form>
   );
 }
 
 export function ServiceForm({
   slug,
+  shopType,
   allStaff,
   service,
 }: {
   slug: string;
+  shopType: ShopType;
   allStaff: { id: string; name: string }[];
   service?: {
     id: string;
@@ -312,15 +316,16 @@ export function ServiceForm({
   };
 }) {
   const [state, action] = useForm(saveService);
+  const labels = appointmentLabels(shopType);
   return (
     <form action={action} className={card}>
       <input type="hidden" name="slug" value={slug} />
       {service && <input type="hidden" name="id" value={service.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="ชื่อบริการ" name="name" error={state.errors?.name}>
+        <Field label={`ชื่อ${labels.service}`} name="name" error={state.errors?.name}>
           <input name="name" defaultValue={service?.name} required className={inputClass} />
         </Field>
-        <Field label="หมวดบริการ (ไม่บังคับ)" name="category" error={state.errors?.category} hint="เช่น ตัดผม ทำสี หรือทรีตเมนต์">
+        <Field label="หมวดบริการ (ไม่บังคับ)" name="category" error={state.errors?.category} hint={shopType === "clinic" ? "เช่น ความงาม ทันตกรรม หรือกายภาพ" : "เช่น ตัดผม ทำสี หรือทรีตเมนต์"}>
           <input name="category" defaultValue={service?.category ?? ""} maxLength={60} className={inputClass} />
         </Field>
         <Field label="ระยะเวลา (นาที)" name="durationMin" error={state.errors?.durationMin}>
@@ -337,7 +342,7 @@ export function ServiceForm({
         <textarea name="description" rows={2} defaultValue={service?.description ?? ""} className={inputClass} />
       </Field>
       <fieldset className="grid gap-2">
-        <legend className="mb-1 text-base font-medium text-zinc-700">ช่างที่ทำบริการนี้ได้</legend>
+        <legend className="mb-1 text-base font-medium text-zinc-700">{labels.staff}ที่ทำ{labels.service}นี้ได้</legend>
         <div className="flex flex-wrap gap-3">
           {allStaff.map((s) => (
             <label key={s.id} className="flex min-h-11 items-center gap-3 text-base">
@@ -345,11 +350,11 @@ export function ServiceForm({
               {s.name}
             </label>
           ))}
-          {!allStaff.length && <span className="text-base text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่างก่อน</span>}
+          {!allStaff.length && <span className="text-base text-zinc-500">ยังไม่มี{labels.staff} เพิ่มที่หน้า{labels.staff}ก่อน</span>}
         </div>
       </fieldset>
       <Check name="active" label="เปิดให้จอง" defaultChecked={service?.active ?? true} />
-      <Check name="acceptsReferencePhoto" label="ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้" defaultChecked={service?.accepts_reference_photo ?? false} />
+      {shopType !== "clinic" && <Check name="acceptsReferencePhoto" label="ลูกค้าแนบรูปทรงผมหรือภาพอ้างอิงได้" defaultChecked={service?.accepts_reference_photo ?? false} />}
       <Footer state={state} label={service ? "บันทึก" : "เพิ่มบริการ"} />
     </form>
   );

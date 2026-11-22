@@ -13,6 +13,10 @@ const db = createClient(url, key, { auth: { persistSession: false, autoRefreshTo
 const TARGETS = [
   ["demo-salon", "services"],
   ["demo-barber", "services"],
+  ["demo-clinic", "services"],
+  ["demo-dental-clinic", "services"],
+  ["demo-physio-clinic", "services"],
+  ["demo-massage-clinic", "services"],
   ["demo-food", "menu_items"],
 ];
 

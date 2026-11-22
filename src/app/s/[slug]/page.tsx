@@ -13,7 +13,7 @@ import { OrderFlow } from "./order-flow";
 import { bookingWindow, leftLabel, when } from "./event-shared";
 import { cancelRule } from "./cancel-policy";
 
-const TYPE_ICON = { salon: "scissors", barber: "scissors", food: "utensils", event: "calendar" } as const;
+const TYPE_ICON = { salon: "scissors", barber: "scissors", clinic: "shield", food: "utensils", event: "calendar" } as const;
 const monthShort = (iso: string, timeZone: string) => new Intl.DateTimeFormat("th-TH", { month: "short", timeZone }).format(new Date(iso));
 const dayOfMonth = (iso: string, timeZone: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone }).format(new Date(iso));
 
@@ -80,7 +80,7 @@ export default async function ShopPage(props: PageProps<"/s/[slug]">) {
 
 async function BookingSection({ shop }: { shop: PublicShop }) {
   const [{ services, staff }, dates, saved] = await Promise.all([getBookingCatalog(shop.id), bookableDates(shop), savedContactFor(shop.id)]);
-  return <BookingFlow slug={shop.slug} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} cancelPolicy={shop.cancel_policy ?? null} depositsEnabled={shop.deposits_enabled} saved={saved} />;
+  return <BookingFlow slug={shop.slug} shopType={shop.type} timeZone={shop.timezone} services={services} staff={staff} dates={dates} cancelHours={shop.cancel_before_hours} cancelPolicy={shop.cancel_policy ?? null} depositsEnabled={shop.deposits_enabled} saved={saved} />;
 }
 
 async function FoodSection({ shop }: { shop: PublicShop }) {

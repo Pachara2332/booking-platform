@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const state = vi.hoisted(() => ({ role: "owner", redirect: vi.fn() }));
+const state = vi.hoisted(() => ({ role: "owner", type: "barber", redirect: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   redirect: state.redirect,
@@ -37,7 +37,7 @@ vi.mock("@/lib/auth", () => ({
     };
     return {
       role: state.role,
-      shop: { id: "shop-1", slug: "shop", type: "barber", name: "ร้านตัวอย่าง", address: "ที่อยู่ร้าน", phone: null, timezone: "Asia/Bangkok" },
+      shop: { id: "shop-1", slug: "shop", type: state.type, name: "ร้านตัวอย่าง", address: "ที่อยู่ร้าน", phone: null, timezone: "Asia/Bangkok" },
       supabase: {
         from,
         rpc: () => ({ single: async () => ({ data: { confirmed_satang: 0, pending_satang: 0, pending_count: 0, customer_count: 0 }, error: null }) }),
@@ -47,7 +47,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/shop-public", () => ({ localDate: () => "2026-10-31", addDays: () => "2026-11-01" }));
 vi.mock("@/lib/booking/availability", () => ({ zonedTime: () => new Date("2026-10-31T00:00:00.000Z") }));
-vi.mock("@/lib/format", () => ({ formatDate: () => "วันที่ทดสอบ", formatTime: () => "10:00" }));
+vi.mock("@/lib/format", () => ({ formatDate: () => "วันที่ทดสอบ", formatTime: () => "10:00", appointmentLabels: (type: string) => type === "clinic" ? { staff: "แพทย์/พนักงาน", service: "หัตถการ/บริการ" } : { staff: "ช่าง", service: "บริการ" } }));
 vi.mock("./metrics", () => ({ ShopMetrics: () => createElement("p", null, "สรุปยอดร้าน") }));
 
 import ShopHome from "./page";
@@ -55,6 +55,7 @@ import ShopHome from "./page";
 describe("shop dashboard overview access", () => {
   beforeEach(() => {
     state.role = "owner";
+    state.type = "barber";
     state.redirect.mockReset().mockImplementation((path: string) => { throw new Error(`redirect:${path}`); });
   });
 
@@ -67,6 +68,15 @@ describe("shop dashboard overview access", () => {
 
     expect(await renderPage()).toContain("ภาพรวมร้าน");
     expect(state.redirect).not.toHaveBeenCalled();
+  });
+
+  it("uses clinic labels on the overview", async () => {
+    state.type = "clinic";
+
+    const out = await renderPage();
+    expect(out).toContain("จัดการแพทย์/พนักงาน");
+    expect(out).toContain("จัดการหัตถการ/บริการ");
+    expect(out).not.toContain("จัดการช่าง");
   });
 
   it("continues to redirect staff to bookings", async () => {

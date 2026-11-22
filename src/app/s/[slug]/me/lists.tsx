@@ -7,6 +7,8 @@ import { Chip } from "@/components/customer";
 import { getSlotFeedback } from "@/lib/booking/slot-feedback";
 import { formatBaht } from "@/lib/money";
 import { formatDate, formatTime } from "@/lib/format";
+import { appointmentLabels } from "@/lib/format";
+import type { ShopType } from "@/lib/auth";
 import { cancelBooking, cancelOrder, cancelReservation, confirmServiceCompleted, fetchSlots, reschedule } from "../actions";
 import { PaymentPanel } from "../payment-panel";
 import { EventTicket } from "../event-ticket";
@@ -68,17 +70,18 @@ function nextDays(n: number) {
   });
 }
 
-export function MyBookings({ slug, timeZone, bookings, policy }: { slug: string; timeZone: string; bookings: Booking[]; policy: Policy }) {
+export function MyBookings({ slug, shopType, timeZone, bookings, policy }: { slug: string; shopType: ShopType; timeZone: string; bookings: Booking[]; policy: Policy }) {
   return (
     <div className="grid gap-3">
       {bookings.map((b) => (
-        <BookingCard key={b.id} slug={slug} timeZone={timeZone} b={b} policy={policy} />
+        <BookingCard key={b.id} slug={slug} shopType={shopType} timeZone={timeZone} b={b} policy={policy} />
       ))}
     </div>
   );
 }
 
-function BookingCard({ slug, timeZone, b, policy }: { slug: string; timeZone: string; b: Booking; policy: Policy }) {
+function BookingCard({ slug, shopType, timeZone, b, policy }: { slug: string; shopType: ShopType; timeZone: string; b: Booking; policy: Policy }) {
+  const labels = appointmentLabels(shopType);
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "move" | "pay" | "complete">("view");
   const [date, setDate] = useState(nextDays(1)[0]);
@@ -131,7 +134,7 @@ function BookingCard({ slug, timeZone, b, policy }: { slug: string; timeZone: st
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">{b.services.name}</div>
-          <div className="text-base text-stone">กับ{b.staff.name}</div>
+          <div className="text-base text-stone">กับ{labels.staff} {b.staff.name}</div>
         </div>
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-sm font-semibold">{BOOKING_STATUS[b.status]}</span>
       </div>
@@ -214,7 +217,7 @@ function BookingCard({ slug, timeZone, b, policy }: { slug: string; timeZone: st
       )}
       {mode === "view" && b.status === "arrived" && (
         <button type="button" className="min-h-12 rounded-full bg-[var(--brand)] py-2 font-semibold text-white" onClick={() => setMode("complete")}>
-          ยืนยันว่าตัด/รับบริการเสร็จแล้ว
+          {shopType === "clinic" ? "ยืนยันว่ารับบริการเสร็จแล้ว" : "ยืนยันว่าตัด/รับบริการเสร็จแล้ว"}
         </button>
       )}
       {mode === "view" && b.status === "completed" && b.balance_satang > 0 && (
@@ -227,7 +230,7 @@ function BookingCard({ slug, timeZone, b, policy }: { slug: string; timeZone: st
       )}
 
       {mode === "view" && ["pending_payment", "confirmed"].includes(b.status) && (
-        <CancelPolicy rule={cancelRule("salon", policy.hours, b.status === "pending_payment" || b.paid_satang > 0)} policy={policy.text} />
+        <CancelPolicy rule={cancelRule(shopType, policy.hours, b.status === "pending_payment" || b.paid_satang > 0)} policy={policy.text} />
       )}
       {mode === "view" && changeable && (
         <div className="flex gap-2">

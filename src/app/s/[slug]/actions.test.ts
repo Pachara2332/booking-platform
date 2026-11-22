@@ -21,7 +21,7 @@ vi.mock("@/lib/shop-public", () => ({
   slotsFor: state.slotsFor,
 }));
 
-import { fetchSlots, findNextSlot } from "./actions";
+import { book, fetchSlots, findNextSlot } from "./actions";
 
 const SERVICE = "11111111-1111-4111-8111-111111111111";
 const STAFF = "22222222-2222-4222-8222-222222222222";
@@ -126,5 +126,18 @@ describe("customer booking slot lookup", () => {
 
     expect(result).toEqual({ status: "unavailable" });
     expect(state.allow).not.toHaveBeenCalled();
+  });
+});
+
+describe("clinic booking details", () => {
+  it("rejects direct customer requests and photos before creating a customer", async () => {
+    state.shop.type = "clinic";
+    const note = new FormData();
+    note.set("customerRequest", "medical note");
+    expect(await book("sample-shop", note)).toEqual({ ok: false, message: "คลินิกไม่รับข้อความหรือรูปแนบในการจอง" });
+    const photo = new FormData();
+    photo.set("referencePhoto", new File(["photo"], "photo.jpg", { type: "image/jpeg" }));
+    expect(await book("sample-shop", photo)).toEqual({ ok: false, message: "คลินิกไม่รับข้อความหรือรูปแนบในการจอง" });
+    state.shop.type = "salon";
   });
 });

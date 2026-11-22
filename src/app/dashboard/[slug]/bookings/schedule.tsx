@@ -7,7 +7,8 @@ import Image from "next/image";
 import { ConfirmButton, modalClass } from "@/components/confirm-dialog";
 import { Select } from "@/components/form";
 import { formatBaht } from "@/lib/money";
-import { formatDate, formatTime } from "@/lib/format";
+import { appointmentLabels, formatDate, formatTime } from "@/lib/format";
+import type { ShopType } from "@/lib/auth";
 import { zonedTime } from "@/lib/booking/availability";
 import { addWalkin, fetchShopRescheduleSlots, getBookingReferencePhoto, recordBookingBalance, rescheduleBookingByShop, setBookingStatus } from "../ops-actions";
 import { payBookingWithPrepaid } from "../prepaid/actions";
@@ -75,6 +76,7 @@ const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${St
 
 export function Schedule({
   slug,
+  shopType,
   timeZone,
   date,
   today,
@@ -89,6 +91,7 @@ export function Schedule({
   bookings,
 }: {
   slug: string;
+  shopType: ShopType;
   timeZone: string;
   date: string;
   today: string;
@@ -102,6 +105,7 @@ export function Schedule({
   upcomingBookings: UpcomingBooking[];
   bookings: Booking[];
 }) {
+  const labels = appointmentLabels(shopType);
   const router = useRouter();
   const overviewDialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -171,6 +175,7 @@ export function Schedule({
 
   const walkinForm = (
     <WalkinForm
+      shopType={shopType}
       staff={staff}
       services={services}
       date={date}
@@ -200,8 +205,8 @@ export function Schedule({
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{current.status === "completed" && current.balance_satang > 0 ? `ค้างชำระ ${formatBaht(current.balance_satang)}` : STATUS_LABEL[current.status]}</span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-zinc-500">บริการ</dt><dd className="text-right font-medium">{current.services.name}</dd>
-        <dt className="text-zinc-500">ช่าง</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
+        <dt className="text-zinc-500">{labels.service}</dt><dd className="text-right font-medium">{current.services.name}</dd>
+        <dt className="text-zinc-500">{labels.staff}</dt><dd className="text-right font-medium">{staff.find((s) => s.id === current.staff_id)?.name}</dd>
         <dt className="text-zinc-500">เวลา</dt><dd className="text-right font-medium">{formatTime(current.starts_at, timeZone)}–{formatTime(current.ends_at, timeZone)}</dd>
         <dt className="text-zinc-500">ราคา</dt><dd className="text-right font-medium">{formatBaht(current.price_satang)}</dd>
         {(current.status === "completed" || current.paid_satang > 0) && <><dt className="text-zinc-500">ชำระแล้ว</dt><dd className="text-right font-medium">{formatBaht(current.paid_satang)}</dd><dt className="font-semibold">คงเหลือ</dt><dd className="text-right font-bold">{formatBaht(current.balance_satang)}</dd></>}
@@ -209,8 +214,8 @@ export function Schedule({
         <dt className="text-zinc-500">ช่องทาง</dt><dd className="text-right">{current.source === "walkin" ? "walk-in" : "จองออนไลน์"}</dd>
       </dl>
       {current.customers?.note && <p className="rounded-xl bg-amber-50 p-3 text-sm">{current.customers.note}</p>}
-      {current.customer_request && <p className="rounded-xl bg-blue-50 p-3 text-sm"><b>คำขอถึงช่าง:</b> {current.customer_request}</p>}
-      {current.hasReferencePhoto && (
+      {shopType !== "clinic" && current.customer_request && <p className="rounded-xl bg-blue-50 p-3 text-sm"><b>คำขอถึงช่าง:</b> {current.customer_request}</p>}
+      {shopType !== "clinic" && current.hasReferencePhoto && (
         <div className="grid gap-2">
           <button
             type="button"
@@ -311,9 +316,9 @@ export function Schedule({
       {["pending_payment", "confirmed"].includes(current.status) && (
         <div className="grid gap-3 border-t border-zinc-200 pt-3">
           <h4 className="font-semibold">เลื่อนนัด</h4>
-          <label className="grid gap-1 text-sm">ช่าง
+          <label className="grid gap-1 text-sm">{labels.staff}
             <Select value={moveStaffId} onChange={(e) => { setMoveStaffId(e.target.value); setMoveSlot(""); }}>
-              <option value="">เลือกช่าง</option>
+              <option value="">เลือก{labels.staff}</option>
               {eligibleStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </label>
@@ -321,7 +326,7 @@ export function Schedule({
             <input type="date" min={today} max={maxBookingDate} className="min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-base" value={moveDate} onChange={(e) => { setMoveDate(e.target.value); setMoveSlot(""); }} />
           </label>
           {moveSlots === null ? (
-            <p className="text-sm text-zinc-500">เลือกช่างและวันที่เพื่อดูเวลาว่าง</p>
+            <p className="text-sm text-zinc-500">เลือก{labels.staff}และวันที่เพื่อดูเวลาว่าง</p>
           ) : moveSlots.length ? (
             <label className="grid gap-1 text-sm">เวลาใหม่
               <Select value={moveSlot} onChange={(e) => setMoveSlot(e.target.value)}>
@@ -361,8 +366,8 @@ export function Schedule({
         </label>
         {staff.length > 1 && (
           <label className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium">
-            ช่าง
-            <Select variant="inline" aria-label="กรองตารางนัดตามช่าง" value={scheduleStaffId} onChange={(event) => { setScheduleStaffId(event.target.value); setSelected(null); }}>
+            {labels.staff}
+            <Select variant="inline" aria-label={`กรองตารางนัดตาม${labels.staff}`} value={scheduleStaffId} onChange={(event) => { setScheduleStaffId(event.target.value); setSelected(null); }}>
               <option value="">ทุกคน</option>
               {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
             </Select>
@@ -379,7 +384,7 @@ export function Schedule({
       {message && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{message}</p>}
 
       <details className="rounded-2xl border border-zinc-200 bg-white p-4">
-        <summary className="min-h-11 cursor-pointer font-semibold">ดูนัดล่วงหน้าแยกตามช่าง</summary>
+        <summary className="min-h-11 cursor-pointer font-semibold">ดูนัดล่วงหน้าแยกตาม{labels.staff}</summary>
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {staff.map((member) => {
             const count = upcomingBookings.filter((booking) => booking.staff_id === member.id).length;
@@ -390,7 +395,7 @@ export function Schedule({
               </button>
             );
           })}
-          {!staff.length && <p className="text-sm text-zinc-500">ยังไม่มีช่าง กรุณาติดต่อเจ้าของร้านเพื่อตั้งค่าช่าง</p>}
+          {!staff.length && <p className="text-sm text-zinc-500">ยังไม่มี{labels.staff} กรุณาติดต่อเจ้าของร้านเพื่อตั้งค่า{labels.staff}</p>}
         </div>
       </details>
 
@@ -426,7 +431,7 @@ export function Schedule({
               ))}
             </ol>
           ) : (
-            <p className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-500">ยังไม่มีนัดล่วงหน้าของช่างคนนี้</p>
+            <p className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-500">ยังไม่มีนัดล่วงหน้าของ{labels.staff}คนนี้</p>
           )}
         </div>
       </dialog>
@@ -435,9 +440,9 @@ export function Schedule({
         <div className="grid content-start gap-2">
           {walkin && <aside className="rounded-2xl bg-white p-4 shadow-sm md:hidden">{walkinForm}</aside>}
           {!visibleBookings.length && !walkin && (
-            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">{scheduleStaffId ? "ไม่มีนัดของช่างที่เลือกในวันที่เลือก" : date === today ? "วันนี้ยังไม่มีนัด" : "วันที่เลือกยังไม่มีนัด"}</p>
+            <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">{scheduleStaffId ? `ไม่มีนัดของ${labels.staff}ที่เลือกในวันที่เลือก` : date === today ? "วันนี้ยังไม่มีนัด" : "วันที่เลือกยังไม่มีนัด"}</p>
           )}
-          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+          {!staff.length && <p className="rounded-2xl bg-white p-4 text-sm text-zinc-500">ยังไม่มี{labels.staff} เพิ่มที่หน้า{labels.staff}</p>}
           {orderedBookings.map((b) => {
             const name = b.customers?.display_name ?? b.walkin_name ?? "ลูกค้า walk-in";
             const selectedBooking = selected === b.id && !walkin;
@@ -509,7 +514,7 @@ export function Schedule({
               );
             })}
           </div>
-          {!staff.length && <p className="p-4 text-sm text-zinc-500">ยังไม่มีช่าง เพิ่มที่หน้าช่าง</p>}
+          {!staff.length && <p className="p-4 text-sm text-zinc-500">ยังไม่มี{labels.staff} เพิ่มที่หน้า{labels.staff}</p>}
         </div>
         <aside className="rounded-2xl bg-white p-4 shadow-sm">{panel}</aside>
       </div>
@@ -518,6 +523,7 @@ export function Schedule({
 }
 
 function WalkinForm({
+  shopType,
   staff,
   services,
   date,
@@ -526,6 +532,7 @@ function WalkinForm({
   onCancel,
   onSubmit,
 }: {
+  shopType: ShopType;
   staff: { id: string; name: string }[];
   services: { id: string; name: string; duration_min: number }[];
   date: string;
@@ -534,6 +541,7 @@ function WalkinForm({
   onCancel: () => void;
   onSubmit: (input: { staffId: string; serviceId: string; startsAt: string; name: string }) => void;
 }) {
+  const labels = appointmentLabels(shopType);
   const now = new Date();
   const [staffId, setStaffId] = useState(staff[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
@@ -549,12 +557,12 @@ function WalkinForm({
       }}
     >
       <h3 className="font-bold">เพิ่มลูกค้า walk-in</h3>
-      <label className="grid gap-1 text-sm">ช่าง
+      <label className="grid gap-1 text-sm">{labels.staff}
         <Select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
           {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>
       </label>
-      <label className="grid gap-1 text-sm">บริการ
+      <label className="grid gap-1 text-sm">{labels.service}
         <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
           {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.duration_min} นาที</option>)}
         </Select>

@@ -7,7 +7,7 @@ import { redirectMovedShop } from "@/lib/shop-redirect";
 import { resolveShopAccessRole, type ShopAccessRole, type ShopMemberRole } from "@/lib/shop-access";
 
 export type Role = ShopMemberRole;
-export type ShopType = "salon" | "barber" | "food" | "event";
+export type ShopType = "salon" | "barber" | "clinic" | "food" | "event";
 export type Shop = {
   id: string;
   slug: string;
