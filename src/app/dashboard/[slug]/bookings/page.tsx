@@ -86,6 +86,7 @@ export default async function BookingsPage(props: PageProps<"/dashboard/[slug]/b
   return (
     <Schedule
       slug={slug}
+      shopType={shop.type}
       timeZone={shop.timezone}
       date={date}
       today={today}

@@ -14,6 +14,14 @@ export const DEMO_PHOTOS = {
   "ตัดผมชาย": "barber-mens-haircut.webp",
   "ตัดเฟด + สระ": "barber-fade.webp",
   "โกนหนวด + ผ้าร้อน": "barber-shave.webp",
+  "ทำความสะอาดผิวหน้า": "clinic-facial-cleanse.webp",
+  "ทรีตเมนต์ผิวหน้า": "clinic-facial-treatment.webp",
+  "ตรวจสุขภาพช่องปาก": "clinic-dental-exam.webp",
+  "ขูดหินปูน": "clinic-dental-cleaning.webp",
+  "ประเมินการเคลื่อนไหว": "clinic-physio-assessment.webp",
+  "กายภาพบำบัดด้วยการออกกำลังกาย": "clinic-physio-exercise.webp",
+  "นวดผ่อนคลายหลังและไหล่": "clinic-massage.webp",
+  "นวดศีรษะและบ่า": "clinic-head-massage.webp",
 };
 
 export async function attachDemoPhotos(db, shopId, table) {

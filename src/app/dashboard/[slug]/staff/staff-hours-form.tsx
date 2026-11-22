@@ -3,6 +3,8 @@
 import { useActionState } from "react";
 import { FormMessage, inputClass, SubmitButton } from "@/components/form";
 import type { ActionState } from "@/lib/action";
+import type { ShopType } from "@/lib/auth";
+import { appointmentLabels } from "@/lib/format";
 import { saveStaffHours } from "../actions";
 
 const weekdays = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
@@ -18,25 +20,28 @@ function Check({ name, label, defaultChecked }: { name: string; label: string; d
 
 export function StaffHoursForm({
   slug,
+  shopType,
   staff,
   hours,
   shopHours,
 }: {
   slug: string;
+  shopType: ShopType;
   staff: { id: string; name: string; weekly_hours_enabled: boolean };
   hours: { weekday: number; opens: string; closes: string }[];
   shopHours: { weekday: number; opens: string; closes: string }[];
 }) {
   const [state, action] = useActionState<ActionState, FormData>(saveStaffHours, {});
+  const labels = appointmentLabels(shopType);
   return (
     <form action={action} className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="staffId" value={staff.id} />
       <div className="grid gap-1">
         <h3 className="font-semibold">ตารางเวร · {staff.name}</h3>
-        <p className="text-xs text-zinc-500">{staff.weekly_hours_enabled ? "ใช้เวลาเวรรายสัปดาห์ของช่างคนนี้" : "ยังใช้เวลาเปิดร้าน · เปิดใช้ตารางเวรเพื่อกำหนดวันหยุดหรือเวลาเฉพาะ"}</p>
+        <p className="text-xs text-zinc-500">{staff.weekly_hours_enabled ? `ใช้เวลาเวรรายสัปดาห์ของ${labels.staff}คนนี้` : "ยังใช้เวลาเปิดร้าน · เปิดใช้ตารางเวรเพื่อกำหนดวันหยุดหรือเวลาเฉพาะ"}</p>
       </div>
-      <Check name="enabled" label="กำหนดเวลาเวรของช่างคนนี้" defaultChecked={staff.weekly_hours_enabled} />
+      <Check name="enabled" label={`กำหนดเวลาเวรของ${labels.staff}คนนี้`} defaultChecked={staff.weekly_hours_enabled} />
       <div className="grid gap-2">
         {weekdays.map((label, weekday) => {
           const hour = hours.find((item) => item.weekday === weekday) ?? shopHours.find((item) => item.weekday === weekday);

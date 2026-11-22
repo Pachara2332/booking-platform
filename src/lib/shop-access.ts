@@ -16,5 +16,5 @@ export function canAccessShopSetup(role: ShopAccessRole): boolean {
 }
 
 export function isAppointmentShop(type: ShopType): boolean {
-  return type === "salon" || type === "barber";
+  return type === "salon" || type === "barber" || type === "clinic";
 }

@@ -15,7 +15,7 @@ function StaffCard() {
 
 export default function Loading() {
   return (
-    <LoadingRegion label="กำลังโหลดรายชื่อช่าง">
+    <LoadingRegion label="กำลังโหลดรายชื่อพนักงาน">
       <div className="grid gap-4">
         {Array.from({ length: 2 }, (_, i) => (
           <div key={i} className="grid gap-3">

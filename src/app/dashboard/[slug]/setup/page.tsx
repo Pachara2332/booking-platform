@@ -6,12 +6,14 @@ import { Icon } from "@/components/icons";
 import { canAccessShopSetup, isAppointmentShop } from "@/lib/shop-access";
 import { OwnerOnly } from "../owner-only";
 import { ShareBookingLink } from "./share-booking-link";
+import { appointmentLabels } from "@/lib/format";
 
 export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/setup">) {
   const { slug } = await props.params;
   const { supabase, shop, role } = await getShopAccess(slug);
   if (!isAppointmentShop(shop.type)) notFound();
   if (!canAccessShopSetup(role)) return <OwnerOnly />;
+  const labels = appointmentLabels(shop.type);
 
   const [{ data: hours }, { data: services }, { data: staff }, { data: assignments }] = await Promise.all([
     supabase.from("opening_hours").select("weekday").eq("shop_id", shop.id),
@@ -30,13 +32,13 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
   const required = [
     { label: "ใส่ที่อยู่หรือเบอร์ติดต่อร้าน", href: `/dashboard/${slug}/settings`, done: readiness.hasShopContact, detail: "ช่วยให้ลูกค้ารู้ว่าจะเดินทางมาร้านหรือติดต่อร้านได้อย่างไร" },
     { label: "ตรวจเวลาเปิดร้าน", href: `/dashboard/${slug}/hours`, done: readiness.hasOpeningHours, detail: "ระบบใส่เวลาเริ่มต้นให้แล้ว ปรับเฉพาะวันที่ร้านเปิดไม่ตรงกับเวลานี้" },
-    { label: "เพิ่มบริการที่รับจอง", href: `/dashboard/${slug}/services`, done: readiness.hasActiveServices, detail: "กำหนดชื่อ ราคา และระยะเวลาของแต่ละบริการ" },
-    { label: "เพิ่มช่างที่รับงาน", href: `/dashboard/${slug}/staff`, done: readiness.hasActiveStaff, detail: "เพิ่มทีมงาน หรือสร้างโปรไฟล์เจ้าของที่รับงานเองโดยไม่ต้องสร้างบัญชีเพิ่ม" },
+    { label: `เพิ่ม${labels.service}ที่รับจอง`, href: `/dashboard/${slug}/services`, done: readiness.hasActiveServices, detail: `กำหนดชื่อ ราคา และระยะเวลาของแต่ละ${labels.service}` },
+    { label: `เพิ่ม${labels.staff}ที่รับงาน`, href: `/dashboard/${slug}/staff`, done: readiness.hasActiveStaff, detail: "เพิ่มทีมงาน หรือสร้างโปรไฟล์เจ้าของที่รับงานเองโดยไม่ต้องสร้างบัญชีเพิ่ม" },
     {
-      label: "จับคู่บริการกับช่าง",
+      label: `จับคู่${labels.service}กับ${labels.staff}`,
       href: `/dashboard/${slug}/services`,
       done: readiness.servicesAssigned,
-      detail: readiness.unassignedServiceCount > 0 ? `ยังมี ${readiness.unassignedServiceCount} บริการที่ไม่มีช่างรับงาน` : "ตรวจว่าทุกบริการมีช่างที่รับงานได้อย่างน้อยหนึ่งคน",
+      detail: readiness.unassignedServiceCount > 0 ? `ยังมี ${readiness.unassignedServiceCount} ${labels.service}ที่ไม่มี${labels.staff}รับงาน` : `ตรวจว่าทุก${labels.service}มี${labels.staff}ที่รับงานได้อย่างน้อยหนึ่งคน`,
     },
   ];
   const completedCount = required.filter((item) => item.done).length;
@@ -47,7 +49,7 @@ export default async function ShopSetupPage(props: PageProps<"/dashboard/[slug]/
       <header className="grid gap-2">
         <p className="text-sm font-semibold text-brand">เริ่มต้นใช้งานร้าน</p>
         <h1 className="text-2xl font-bold sm:text-3xl">ตั้งร้านให้พร้อมรับจอง</h1>
-        <p className="text-base leading-7 text-zinc-600">ทำรายการจำเป็นให้ครบ ลูกค้าจึงจะเลือกบริการ ช่าง และเวลานัดได้ถูกต้อง</p>
+        <p className="text-base leading-7 text-zinc-600">ทำรายการจำเป็นให้ครบ ลูกค้าจึงจะเลือก{labels.service} {labels.staff} และเวลานัดได้ถูกต้อง</p>
       </header>
 
       <section className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5" aria-label="รายการตั้งค่าร้าน">
