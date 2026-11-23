@@ -1,0 +1,14 @@
+.git
+.next
+node_modules
+.env*
+.vercel
+.claude
+.agents
+.superpowers
+tmp
+reports
+research_notes
+promo-output
+tests
+*.traineddata

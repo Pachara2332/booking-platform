@@ -60,6 +60,7 @@ Roles: shop members are `owner`, `staff`, `kitchen`; `platform_admin` is resolve
 - New customer-facing write: SQL RPC in a new migration + test in `tests/db`, then a server action in `src/app/s/[slug]` calling it with `supabaseAdmin()`.
 - New back-office write: server action in the page folder using `getShopAccess()` + `access.supabase` (RLS), role check with `canManageShop()` when owner-only.
 - External integrations (LINE, SMS, slips) keep secrets in env or Supabase Vault, never in code or logs; webhooks verify signatures first.
+- Self-host fallback (not in use, production is Vercel): `Dockerfile`, `.dockerignore`, `deploy/oracle/` (Docker Compose with Caddy HTTPS, setup and URL switch checklist in `deploy/oracle/README.md`).
 - Docs: `README.md` (setup, env, operations), `docs/PLAN.md` (architecture, decisions, §10 pre-pilot list), `docs/TESTING.md` (manual checklist), `docs/RUNBOOK.md` (production incidents), `docs/SHOP-GUIDE.md` (shop owner onboarding per shop type, uses the exact back-office labels), `docs/TERMS-DRAFT.md` (terms text for legal review, same as `src/app/terms`). Update them when behavior or setup changes.
 
 ## Hard rules
